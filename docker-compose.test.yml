@@ -1,0 +1,13 @@
+services:
+  zabbix-server:
+    image: zabbix/zabbix-appliance:ubuntu-7.2-latest
+    ports:
+      - "8080:80"
+    environment:
+      - ZBX_SERVER_HOST=zabbix-server
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost/api_jsonrpc.php"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s

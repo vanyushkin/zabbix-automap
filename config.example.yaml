@@ -1,0 +1,46 @@
+zabbix:
+  url: "https://zabbix.example.com"
+  api_token: "your-token-here"   # takes priority; omit to use user/password
+  # user: "Admin"
+  # password: "zabbix"
+
+map:
+  root_name: "Network Overview"
+  name_prefix: "automap"
+  width: 1920
+  height: 1080
+  update_existing: true
+  generate_global: true
+  global_map_name: "Network Global"
+
+grouping:
+  strategy: "inventory"    # inventory | hostgroup
+  levels:
+    - inventory_field: "location"    # level 1: country / region
+    - inventory_field: "site_city"   # level 2: datacenter / city
+    - inventory_field: "tag"         # level 3: network segment / VLAN
+  fallback_label: "Unknown"
+
+connectivity:
+  internet_node: true
+  gateway_group: "Routers"
+  peer_macro: "{$AUTOMAP_PEER}"
+  peer_inventory_field: "notes"
+  link_in_item: "net.if.in[{$LINK_IF}]"
+  link_out_item: "net.if.out[{$LINK_IF}]"
+
+layout:
+  padding: 40
+  host_size: 48
+  min_container_width: 200
+  min_container_height: 150
+  max_columns: 6
+
+generator:
+  tag_prefix: "automap-generated"
+  preset: "datacenter"
+  host_count: 50
+  seed: null   # set an int for reproducible runs
+
+dry_run: false
+log_level: "INFO"
