@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Literal
+
+NodeType = Literal["container", "host", "gateway", "internet"]
+
+
+@dataclass
+class RawHost:
+    host_id: str
+    hostname: str
+    display_name: str
+    inventory: dict[str, str]
+    groups: list[str]
+    macros: dict[str, str]  # e.g. {"{$AUTOMAP_PEER}": "router-fra"}
+    is_gateway: bool
+    link_in_item_id: str  # empty string if not found
+    link_out_item_id: str  # empty string if not found
+
+
+@dataclass
+class HierarchyNode:
+    id: str
+    label: str
+    node_type: NodeType
+    children: list[HierarchyNode] = field(default_factory=list)
+    metadata: dict[str, object] = field(default_factory=dict)
+    # populated by layout engine
+    x: int = 0
+    y: int = 0
+    width: int = 0
+    height: int = 0
+
+
+@dataclass
+class TopologyLink:
+    source_id: str  # HierarchyNode.id of source gateway
+    target_id: str  # HierarchyNode.id of target gateway or "internet"
+    in_item_id: str  # Zabbix item id for inbound bps
+    out_item_id: str  # Zabbix item id for outbound bps
+    lca_node_id: str  # id of lowest common ancestor container
+
+
+@dataclass
+class HierarchyTree:
+    root: HierarchyNode
+    links: list[TopologyLink] = field(default_factory=list)
