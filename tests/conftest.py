@@ -9,6 +9,8 @@ def make_host(
     groups: list[str] | None = None,
     macros: dict[str, str] | None = None,
     is_gateway: bool = False,
+    link_in_item_id: str = "",
+    link_out_item_id: str = "",
 ) -> RawHost:
     return RawHost(
         host_id=host_id,
@@ -18,6 +20,6 @@ def make_host(
         groups=groups or [],
         macros=macros or {},
         is_gateway=is_gateway,
-        link_in_item_id="",
-        link_out_item_id="",
+        link_in_item_id=link_in_item_id,
+        link_out_item_id=link_out_item_id,
     )
