@@ -7,7 +7,7 @@ single global map.
 ## Tech Stack
 
 - Python 3.11+
-- `pyzabbix` — Zabbix API client
+- `zabbix-utils` — Zabbix API client (official Zabbix SIA library)
 - `pydantic` v2 — config validation
 - `pyyaml` — YAML parsing
 - `typer` — CLI
