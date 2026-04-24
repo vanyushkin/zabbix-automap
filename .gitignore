@@ -1,6 +1,9 @@
 # Superpowers / Claude Code service files
 docs/superpowers/
 
+# Git worktrees
+.worktrees/
+
 # Python
 __pycache__/
 *.py[cod]
