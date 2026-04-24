@@ -40,13 +40,32 @@ Crossing these boundaries is a design error, not an implementation detail.
 - Zabbix API errors are raised as-is — no silent swallowing.
 - Generator cleanup must be safe to run on a partially-generated dataset.
 
+## QA Gates (non-negotiable)
+
+Every module delivered must pass all gates before moving to the next task. No exceptions,
+no `# noqa` without a documented reason, no `type: ignore` without a comment explaining why.
+
+```bash
+ruff check .          # zero errors
+ruff format --check . # zero diffs
+mypy .                # zero errors
+pytest tests/unit/    # 100% pass
+```
+
+Suppressing a gate to unblock progress is not acceptable — fix the root cause.
+
 ## Tests
 
+- **Write tests alongside the module, not after.** When a module is done, its tests are done too.
+  Deferring tests means forgetting edge cases.
 - Unit tests live in `tests/unit/`, mirror the source tree structure.
 - Integration tests live in `tests/integration/`, require `ZABBIX_URL` and `ZABBIX_TOKEN`
   environment variables.
 - Never import `renderer/` or `collector/` in unit tests — use the typed dataclasses directly.
 - No fixtures that make real HTTP calls in unit tests.
+- Layout module must have property-based tests (`hypothesis`): no sibling overlap, children
+  fully contained within parent, all nodes within canvas bounds.
+- Renderer unit tests use snapshot testing (`syrupy`) to catch API payload drift.
 
 ## Python Style
 
