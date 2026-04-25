@@ -1,8 +1,12 @@
 # Superpowers / Claude Code service files
 docs/superpowers/
+.claude/
 
 # Git worktrees
 .worktrees/
+
+# Hypothesis
+.hypothesis/
 
 # Python
 __pycache__/

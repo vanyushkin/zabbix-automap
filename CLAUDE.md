@@ -45,26 +45,48 @@ TopologyLink(source_id, target_id, in_item_id, out_item_id)
 
 Node types: `container` | `host` | `gateway` | `internet`
 
+## Python Environment
+
+**Always use `.venv` for all Python commands.** Never use system `python`, `pytest`, `ruff`, or `mypy` — they may resolve to the wrong version or miss installed packages.
+
+```bash
+# Activate once per shell session
+source .venv/bin/activate
+
+# Or invoke directly without activating
+.venv/bin/python -m zabbix_automap map --config config.yaml
+.venv/bin/pytest tests/unit/
+.venv/bin/ruff check .
+.venv/bin/mypy .
+```
+
+To recreate the venv from scratch:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+```
+
 ## Project Commands
 
 ```bash
 # Run maps build
-python -m zabbix_automap map --config config.yaml
+.venv/bin/python -m zabbix_automap map --config config.yaml
 
 # Generate test data
-python -m zabbix_automap generate --config config.yaml --preset datacenter
+.venv/bin/python -m zabbix_automap generate --config config.yaml --preset datacenter
 
 # Clean up test data
-python -m zabbix_automap generate --config config.yaml --cleanup
+.venv/bin/python -m zabbix_automap generate --config config.yaml --cleanup
 
 # Tests
-pytest tests/unit/             # no Zabbix needed
-pytest tests/integration/      # requires local Zabbix
+.venv/bin/pytest tests/unit/             # no Zabbix needed
+.venv/bin/pytest tests/integration/      # requires local Zabbix
 
 # Lint + format
-ruff check .
-ruff format .
-mypy .
+.venv/bin/ruff check .
+.venv/bin/ruff format .
+.venv/bin/mypy .
 ```
 
 ## Configuration
