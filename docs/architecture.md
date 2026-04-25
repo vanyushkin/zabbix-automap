@@ -39,7 +39,7 @@ Only `collector/` and `renderer/` talk to Zabbix. `builder/` and `layout/` are m
 
 ## Core data structures
 
-Defined in [zabbix_automap/models.py](../zabbix_automap/models.py).
+Defined in [src/zabbix_automap/models.py](../src/zabbix_automap/models.py).
 
 ### `RawHost`
 

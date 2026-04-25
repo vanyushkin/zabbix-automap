@@ -34,6 +34,7 @@ env/
 .coverage
 .coverage.*
 htmlcov/
+tests/integration/screenshots/
 
 # Type checking
 .mypy_cache/

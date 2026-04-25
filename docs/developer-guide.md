@@ -9,6 +9,7 @@ cd zabbix-automap
 python3 -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -e ".[dev]"
+.venv/bin/playwright install chromium
 ```
 
 The `.venv` directory is gitignored. All dev tools (`pytest`, `ruff`, `mypy`) are available inside the activated venv.
@@ -18,7 +19,7 @@ The `.venv` directory is gitignored. All dev tools (`pytest`, `ruff`, `mypy`) ar
 ## Project layout
 
 ```
-zabbix_automap/
+src/zabbix_automap/
 ├── main.py                    # CLI entry point (typer)
 ├── models.py                  # Core data structures (RawHost, HierarchyNode, …)
 ├── config/
@@ -56,9 +57,11 @@ tests/
 │   └── renderer/              # test_zabbix_sysmap.py
 └── integration/
     ├── README.md
-    ├── conftest.py            # Session-scoped fixtures, skip if env vars absent
+    ├── conftest.py            # Docker lifecycle + credential fixtures
+    ├── screenshots/           # PNG outputs (gitignored)
     ├── test_generator.py
-    └── test_pipeline.py
+    ├── test_pipeline.py
+    └── test_visual.py         # Playwright visual tests
 ```
 
 ---
@@ -75,26 +78,19 @@ pytest tests/unit/ -v
 
 ### Integration tests
 
-Require `ZABBIX_URL` and `ZABBIX_TOKEN` environment variables pointing at a live Zabbix 7.x instance.
+Docker must be running. The test suite manages the Zabbix stack automatically.
 
 ```bash
-# Start a local Zabbix 7.2 stack via Docker
-docker compose -f docker-compose.test.yml up -d
-# Wait ~60 seconds for services to become healthy
-
-# Create an API token at http://localhost:8080 (Admin/zabbix)
-# Administration → API tokens → Create
-
-export ZABBIX_URL=http://localhost:8080
-export ZABBIX_TOKEN=<token>
-
 pytest tests/integration/ -v
-
-# Tear down
-docker compose -f docker-compose.test.yml down -v
 ```
 
-Integration tests skip automatically when the env vars are absent.
+After the run, screenshots are saved to `tests/integration/screenshots/` for visual inspection.
+
+Override defaults with env vars if needed (e.g. for a non-Docker Zabbix):
+
+```bash
+ZABBIX_URL=https://zabbix.example.com ZABBIX_TOKEN=mytoken pytest tests/integration/ -v
+```
 
 ### All QA gates
 
@@ -131,9 +127,9 @@ All four must pass before merging. `ruff format` (without `--check`) auto-fixes 
 
 ## Adding a grouping strategy
 
-1. Create `zabbix_automap/builder/strategies/<name>.py`.
+1. Create `src/zabbix_automap/builder/strategies/<name>.py`.
 2. Subclass `GroupingStrategy` and implement `get_path(host: RawHost) -> list[str]`.
-3. Register it in `builder/graph.py` in `_make_strategy()`.
+3. Register it in `src/zabbix_automap/builder/graph.py` in `_make_strategy()`.
 4. Add `"<name>"` to the `Literal` type in `GroupingConfig.strategy` in `config/schema.py`.
 5. Write a test file `tests/unit/builder/test_<name>_strategy.py`.
 
@@ -141,9 +137,9 @@ All four must pass before merging. `ruff format` (without `--check`) auto-fixes 
 
 ## Adding a generator preset
 
-1. Create `zabbix_automap/generator/presets/<name>.py`.
+1. Create `src/zabbix_automap/generator/presets/<name>.py`.
 2. Implement a class with a `generate(host_count: int, tag_prefix: str) -> list[str]` method that returns created host IDs.
-3. Register it in `main.py` in the `preset_classes` dict.
+3. Register it in `src/zabbix_automap/main.py` in the `preset_classes` dict.
 4. Add `"<name>"` to the `Literal` in `GeneratorConfig.preset` in `config/schema.py`.
 5. Cover it with an integration test.
 
