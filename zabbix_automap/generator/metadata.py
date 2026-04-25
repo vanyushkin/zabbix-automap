@@ -31,6 +31,14 @@ class HostMetadataGenerator:
             visible_name = f"{self._faker.last_name()} Server {index:02d}"
             device_type = self._faker.random_element(["server", "vm", "appliance"])
 
+        os_name, os_short = self._faker.random_element(
+            [
+                ("Linux", "Linux"),
+                ("Windows", "Windows"),
+                ("FreeBSD", "FreeBSD"),
+            ]
+        )
+
         return {
             "hostname": hostname,
             "visible_name": visible_name,
@@ -39,8 +47,8 @@ class HostMetadataGenerator:
                 "site_city": city,
                 "tag": segment,
                 "type": device_type,
-                "os": self._faker.random_element(["Linux", "Windows", "FreeBSD"]),
-                "os_short": "Linux",
+                "os": os_name,
+                "os_short": os_short,
                 "notes": "",
             },
             "groups": ["Routers" if is_gateway else "Servers"],

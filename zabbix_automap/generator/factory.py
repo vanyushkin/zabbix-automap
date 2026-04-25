@@ -11,9 +11,8 @@ logger = logging.getLogger(__name__)
 class ZabbixFactory:
     """Creates Zabbix objects for test data generation."""
 
-    def __init__(self, zapi: ZabbixAPI, tag_prefix: str) -> None:
+    def __init__(self, zapi: ZabbixAPI) -> None:
         self._zapi = zapi
-        self._tag_prefix = tag_prefix
 
     def ensure_group(self, name: str) -> str:
         """Get or create host group by name. Returns groupid."""
