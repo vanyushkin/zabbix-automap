@@ -40,7 +40,7 @@ def _wait_until_ready(url: str, timeout: int) -> None:
         try:
             urllib.request.urlopen(url, timeout=3)
             return
-        except Exception:
+        except (urllib.error.URLError, ConnectionError, OSError):
             time.sleep(3)
     raise RuntimeError(f"Zabbix not ready after {timeout}s at {url}")
 
@@ -48,9 +48,11 @@ def _wait_until_ready(url: str, timeout: int) -> None:
 @pytest.fixture(scope="session", autouse=True)
 def zabbix_stack() -> Generator[None, None, None]:
     subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "up", "-d"], check=True)
-    _wait_until_ready(f"{ZABBIX_URL}/api_jsonrpc.php", _READY_TIMEOUT)
-    yield
-    subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "down", "-v"], check=True)
+    try:
+        _wait_until_ready(f"{ZABBIX_URL}/api_jsonrpc.php", _READY_TIMEOUT)
+        yield
+    finally:
+        subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "down", "-v"], check=True)
 
 
 @pytest.fixture(scope="session")
