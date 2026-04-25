@@ -51,7 +51,7 @@ class ZabbixSysmapRenderer:
             self._zapi.map.update({"sysmapid": sysmapid, **payload})
             return sysmapid
         result: dict[str, Any] = self._zapi.map.create(payload)
-        return result["sysmapids"][0]  # type: ignore[no-any-return] # zabbix-utils is untyped
+        return str(result["sysmapids"][0])  # zabbix-utils is untyped
 
     def _link_label(self, link: TopologyLink) -> str:
         if not link.in_item_id or not link.out_item_id:
