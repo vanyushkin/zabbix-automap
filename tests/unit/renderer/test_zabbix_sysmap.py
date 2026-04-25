@@ -1,0 +1,107 @@
+# tests/unit/renderer/test_zabbix_sysmap.py
+from unittest.mock import MagicMock
+
+from tests.conftest import make_host
+from zabbix_automap.builder.graph import build_tree
+from zabbix_automap.config.schema import (
+    ConnectivityConfig,
+    GroupingConfig,
+    GroupingLevel,
+    LayoutConfig,
+    MapConfig,
+)
+from zabbix_automap.layout.engine import compute_layout
+from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
+
+
+def _map_cfg(**kw: object) -> MapConfig:
+    return MapConfig(**kw)  # type: ignore[arg-type]
+
+
+def _layout_cfg() -> LayoutConfig:
+    return LayoutConfig(padding=20, host_size=48)
+
+
+def _grouping() -> GroupingConfig:
+    return GroupingConfig(
+        strategy="inventory",
+        levels=[GroupingLevel(inventory_field="location")],
+        fallback_label="Unknown",
+    )
+
+
+def _conn() -> ConnectivityConfig:
+    return ConnectivityConfig(internet_node=False)
+
+
+def _make_renderer(mock_zapi: MagicMock, dry_run: bool = False) -> ZabbixSysmapRenderer:
+    return ZabbixSysmapRenderer(
+        zapi=mock_zapi,
+        map_cfg=_map_cfg(),
+        layout_cfg=_layout_cfg(),
+        dry_run=dry_run,
+    )
+
+
+def _make_tree(host_count: int = 2):  # type: ignore[no-untyped-def]
+    hosts = [
+        make_host(str(i), f"host-{i:02d}", inventory={"location": "Russia"})
+        for i in range(host_count)
+    ]
+    tree = build_tree(hosts, _grouping(), _conn())
+    compute_layout(tree, _layout_cfg())
+    return tree
+
+
+def test_global_map_create_called() -> None:
+    mock_zapi = MagicMock()
+    mock_zapi.map.get.return_value = []
+    mock_zapi.map.create.return_value = {"sysmapids": ["1"]}
+
+    renderer = _make_renderer(mock_zapi)
+    tree = _make_tree()
+    renderer.render_global(tree)
+
+    mock_zapi.map.create.assert_called_once()
+    payload = mock_zapi.map.create.call_args[0][0]
+    assert payload["name"] == "Network Global"
+    assert payload["width"] == 1920
+
+
+def test_dry_run_skips_api_calls() -> None:
+    mock_zapi = MagicMock()
+    renderer = _make_renderer(mock_zapi, dry_run=True)
+    tree = _make_tree()
+    renderer.render_global(tree)
+
+    mock_zapi.map.create.assert_not_called()
+    mock_zapi.map.update.assert_not_called()
+
+
+def test_existing_map_updated_not_duplicated() -> None:
+    mock_zapi = MagicMock()
+    mock_zapi.map.get.return_value = [{"sysmapid": "42"}]
+    mock_zapi.map.update.return_value = {}
+
+    renderer = _make_renderer(mock_zapi)
+    tree = _make_tree()
+    renderer.render_global(tree)
+
+    mock_zapi.map.create.assert_not_called()
+    mock_zapi.map.update.assert_called_once()
+    payload = mock_zapi.map.update.call_args[0][0]
+    assert payload["sysmapid"] == "42"
+
+
+def test_host_elements_included_in_payload() -> None:
+    mock_zapi = MagicMock()
+    mock_zapi.map.get.return_value = []
+    mock_zapi.map.create.return_value = {"sysmapids": ["1"]}
+
+    renderer = _make_renderer(mock_zapi)
+    tree = _make_tree(host_count=2)
+    renderer.render_global(tree)
+
+    payload = mock_zapi.map.create.call_args[0][0]
+    host_elems = [e for e in payload["elements"] if e["selementtype"] == 0]
+    assert len(host_elems) == 2
