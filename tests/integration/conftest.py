@@ -1,8 +1,12 @@
-# tests/integration/conftest.py
 from __future__ import annotations
 
 import os
+import subprocess
+import time
+import urllib.error
+import urllib.request
 from collections.abc import Generator
+from pathlib import Path
 
 import pytest
 from zabbix_utils import ZabbixAPI  # type: ignore[import-untyped]
@@ -16,39 +20,59 @@ from zabbix_automap.config.schema import (
     ZabbixConfig,
 )
 
+_PROJECT_ROOT = Path(__file__).parents[2]
+_COMPOSE_FILE = str(_PROJECT_ROOT / "docker-compose.test.yml")
+_READY_TIMEOUT = 120
+
+ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8080")
+ZABBIX_USER = os.getenv("ZABBIX_USER", "Admin")
+ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
+ZABBIX_TOKEN = os.getenv("ZABBIX_TOKEN")
+
 
 def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "integration: requires Zabbix instance")
 
 
-@pytest.fixture(scope="session")
-def zabbix_url() -> str:
-    url = os.environ.get("ZABBIX_URL")
-    if not url:
-        pytest.skip("ZABBIX_URL not set")
-    return url
+def _wait_until_ready(url: str, timeout: int) -> None:
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            urllib.request.urlopen(url, timeout=3)
+            return
+        except Exception:
+            time.sleep(3)
+    raise RuntimeError(f"Zabbix not ready after {timeout}s at {url}")
+
+
+@pytest.fixture(scope="session", autouse=True)
+def zabbix_stack() -> Generator[None, None, None]:
+    subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "up", "-d"], check=True)
+    _wait_until_ready(f"{ZABBIX_URL}/api_jsonrpc.php", _READY_TIMEOUT)
+    yield
+    subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "down", "-v"], check=True)
 
 
 @pytest.fixture(scope="session")
-def zabbix_token(zabbix_url: str) -> str:
-    token = os.environ.get("ZABBIX_TOKEN")
-    if not token:
-        pytest.skip("ZABBIX_TOKEN not set")
-    return token
-
-
-@pytest.fixture(scope="session")
-def zapi(zabbix_url: str, zabbix_token: str) -> Generator[ZabbixAPI, None, None]:
-    api = ZabbixAPI(url=zabbix_url)
-    api.login(token=zabbix_token)
+def zapi(zabbix_stack: None) -> Generator[ZabbixAPI, None, None]:
+    api = ZabbixAPI(url=ZABBIX_URL)
+    if ZABBIX_TOKEN:
+        api.login(token=ZABBIX_TOKEN)
+    else:
+        api.login(user=ZABBIX_USER, password=ZABBIX_PASSWORD)
     yield api
     api.logout()
 
 
 @pytest.fixture
-def app_config(zabbix_url: str, zabbix_token: str) -> AppConfig:
+def app_config() -> AppConfig:
+    zabbix_cfg = (
+        ZabbixConfig(url=ZABBIX_URL, api_token=ZABBIX_TOKEN)
+        if ZABBIX_TOKEN
+        else ZabbixConfig(url=ZABBIX_URL, user=ZABBIX_USER, password=ZABBIX_PASSWORD)
+    )
     return AppConfig(
-        zabbix=ZabbixConfig(url=zabbix_url, api_token=zabbix_token),
+        zabbix=zabbix_cfg,
         grouping=GroupingConfig(
             strategy="inventory",
             levels=[
