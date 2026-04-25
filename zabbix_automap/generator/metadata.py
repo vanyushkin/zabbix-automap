@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from typing import Any
+
+from faker import Faker
+
+
+class HostMetadataGenerator:
+    def __init__(self, seed: int | None = None) -> None:
+        self._faker = Faker()
+        self._seed = seed
+
+    def generate(
+        self,
+        index: int,
+        location: str,
+        city: str,
+        segment: str,
+        is_gateway: bool,
+    ) -> dict[str, Any]:
+        # Re-seed before each call so the same (seed, index) pair always produces
+        # the same output, regardless of how many other generators exist.
+        if self._seed is not None:
+            Faker.seed(self._seed + index)
+        if is_gateway:
+            hostname = f"router-{city.lower()[:3]}-{index:02d}"
+            visible_name = f"Router {city} {index:02d}"
+            device_type = "router"
+        else:
+            hostname = f"host-{self._faker.lexify('???')}-{index:02d}"
+            visible_name = f"{self._faker.last_name()} Server {index:02d}"
+            device_type = self._faker.random_element(["server", "vm", "appliance"])
+
+        return {
+            "hostname": hostname,
+            "visible_name": visible_name,
+            "inventory": {
+                "location": location,
+                "site_city": city,
+                "tag": segment,
+                "type": device_type,
+                "os": self._faker.random_element(["Linux", "Windows", "FreeBSD"]),
+                "os_short": "Linux",
+                "notes": "",
+            },
+            "groups": ["Routers" if is_gateway else "Servers"],
+            "macros": {},
+        }
