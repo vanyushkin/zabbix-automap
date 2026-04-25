@@ -38,7 +38,8 @@ class DatacenterPreset(Preset):
                 hostname=str(meta["hostname"]),
                 visible_name=str(meta["visible_name"]),
                 group_ids=[router_group_id],
-                inventory={k: str(v) for k, v in meta["inventory"].items()},                macros=macros,
+                inventory={k: str(v) for k, v in meta["inventory"].items()},
+                macros=macros,
                 tag_prefix=tag_prefix,
             )
             hostids.append(hid)
@@ -51,7 +52,8 @@ class DatacenterPreset(Preset):
                         hostname=str(hmeta["hostname"]),
                         visible_name=str(hmeta["visible_name"]),
                         group_ids=[server_group_id],
-                        inventory={k: str(v) for k, v in hmeta["inventory"].items()},                        macros={},
+                        inventory={k: str(v) for k, v in hmeta["inventory"].items()},
+                        macros={},
                         tag_prefix=tag_prefix,
                     )
                     hostids.append(hid)
