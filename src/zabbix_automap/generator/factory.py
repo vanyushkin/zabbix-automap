@@ -32,6 +32,7 @@ class ZabbixFactory:
         inventory: dict[str, str],
         macros: dict[str, str],
         tag_prefix: str,
+        ip: str = "127.0.0.1",
     ) -> str:
         """Create a host and return its hostid."""
         tags = [{"tag": tag_prefix, "value": "true"}]
@@ -45,7 +46,7 @@ class ZabbixFactory:
                     "type": 1,
                     "main": 1,
                     "useip": 1,
-                    "ip": "127.0.0.1",
+                    "ip": ip,
                     "dns": "",
                     "port": "10050",
                 }
