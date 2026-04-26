@@ -11,12 +11,12 @@ if TYPE_CHECKING:
 class TopologyBlock(Protocol):
     def generate(
         self,
-        factory: "ZabbixFactory",
+        factory: ZabbixFactory,
         location: str,
         city: str,
-        ip_pool: "IpPool",
+        ip_pool: IpPool,
         tag: str,
-        gen: "HostMetadataGenerator",
+        gen: HostMetadataGenerator,
     ) -> list[str]:
         """Generate hosts for one city block. Returns created hostids."""
         ...
