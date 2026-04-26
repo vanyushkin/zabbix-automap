@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import ipaddress
+import ipaddress as _ipaddress
 from unittest.mock import MagicMock
 
 from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster
 from zabbix_automap.generator.topology.ip_pool import IpPool
 from zabbix_automap.generator.topology.router import RouterNode
 from zabbix_automap.generator.topology.server_group import ServerGroup
@@ -149,3 +151,154 @@ class TestServerGroup:
         )
         _, kwargs = factory.create_host.call_args
         assert "mos" in kwargs["hostname"]
+
+
+_RFC5737 = [
+    _ipaddress.IPv4Network("203.0.113.0/24"),
+    _ipaddress.IPv4Network("198.51.100.0/24"),
+    _ipaddress.IPv4Network("192.0.2.0/24"),
+]
+
+
+def _is_public(ip: str) -> bool:
+    addr = _ipaddress.IPv4Address(ip)
+    return any(addr in net for net in _RFC5737)
+
+
+def _is_private(ip: str) -> bool:
+    return _ipaddress.IPv4Address(ip).is_private
+
+
+class TestHypervisorClusterSmall:
+    def test_creates_one_hypervisor_plus_vms(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(10)]
+        cluster = HypervisorCluster(mode="small", vms_per_subnet=3)
+        result = cluster.generate(factory, "Russia", "Moscow", _make_pool(), "t", _make_gen())
+        # 1 hypervisor + 3 VMs = 4 hosts
+        assert len(result) == 4
+
+    def test_hypervisor_has_public_ip(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(10)]
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        first_call_kwargs = factory.create_host.call_args_list[0].kwargs
+        assert _is_public(first_call_kwargs["ip"])
+
+    def test_hypervisor_type_in_inventory(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(10)]
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        first_call_kwargs = factory.create_host.call_args_list[0].kwargs
+        assert first_call_kwargs["inventory"]["type"] == "hypervisor"
+
+    def test_hypervisor_tag_is_empty(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(10)]
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        first_call_kwargs = factory.create_host.call_args_list[0].kwargs
+        assert first_call_kwargs["inventory"]["tag"] == ""
+
+    def test_vms_type_is_vm(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(10)]
+        HypervisorCluster(mode="small", vms_per_subnet=3).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        vm_calls = factory.create_host.call_args_list[1:]
+        for c in vm_calls:
+            assert c.kwargs["inventory"]["type"] == "vm"
+
+    def test_vm_tag_is_hypervisor_hostname(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(10)]
+        HypervisorCluster(mode="small", vms_per_subnet=3).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        hyp_hostname = factory.create_host.call_args_list[0].kwargs["hostname"]
+        vm_calls = factory.create_host.call_args_list[1:]
+        for c in vm_calls:
+            assert c.kwargs["inventory"]["tag"] == hyp_hostname
+
+    def test_most_vms_have_private_ip(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(20)]
+        HypervisorCluster(mode="small", vms_per_subnet=5).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        vm_calls = factory.create_host.call_args_list[1:]
+        vm_ips = [c.kwargs["ip"] for c in vm_calls]
+        private_count = sum(1 for ip in vm_ips if _is_private(ip))
+        # exactly one lucky VM gets a public IP
+        assert private_count == len(vm_ips) - 1
+
+    def test_hypervisor_hostname_contains_hyp(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(10)]
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        hyp_hostname = factory.create_host.call_args_list[0].kwargs["hostname"]
+        assert "hyp" in hyp_hostname
+
+
+class TestHypervisorClusterLarge:
+    def test_creates_two_hypervisors_plus_vms(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(20)]
+        cluster = HypervisorCluster(mode="large", vms_per_subnet=4)
+        result = cluster.generate(factory, "Russia", "Moscow", _make_pool(), "t", _make_gen())
+        # 2 hypervisors + 4 VMs = 6 hosts
+        assert len(result) == 6
+
+    def test_vms_split_between_hypervisors(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(20)]
+        HypervisorCluster(mode="large", vms_per_subnet=4).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        hyp_names = {
+            factory.create_host.call_args_list[0].kwargs["hostname"],
+            factory.create_host.call_args_list[1].kwargs["hostname"],
+        }
+        vm_tags = {c.kwargs["inventory"]["tag"] for c in factory.create_host.call_args_list[2:]}
+        assert vm_tags == hyp_names
+
+
+class TestHypervisorClusterShared:
+    def test_creates_one_hypervisor_plus_vms_across_subnets(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(50)]
+        cluster = HypervisorCluster(mode="shared", vms_per_subnet=3, subnet_count=5)
+        result = cluster.generate(factory, "Russia", "Moscow", _make_pool(), "t", _make_gen())
+        # 1 hypervisor + 5 subnets × 3 VMs = 16 hosts
+        assert len(result) == 16
+
+    def test_vm_tags_include_subnet_index(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(50)]
+        HypervisorCluster(mode="shared", vms_per_subnet=2, subnet_count=3).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        vm_calls = factory.create_host.call_args_list[1:]
+        tags = {c.kwargs["inventory"]["tag"] for c in vm_calls}
+        # Tags should be like "hyp-mos-00/0", "hyp-mos-00/1", "hyp-mos-00/2"
+        assert all("/" in t for t in tags)
+
+    def test_hypervisor_host_networks_lists_all_subnets(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(50)]
+        HypervisorCluster(mode="shared", vms_per_subnet=2, subnet_count=3).generate(
+            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
+        )
+        hyp_kwargs = factory.create_host.call_args_list[0].kwargs
+        host_networks = hyp_kwargs["inventory"]["host_networks"]
+        # comma-separated CIDRs
+        parts = host_networks.split(",")
+        assert len(parts) == 3
