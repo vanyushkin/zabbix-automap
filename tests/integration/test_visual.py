@@ -46,12 +46,16 @@ def generated_maps(
     renderer.render_global(tree)
     renderer.render_hierarchical(tree)
 
-    maps: list[dict[str, str]] = zapi.map.get(
+    hier_maps: list[dict[str, str]] = zapi.map.get(
         search={"name": app_config.map.name_prefix},
         searchWildcardsEnabled=True,
         output=["sysmapid", "name"],
     )
-    yield {m["name"]: str(m["sysmapid"]) for m in maps}
+    global_maps: list[dict[str, str]] = zapi.map.get(
+        filter={"name": app_config.map.global_map_name},
+        output=["sysmapid", "name"],
+    )
+    yield {m["name"]: str(m["sysmapid"]) for m in hier_maps + global_maps}
     cleanup_generated(zapi, _TAG, app_config.map.name_prefix)
 
 
