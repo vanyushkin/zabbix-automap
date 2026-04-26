@@ -1,4 +1,3 @@
-# tests/unit/generator/test_ip_pool.py
 from __future__ import annotations
 
 import ipaddress

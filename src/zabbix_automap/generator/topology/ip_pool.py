@@ -12,9 +12,9 @@ _PUBLIC_NETWORKS = [
 
 @dataclass
 class IpPool:
-    seed: int
+    seed: int  # stored for consumers (e.g. HypervisorCluster) to derive per-city RNG
     _public_offsets: list[int] = field(
-        default_factory=lambda: [1, 1, 1], init=False, repr=False
+        default_factory=lambda: [1] * len(_PUBLIC_NETWORKS), init=False, repr=False
     )
     _public_rr: int = field(default=0, init=False, repr=False)
     _subnet_counter: int = field(default=0, init=False, repr=False)
@@ -23,7 +23,7 @@ class IpPool:
     )
 
     def next_public_ip(self) -> str:
-        net_idx = self._public_rr % 3
+        net_idx = self._public_rr % len(_PUBLIC_NETWORKS)
         ip = str(_PUBLIC_NETWORKS[net_idx].network_address + self._public_offsets[net_idx])
         self._public_offsets[net_idx] += 1
         self._public_rr += 1
