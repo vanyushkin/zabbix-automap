@@ -30,6 +30,7 @@ class DatacenterPreset(Preset):
             meta = self._gen.generate(0, location, city, "MGMT", True)
             router_hostnames[city] = str(meta["hostname"])
 
+        host_idx = 0
         for location, city, vlans in _TOPOLOGY:
             meta = self._gen.generate(0, location, city, "MGMT", True)
             peer_hostname = router_hostnames.get(_PEERS.get(city, ""), "")
@@ -44,10 +45,9 @@ class DatacenterPreset(Preset):
             )
             hostids.append(hid)
 
-            idx = 0
             for vlan in vlans:
                 for _ in range(hosts_per_vlan):
-                    hmeta = self._gen.generate(idx, location, city, vlan, False)
+                    hmeta = self._gen.generate(host_idx, location, city, vlan, False)
                     hid = self._factory.create_host(
                         hostname=str(hmeta["hostname"]),
                         visible_name=str(hmeta["visible_name"]),
@@ -57,6 +57,6 @@ class DatacenterPreset(Preset):
                         tag_prefix=tag_prefix,
                     )
                     hostids.append(hid)
-                    idx += 1
+                    host_idx += 1
 
         return hostids

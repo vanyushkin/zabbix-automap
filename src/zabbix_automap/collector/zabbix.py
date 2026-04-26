@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from zabbix_utils import ZabbixAPI  # type: ignore[import-untyped]
+from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.config.schema import ConnectivityConfig, ZabbixConfig
 from zabbix_automap.models import RawHost

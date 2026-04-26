@@ -2,9 +2,14 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
 
 import typer
+
+from zabbix_automap.config.schema import AppConfig
+
+if TYPE_CHECKING:
+    from zabbix_utils import ZabbixAPI
 
 app = typer.Typer(help="Auto-generate Zabbix network maps from host metadata.")
 
@@ -16,14 +21,14 @@ def _setup_logging(level: str) -> None:
     )
 
 
-def _connect(cfg: object) -> object:
-    from zabbix_utils import ZabbixAPI  # type: ignore[import-untyped]
+def _connect(cfg: AppConfig) -> ZabbixAPI:
+    from zabbix_utils import ZabbixAPI
 
-    zapi = ZabbixAPI(url=cfg.zabbix.url)  # type: ignore[attr-defined]
-    if cfg.zabbix.api_token:  # type: ignore[attr-defined]
-        zapi.login(token=cfg.zabbix.api_token)  # type: ignore[attr-defined]
+    zapi = ZabbixAPI(url=cfg.zabbix.url)
+    if cfg.zabbix.api_token:
+        zapi.login(token=cfg.zabbix.api_token)
     else:
-        zapi.login(user=cfg.zabbix.user, password=cfg.zabbix.password)  # type: ignore[attr-defined]
+        zapi.login(user=cfg.zabbix.user, password=cfg.zabbix.password)
     return zapi
 
 
@@ -71,7 +76,7 @@ def build_map(
         renderer.render_hierarchical(tree)
         typer.echo("Done.")
     finally:
-        zapi.logout()  # type: ignore[attr-defined]
+        zapi.logout()
 
 
 @app.command("generate")
@@ -111,7 +116,7 @@ def generate(
             cleanup_generated(zapi, cfg.generator.tag_prefix, cfg.map.name_prefix)
             typer.echo("Cleanup complete.")
         finally:
-            zapi.logout()  # type: ignore[attr-defined]
+            zapi.logout()
         return
 
     active_preset = preset or cfg.generator.preset
@@ -137,4 +142,4 @@ def generate(
         hostids = runner.generate(active_count, cfg.generator.tag_prefix)
         typer.echo(f"Created {len(hostids)} hosts.")
     finally:
-        zapi.logout()  # type: ignore[attr-defined]
+        zapi.logout()

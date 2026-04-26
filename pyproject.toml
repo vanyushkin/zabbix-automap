@@ -42,7 +42,7 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
-mypy_path = "src"
+mypy_path = "src:stubs"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

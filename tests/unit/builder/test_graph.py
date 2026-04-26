@@ -1,4 +1,6 @@
 # tests/unit/builder/test_graph.py
+from typing import Any
+
 from tests.conftest import make_host
 from zabbix_automap.builder.graph import build_tree
 from zabbix_automap.config.schema import (
@@ -17,8 +19,8 @@ def _grouping(*fields: str) -> GroupingConfig:
     )
 
 
-def _conn(**kwargs: object) -> ConnectivityConfig:
-    return ConnectivityConfig(**kwargs)  # type: ignore[arg-type]
+def _conn(**kwargs: Any) -> ConnectivityConfig:
+    return ConnectivityConfig(**kwargs)
 
 
 def test_single_host_placed_under_container() -> None:

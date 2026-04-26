@@ -13,8 +13,9 @@ single global map.
 - `typer` — CLI
 - `faker` — test data generation
 - `pytest` — testing
+- `pytest-playwright` / `playwright` (Chromium) — visual integration tests
 - `ruff` — linter + formatter
-- `mypy` — type checking
+- `mypy` — type checking (strict; `zabbix-utils` covered by `stubs/`)
 
 ## Architecture
 
@@ -67,7 +68,26 @@ python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
 ```
 
-## Project Commands
+## Scripts
+
+Convenience wrappers live in `scripts/`. All scripts are executable and resolve the
+project root automatically, so they can be called from any directory.
+
+| Script | Purpose |
+|---|---|
+| `scripts/stack-up.sh` | Start Zabbix Docker stack, wait until API is ready |
+| `scripts/stack-down.sh` | Stop and remove the stack (including volumes) |
+| `scripts/map.sh [args]` | Build network maps (`--config`, `--dry-run` forwarded) |
+| `scripts/generate.sh [args]` | Generate test hosts (`--preset`, `--count`, `--seed`) |
+| `scripts/cleanup.sh [args]` | Remove generated test data from Zabbix |
+| `scripts/test-unit.sh [args]` | Unit tests — no Docker needed |
+| `scripts/test-integration.sh [args]` | Integration tests — Docker stack managed automatically |
+| `scripts/test-visual.sh [args]` | Playwright visual tests + auto-open screenshots |
+| `scripts/check.sh` | Lint + format-check + typecheck + unit tests |
+| `scripts/qa.sh` | Static analysis only (ruff + mypy) |
+| `scripts/fix.sh` | Auto-fix lint violations and reformat code |
+
+## Project Commands (raw)
 
 ```bash
 # Run maps build
@@ -77,11 +97,11 @@ python3 -m venv .venv
 .venv/bin/python -m zabbix_automap generate --config config.yaml --preset datacenter
 
 # Clean up test data
-.venv/bin/python -m zabbix_automap generate --config config.yaml --cleanup
+.venv/bin/python -m zabbix_automap generate --config config.yaml --cleanup --yes
 
 # Tests
 .venv/bin/pytest tests/unit/             # no Zabbix needed
-.venv/bin/pytest tests/integration/      # requires local Zabbix
+.venv/bin/pytest tests/integration/      # requires Docker (stack managed automatically)
 
 # Lint + format
 .venv/bin/ruff check .
@@ -103,15 +123,21 @@ See `config.example.yaml`. Key sections:
 
 - **Containers, not lines**: maps use nested Shape rectangles, not force-directed graphs.
   Hosts never connect directly to each other.
+- **Scaling to fit**: renderer scales all coordinates so layout content always fits within
+  configured `width`/`height` map bounds (never exceeds 1.0×).
 - **Token-first auth**: `api_token` takes priority over `user`/`password` if both are set.
 - **Peer resolution order**: `{$AUTOMAP_PEER}` macro → `peer_inventory_field` → Internet node.
 - **Idempotent runs**: re-running updates existing maps in place, never duplicates.
 - **Zabbix isolation**: `collector/` and `renderer/` are the only Zabbix-aware modules.
   `builder/` and `layout/` are monitoring-system-agnostic by design.
+- **Type stubs**: `stubs/zabbix_utils/` provides hand-written `.pyi` stubs so mypy runs
+  in strict mode without `# type: ignore` sprinkled through the source.
 
 ## Testing Conventions
 
 - Unit tests mock the Zabbix API at the `collector` boundary — never inside `builder`/`layout`.
-- Integration tests use a local Zabbix 7.x instance (see `tests/integration/README.md`).
+- Integration tests spin up a Zabbix 7.x Docker stack automatically (see `tests/integration/README.md`).
 - Each strategy in `builder/strategies/` must have its own unit test file.
 - Generator presets are tested via integration tests only.
+- Visual tests (`test_visual.py`) use Playwright (Chromium) to validate rendered maps via
+  DOM assertions and save screenshots to `tests/integration/screenshots/` for inspection.

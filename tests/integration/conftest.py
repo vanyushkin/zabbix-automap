@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import time
@@ -9,7 +10,7 @@ from collections.abc import Generator
 from pathlib import Path
 
 import pytest
-from zabbix_utils import ZabbixAPI  # type: ignore[import-untyped]
+from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.config.schema import (
     AppConfig,
@@ -22,7 +23,7 @@ from zabbix_automap.config.schema import (
 
 _PROJECT_ROOT = Path(__file__).parents[2]
 _COMPOSE_FILE = str(_PROJECT_ROOT / "docker-compose.test.yml")
-_READY_TIMEOUT = 120
+_READY_TIMEOUT = 300
 
 ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8080")
 ZABBIX_USER = os.getenv("ZABBIX_USER", "Admin")
@@ -35,13 +36,22 @@ def pytest_configure(config: pytest.Config) -> None:
 
 
 def _wait_until_ready(url: str, timeout: int) -> None:
+    """Poll Zabbix API until apiinfo.version returns a result (proves DB is up)."""
+    payload = json.dumps({"jsonrpc": "2.0", "method": "apiinfo.version", "id": 1, "params": {}})
+    data = payload.encode()
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         try:
-            urllib.request.urlopen(url, timeout=3)
-            return
-        except (urllib.error.URLError, ConnectionError, OSError):
-            time.sleep(3)
+            req = urllib.request.Request(
+                url, data=data, headers={"Content-Type": "application/json"}
+            )
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                body: object = json.loads(resp.read())
+                if isinstance(body, dict) and "result" in body:
+                    return
+        except Exception:
+            pass
+        time.sleep(2)
     raise RuntimeError(f"Zabbix not ready after {timeout}s at {url}")
 
 

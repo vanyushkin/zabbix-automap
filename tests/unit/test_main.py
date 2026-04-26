@@ -1,4 +1,6 @@
 # tests/unit/test_main.py
+from pathlib import Path
+
 from typer.testing import CliRunner
 
 from zabbix_automap.main import app
@@ -12,7 +14,7 @@ def test_map_requires_config() -> None:
     assert result.exit_code != 0
 
 
-def test_generate_cleanup_requires_yes_flag(tmp_path) -> None:  # type: ignore[no-untyped-def]
+def test_generate_cleanup_requires_yes_flag(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text(
         "zabbix:\n  url: http://z\n  api_token: tok\n"

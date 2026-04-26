@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import Any, cast
 
-from zabbix_utils import ZabbixAPI  # type: ignore[import-untyped]
+from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.config.schema import LayoutConfig, MapConfig
-from zabbix_automap.models import HierarchyNode, HierarchyTree, TopologyLink
+from zabbix_automap.models import HierarchyNode, HierarchyTree, RawHost, TopologyLink
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +58,18 @@ class ZabbixSysmapRenderer:
             return ""
         return f"↑{{?last(,{link.in_item_id},)}} ↓{{?last(,{link.out_item_id},)}}"
 
+    def _fit_scale(self, content_w: int, content_h: int) -> float:
+        """Scale factor to fit content within map bounds. Never exceeds 1.0."""
+        if content_w <= 0 or content_h <= 0:
+            return 1.0
+        return min(self._map_cfg.width / content_w, self._map_cfg.height / content_h, 1.0)
+
+    def _sx(self, val: int, origin: int, scale: float) -> int:
+        return int((val - origin) * scale)
+
+    def _sw(self, val: int, scale: float) -> int:
+        return max(1, int(val * scale))
+
     # ------------------------------------------------------------------ global map
 
     def _collect_all_nodes(self, root: HierarchyNode) -> list[HierarchyNode]:
@@ -72,11 +84,14 @@ class ZabbixSysmapRenderer:
     def _build_global_elements(
         self, tree: HierarchyTree
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-        """Return (elements, links, shapes) for global map."""
+        """Return (elements, links, shapes) for global map, scaled to fit map bounds."""
         self._elem_counter = 0
         elements: list[dict[str, Any]] = []
         shapes: list[dict[str, Any]] = []
         node_to_elem_id: dict[str, str] = {}
+
+        scale = self._fit_scale(tree.root.width, tree.root.height)
+        ox, oy = tree.root.x, tree.root.y  # both 0 after compute_layout
 
         all_nodes = self._collect_all_nodes(tree.root)
 
@@ -85,10 +100,10 @@ class ZabbixSysmapRenderer:
                 shapes.append(
                     {
                         "type": SHAPE_RECT,
-                        "x": node.x,
-                        "y": node.y,
-                        "width": node.width,
-                        "height": node.height,
+                        "x": self._sx(node.x, ox, scale),
+                        "y": self._sx(node.y, oy, scale),
+                        "width": self._sw(node.width, scale),
+                        "height": self._sw(node.height, scale),
                         "text": node.label,
                         "border_type": 1,
                         "background_color": "EAF4FF",
@@ -100,19 +115,19 @@ class ZabbixSysmapRenderer:
 
         for node in all_nodes:
             if node.node_type in ("host", "gateway"):
-                raw_host = node.metadata.get("raw_host")
+                raw_host = cast("RawHost | None", node.metadata.get("raw_host"))
                 elem_id = self._next_elem_id()
                 node_to_elem_id[node.id] = elem_id
                 elem: dict[str, Any] = {
                     "selementid": elem_id,
                     "selementtype": SELEM_HOST,
-                    "x": node.x,
-                    "y": node.y,
+                    "x": self._sx(node.x, ox, scale),
+                    "y": self._sx(node.y, oy, scale),
                     "label": node.label,
                     "elements": [],
                 }
                 if raw_host is not None:
-                    elem["elements"] = [{"hostid": raw_host.host_id}]  # type: ignore[attr-defined]
+                    elem["elements"] = [{"hostid": raw_host.host_id}]
                 elements.append(elem)
             elif node.node_type == "internet":
                 elem_id = self._next_elem_id()
@@ -121,8 +136,8 @@ class ZabbixSysmapRenderer:
                     {
                         "selementid": elem_id,
                         "selementtype": SELEM_IMAGE,
-                        "x": node.x,
-                        "y": node.y,
+                        "x": self._sx(node.x, ox, scale),
+                        "y": self._sx(node.y, oy, scale),
                         "label": "Internet",
                         "elements": [],
                     }
@@ -206,6 +221,10 @@ class ZabbixSysmapRenderer:
         shapes: list[dict[str, Any]] = []
         node_to_elem_id: dict[str, str] = {}
 
+        # Translate children to node-relative coords and scale to fit map bounds.
+        scale = self._fit_scale(node.width, node.height)
+        ox, oy = node.x, node.y
+
         for child in node.children:
             elem_id = self._next_elem_id()
             node_to_elem_id[child.id] = elem_id
@@ -216,10 +235,10 @@ class ZabbixSysmapRenderer:
                     {
                         "selementid": elem_id,
                         "selementtype": SELEM_MAP,
-                        "x": child.x,
-                        "y": child.y,
-                        "width": child.width,
-                        "height": child.height,
+                        "x": self._sx(child.x, ox, scale),
+                        "y": self._sx(child.y, oy, scale),
+                        "width": self._sw(child.width, scale),
+                        "height": self._sw(child.height, scale),
                         "label": child.label,
                         "elements": [{"sysmapid": sysmapid}] if sysmapid else [],
                     }
@@ -227,10 +246,10 @@ class ZabbixSysmapRenderer:
                 shapes.append(
                     {
                         "type": SHAPE_RECT,
-                        "x": child.x,
-                        "y": child.y,
-                        "width": child.width,
-                        "height": child.height,
+                        "x": self._sx(child.x, ox, scale),
+                        "y": self._sx(child.y, oy, scale),
+                        "width": self._sw(child.width, scale),
+                        "height": self._sw(child.height, scale),
                         "text": "",
                         "border_type": 1,
                         "background_color": "EAF4FF",
@@ -240,25 +259,25 @@ class ZabbixSysmapRenderer:
                     }
                 )
             elif child.node_type in ("host", "gateway"):
-                raw_host = child.metadata.get("raw_host")
+                raw_host = cast("RawHost | None", child.metadata.get("raw_host"))
                 elem: dict[str, Any] = {
                     "selementid": elem_id,
                     "selementtype": SELEM_HOST,
-                    "x": child.x,
-                    "y": child.y,
+                    "x": self._sx(child.x, ox, scale),
+                    "y": self._sx(child.y, oy, scale),
                     "label": child.label,
                     "elements": [],
                 }
                 if raw_host is not None:
-                    elem["elements"] = [{"hostid": raw_host.host_id}]  # type: ignore[attr-defined]
+                    elem["elements"] = [{"hostid": raw_host.host_id}]
                 elements.append(elem)
             elif child.node_type == "internet":
                 elements.append(
                     {
                         "selementid": elem_id,
                         "selementtype": SELEM_IMAGE,
-                        "x": child.x,
-                        "y": child.y,
+                        "x": self._sx(child.x, ox, scale),
+                        "y": self._sx(child.y, oy, scale),
                         "label": "Internet",
                         "elements": [],
                     }

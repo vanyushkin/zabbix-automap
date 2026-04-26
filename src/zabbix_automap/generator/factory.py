@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from zabbix_utils import ZabbixAPI  # type: ignore[import-untyped]
+from zabbix_utils import ZabbixAPI
 
 logger = logging.getLogger(__name__)
 

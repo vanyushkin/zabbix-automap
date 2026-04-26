@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections.abc import Generator
 
 import pytest
-from zabbix_utils import ZabbixAPI  # type: ignore[import-untyped]
+from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory

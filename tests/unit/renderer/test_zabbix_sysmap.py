@@ -1,4 +1,5 @@
 # tests/unit/renderer/test_zabbix_sysmap.py
+from typing import Any
 from unittest.mock import MagicMock
 
 from tests.conftest import make_host
@@ -11,11 +12,12 @@ from zabbix_automap.config.schema import (
     MapConfig,
 )
 from zabbix_automap.layout.engine import compute_layout
+from zabbix_automap.models import HierarchyTree
 from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
 
 
-def _map_cfg(**kw: object) -> MapConfig:
-    return MapConfig(**kw)  # type: ignore[arg-type]
+def _map_cfg(**kw: Any) -> MapConfig:
+    return MapConfig(**kw)
 
 
 def _layout_cfg() -> LayoutConfig:
@@ -43,7 +45,7 @@ def _make_renderer(mock_zapi: MagicMock, dry_run: bool = False) -> ZabbixSysmapR
     )
 
 
-def _make_tree(host_count: int = 2):  # type: ignore[no-untyped-def]
+def _make_tree(host_count: int = 2) -> HierarchyTree:
     hosts = [
         make_host(str(i), f"host-{i:02d}", inventory={"location": "Russia"})
         for i in range(host_count)

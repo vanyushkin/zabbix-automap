@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 from playwright.sync_api import Page
-from zabbix_utils import ZabbixAPI  # type: ignore[import-untyped]
+from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.builder.graph import build_tree
 from zabbix_automap.collector.zabbix import collect_hosts
@@ -29,9 +29,7 @@ _HOST_COUNT = 20
 
 
 @pytest.fixture(scope="session")
-def generated_maps(
-    zapi: ZabbixAPI, app_config: AppConfig
-) -> Generator[dict[str, str], None, None]:
+def generated_maps(zapi: ZabbixAPI, app_config: AppConfig) -> Generator[dict[str, str], None, None]:
     factory = ZabbixFactory(zapi)
     gen = HostMetadataGenerator(seed=_SEED)
     DatacenterPreset(factory, gen).generate(_HOST_COUNT, _TAG)
@@ -40,9 +38,7 @@ def generated_maps(
     tree = build_tree(hosts, app_config.grouping, app_config.connectivity)
     compute_layout(tree, app_config.layout)
 
-    renderer = ZabbixSysmapRenderer(
-        zapi=zapi, map_cfg=app_config.map, layout_cfg=app_config.layout
-    )
+    renderer = ZabbixSysmapRenderer(zapi=zapi, map_cfg=app_config.map, layout_cfg=app_config.layout)
     renderer.render_global(tree)
     renderer.render_hierarchical(tree)
 
@@ -85,9 +81,7 @@ def test_global_map(
     app_config: AppConfig,
 ) -> None:
     sysmapid = generated_maps[app_config.map.global_map_name]
-    logged_in_page.goto(
-        f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=50"
-    )
+    logged_in_page.goto(f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=50")
     logged_in_page.wait_for_selector("svg", timeout=10_000)
 
     svg = logged_in_page.locator("svg").first
