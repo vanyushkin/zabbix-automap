@@ -26,7 +26,7 @@ def _make_api_host(
         "hostid": host_id,
         "host": hostname,
         "name": hostname,
-        "groups": groups or [{"name": "Linux servers"}],
+        "hostgroups": groups or [{"name": "Linux servers"}],
         "macros": macros or [],
         "inventory": inventory or {},
     }

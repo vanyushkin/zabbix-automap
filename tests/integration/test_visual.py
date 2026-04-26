@@ -42,16 +42,17 @@ def generated_maps(zapi: ZabbixAPI, app_config: AppConfig) -> Generator[dict[str
     renderer.render_global(tree)
     renderer.render_hierarchical(tree)
 
-    hier_maps: list[dict[str, str]] = zapi.map.get(
-        search={"name": app_config.map.name_prefix},
-        searchWildcardsEnabled=True,
-        output=["sysmapid", "name"],
-    )
-    global_maps: list[dict[str, str]] = zapi.map.get(
-        filter={"name": app_config.map.global_map_name},
-        output=["sysmapid", "name"],
-    )
-    yield {m["name"]: str(m["sysmapid"]) for m in hier_maps + global_maps}
+    all_maps: list[dict[str, str]] = zapi.map.get(output=["sysmapid", "name"])
+    prefix = app_config.map.name_prefix
+    global_name = app_config.map.global_map_name
+    root_name = app_config.map.root_name
+    yield {
+        m["name"]: str(m["sysmapid"])
+        for m in all_maps
+        if m["name"].startswith(f"{prefix}:")
+        or m["name"] == global_name
+        or m["name"] == root_name
+    }
     cleanup_generated(zapi, _TAG, app_config.map.name_prefix)
 
 

@@ -31,14 +31,14 @@ def collect_hosts(cfg: ZabbixConfig, conn: ConnectivityConfig) -> list[RawHost]:
         raw: list[dict[str, Any]] = zapi.host.get(
             filter={"status": 0},
             selectInventory="extend",
-            selectGroups=["name"],
+            selectHostGroups=["name"],
             selectMacros=["macro", "value"],
             output=["hostid", "host", "name"],
         )
 
         hosts: list[RawHost] = []
         for h in raw:
-            groups = [g["name"] for g in h.get("groups", [])]
+            groups = [g["name"] for g in h.get("hostgroups", [])]
             is_gateway = conn.gateway_group in groups
             macros = {m["macro"]: m["value"] for m in h.get("macros", [])}
             inventory: dict[str, str] = {k: v for k, v in (h.get("inventory") or {}).items() if v}

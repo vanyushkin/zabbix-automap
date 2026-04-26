@@ -105,5 +105,5 @@ def test_host_elements_included_in_payload() -> None:
     renderer.render_global(tree)
 
     payload = mock_zapi.map.create.call_args[0][0]
-    host_elems = [e for e in payload["elements"] if e["selementtype"] == 0]
+    host_elems = [e for e in payload["selements"] if e["elementtype"] == 0]
     assert len(host_elems) == 2
