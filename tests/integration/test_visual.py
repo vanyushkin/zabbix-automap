@@ -28,7 +28,7 @@ _SEED = 42
 _HOST_COUNT = 20
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def generated_maps(
     zapi: ZabbixAPI, app_config: AppConfig
 ) -> Generator[dict[str, str], None, None]:
@@ -63,6 +63,7 @@ def logged_in_page(page: Page) -> Page:
     page.fill("#password", _ZABBIX_PASSWORD)
     page.click("button[type=submit]")
     page.wait_for_load_state("networkidle")
+    page.wait_for_url("**/zabbix.php**", timeout=10_000)
     return page
 
 
@@ -70,6 +71,7 @@ def _screenshot(page: Page, name: str) -> None:
     _SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     safe = name.replace("/", "_").replace(" ", "_")
     svg = page.locator("svg").first
+    svg.wait_for(state="visible")
     svg.screenshot(path=str(_SCREENSHOTS / f"{safe}.png"))
 
 
@@ -86,7 +88,7 @@ def test_global_map(
 
     svg = logged_in_page.locator("svg").first
     assert svg.locator("image").count() >= 1, "Expected at least one host element"
-    assert svg.locator("line, path").count() >= 1, "Expected topology links"
+    assert svg.locator("polyline, line, path").count() >= 1, "Expected topology links"
     assert logged_in_page.locator(".msg-bad").count() == 0, "Error element found"
 
     _screenshot(logged_in_page, app_config.map.global_map_name)

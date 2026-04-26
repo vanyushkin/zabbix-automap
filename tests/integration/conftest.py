@@ -66,7 +66,7 @@ def zapi(zabbix_stack: None) -> Generator[ZabbixAPI, None, None]:
     api.logout()
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def app_config() -> AppConfig:
     zabbix_cfg = (
         ZabbixConfig(url=ZABBIX_URL, api_token=ZABBIX_TOKEN)
