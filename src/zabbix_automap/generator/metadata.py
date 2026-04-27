@@ -10,6 +10,10 @@ class HostMetadataGenerator:
         self._faker = Faker()
         self._seed = seed
 
+    @property
+    def seed(self) -> int | None:
+        return self._seed
+
     def generate(
         self,
         index: int,

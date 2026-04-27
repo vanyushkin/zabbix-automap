@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from zabbix_automap.generator.factory import ZabbixFactory
-from zabbix_automap.generator.metadata import HostMetadataGenerator
 from zabbix_automap.generator.topology.ip_pool import IpPool
+
+if TYPE_CHECKING:
+    from zabbix_automap.generator.factory import ZabbixFactory
+    from zabbix_automap.generator.metadata import HostMetadataGenerator
 
 
 @dataclass

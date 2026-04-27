@@ -26,7 +26,7 @@ _MODES = ["small", "large", "shared"]
 
 class NetworkPresetBuilder(Preset):
     def generate(self, host_count: int, tag_prefix: str) -> list[str]:
-        seed = self._gen._seed or 0
+        seed = self._gen.seed or 0
         rng = random.Random(seed)
 
         # Assign one mode per city, ensuring all three modes appear
