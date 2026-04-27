@@ -53,3 +53,19 @@ def test_defaults_applied() -> None:
     assert cfg.layout.padding == 40
     assert cfg.connectivity.gateway_group == "Routers"
     assert cfg.dry_run is False
+
+
+def test_generator_config_defaults() -> None:
+    from zabbix_automap.config.schema import GeneratorConfig
+
+    cfg = GeneratorConfig()
+    assert cfg.metrics_seed == 0
+    assert cfg.metrics_interval == 60
+
+
+def test_generator_config_metrics_seed_accepted() -> None:
+    from zabbix_automap.config.schema import GeneratorConfig
+
+    cfg = GeneratorConfig(metrics_seed=75, metrics_interval=30)
+    assert cfg.metrics_seed == 75
+    assert cfg.metrics_interval == 30
