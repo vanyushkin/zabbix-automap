@@ -22,6 +22,7 @@ class ZabbixConfig(BaseModel):
 
 class GroupingLevel(BaseModel):
     inventory_field: str
+    fallback_to_parent: bool = False
 
 
 class GroupingConfig(BaseModel):

@@ -107,3 +107,65 @@ def test_fallback_peer_via_inventory() -> None:
     conn = _conn(peer_inventory_field="notes")
     tree = build_tree(hosts, _grouping("location"), conn)
     assert len(tree.links) == 1
+
+
+def _grouping_with_fallback(*fields_and_flags: tuple[str, bool]) -> GroupingConfig:
+    """Build GroupingConfig where each tuple is (field_name, fallback_to_parent)."""
+    levels = [
+        GroupingLevel(inventory_field=f, fallback_to_parent=flag)
+        for f, flag in fields_and_flags
+    ]
+    return GroupingConfig(strategy="inventory", levels=levels, fallback_label="Unknown")
+
+
+def test_fallback_to_parent_places_host_in_parent_container() -> None:
+    host = make_host(
+        "1", "router-01",
+        inventory={"location": "Russia", "site_city": "Moscow", "tag": ""},
+    )
+    grouping = _grouping_with_fallback(
+        ("location", False),
+        ("site_city", False),
+        ("tag", True),
+    )
+    tree = build_tree([host], grouping, _conn())
+    russia = next(n for n in tree.root.children if n.label == "Russia")
+    moscow = next(n for n in russia.children if n.label == "Moscow")
+    # router-01 must be a direct child of Moscow
+    assert any(n.label == "router-01" for n in moscow.children)
+    # No container children (no "Unknown" or empty-label container)
+    assert not any(n.node_type == "container" for n in moscow.children)
+
+
+def test_fallback_to_parent_false_still_emits_fallback_label() -> None:
+    host = make_host(
+        "1", "router-01",
+        inventory={"location": "Russia", "site_city": "Moscow", "tag": ""},
+    )
+    grouping = _grouping_with_fallback(
+        ("location", False),
+        ("site_city", False),
+        ("tag", False),
+    )
+    tree = build_tree([host], grouping, _conn())
+    russia = next(n for n in tree.root.children if n.label == "Russia")
+    moscow = next(n for n in russia.children if n.label == "Moscow")
+    assert any(n.label == "Unknown" for n in moscow.children)
+
+
+def test_fallback_to_parent_mixed_hosts() -> None:
+    hosts = [
+        make_host("1", "vm-01", inventory={"location": "Russia", "site_city": "Moscow", "tag": "hyp-mos-00"}),
+        make_host("2", "router-01", inventory={"location": "Russia", "site_city": "Moscow", "tag": ""}),
+    ]
+    grouping = _grouping_with_fallback(
+        ("location", False),
+        ("site_city", False),
+        ("tag", True),
+    )
+    tree = build_tree(hosts, grouping, _conn())
+    russia = next(n for n in tree.root.children if n.label == "Russia")
+    moscow = next(n for n in russia.children if n.label == "Moscow")
+    child_labels = {n.label for n in moscow.children}
+    assert "hyp-mos-00" in child_labels
+    assert "router-01" in child_labels

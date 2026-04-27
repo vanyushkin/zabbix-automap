@@ -5,8 +5,14 @@ from zabbix_automap.models import RawHost
 
 class InventoryStrategy(GroupingStrategy):
     def __init__(self, config: GroupingConfig) -> None:
-        self._fields = [level.inventory_field for level in config.levels]
+        self._levels = config.levels
         self._fallback = config.fallback_label
 
     def get_path(self, host: RawHost) -> list[str]:
-        return [host.inventory.get(f) or self._fallback for f in self._fields]
+        path: list[str] = []
+        for level in self._levels:
+            value = host.inventory.get(level.inventory_field) or ""
+            if not value and level.fallback_to_parent:
+                continue  # skip level: host lands in parent container
+            path.append(value if value else self._fallback)
+        return path

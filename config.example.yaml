@@ -18,7 +18,8 @@ grouping:
   levels:
     - inventory_field: "location"    # level 1: country / region
     - inventory_field: "site_city"   # level 2: datacenter / city
-    - inventory_field: "tag"         # level 3: network segment / VLAN
+    - inventory_field: "tag"         # level 3: hypervisor / segment (empty → parent)
+      fallback_to_parent: true
   fallback_label: "Unknown"
 
 connectivity:
