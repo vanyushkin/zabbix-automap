@@ -59,7 +59,7 @@ class LayoutConfig(BaseModel):
 
 class GeneratorConfig(BaseModel):
     tag_prefix: str = "automap-generated"
-    preset: Literal["datacenter", "flat", "mixed"] = "datacenter"
+    preset: Literal["datacenter", "network", "flat", "mixed"] = "datacenter"
     host_count: int = 50
     seed: int | None = None
 

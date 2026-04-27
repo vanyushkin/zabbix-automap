@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+import random
+
+from zabbix_automap.generator.presets.base import Preset
+from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster
+from zabbix_automap.generator.topology.ip_pool import IpPool
+from zabbix_automap.generator.topology.router import RouterNode
+from zabbix_automap.generator.topology.server_group import ServerGroup
+
+_TOPOLOGY: list[tuple[str, str]] = [
+    ("Russia", "Moscow"),
+    ("Russia", "SPb"),
+    ("Germany", "Frankfurt"),
+]
+
+# Round-robin peer ring: Moscow→SPb→Frankfurt→Moscow
+_PEERS: dict[str, str] = {
+    "Moscow": "SPb",
+    "SPb": "Frankfurt",
+    "Frankfurt": "Moscow",
+}
+
+_MODES = ["small", "large", "shared"]
+
+
+class NetworkPresetBuilder(Preset):
+    def generate(self, host_count: int, tag_prefix: str) -> list[str]:
+        seed = self._gen._seed or 0
+        rng = random.Random(seed)
+
+        # Assign one mode per city, ensuring all three modes appear
+        modes = list(_MODES)
+        rng.shuffle(modes)
+        city_modes: dict[str, str] = {
+            city: modes[i] for i, (_, city) in enumerate(_TOPOLOGY)
+        }
+
+        # Pre-compute router hostnames so we can wire peer ring without a second API pass
+        router_hostnames: dict[str, str] = {
+            city: f"router-{city.lower()[:3]}-00" for _, city in _TOPOLOGY
+        }
+
+        # Scale parameters from host_count
+        vms_per_subnet = max(2, min(10, host_count // 10))
+        server_count = max(1, host_count // 15)
+
+        ip_pool = IpPool(seed=seed)
+        hostids: list[str] = []
+
+        for location, city in _TOPOLOGY:
+            mode = city_modes[city]
+            peer_hostname = router_hostnames[_PEERS[city]]
+            subnet_count = rng.randint(5, 10) if mode == "shared" else 7
+
+            blocks: list[RouterNode | HypervisorCluster | ServerGroup] = [
+                RouterNode(peer_name=peer_hostname),
+                HypervisorCluster(
+                    mode=mode,  # type: ignore[arg-type]
+                    vms_per_subnet=vms_per_subnet,
+                    subnet_count=subnet_count,
+                ),
+                ServerGroup(count=server_count),
+            ]
+
+            for block in blocks:
+                hostids.extend(
+                    block.generate(self._factory, location, city, ip_pool, tag_prefix, self._gen)
+                )
+
+        return hostids

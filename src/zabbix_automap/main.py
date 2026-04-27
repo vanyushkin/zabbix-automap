@@ -96,6 +96,7 @@ def generate(
     from zabbix_automap.generator.presets.datacenter import DatacenterPreset
     from zabbix_automap.generator.presets.flat import FlatPreset
     from zabbix_automap.generator.presets.mixed import MixedPreset
+    from zabbix_automap.generator.presets.network import NetworkPresetBuilder
 
     if not config.exists():
         typer.echo(f"Config file not found: {config}", err=True)
@@ -128,10 +129,11 @@ def generate(
         factory = ZabbixFactory(zapi)
         gen = HostMetadataGenerator(seed=active_seed)
 
-        preset_classes: dict[str, type[DatacenterPreset] | type[FlatPreset] | type[MixedPreset]] = {
+        preset_classes: dict[str, type[DatacenterPreset] | type[FlatPreset] | type[MixedPreset] | type[NetworkPresetBuilder]] = {
             "datacenter": DatacenterPreset,
             "flat": FlatPreset,
             "mixed": MixedPreset,
+            "network": NetworkPresetBuilder,
         }
         if active_preset not in preset_classes:
             typer.echo(f"Unknown preset: {active_preset}. Choose: {list(preset_classes)}", err=True)
