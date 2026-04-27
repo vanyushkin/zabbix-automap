@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from typing import Any
+import random
+from typing import Any, Literal
 
 from faker import Faker
 
@@ -13,6 +14,11 @@ class HostMetadataGenerator:
     @property
     def seed(self) -> int | None:
         return self._seed
+
+    def os_type(self, hostname: str) -> Literal["linux", "windows"]:
+        """Return deterministic OS type for hostname. ~70% linux, 30% windows."""
+        rng = random.Random((self._seed or 0) + sum(ord(c) for c in hostname))
+        return "linux" if rng.random() < 0.7 else "windows"
 
     def generate(
         self,
