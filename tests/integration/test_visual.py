@@ -49,9 +49,7 @@ def generated_maps(zapi: ZabbixAPI, app_config: AppConfig) -> Generator[dict[str
     yield {
         m["name"]: str(m["sysmapid"])
         for m in all_maps
-        if m["name"].startswith(f"{prefix}:")
-        or m["name"] == global_name
-        or m["name"] == root_name
+        if m["name"].startswith(f"{prefix}:") or m["name"] == global_name or m["name"] == root_name
     }
     cleanup_generated(zapi, _TAG, app_config.map.name_prefix)
 

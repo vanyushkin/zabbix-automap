@@ -20,4 +20,4 @@ if [ ! -d ".venv" ]; then
     exit 1
 fi
 
-.venv/bin/python -m zabbix_automap generate "$@"
+.venv/bin/zabbix-automap generate "$@"

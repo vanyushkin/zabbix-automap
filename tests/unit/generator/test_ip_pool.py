@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import ipaddress
 
-import pytest
-
 from zabbix_automap.generator.topology.ip_pool import IpPool
 
 

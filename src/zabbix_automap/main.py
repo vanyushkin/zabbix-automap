@@ -129,7 +129,13 @@ def generate(
         factory = ZabbixFactory(zapi)
         gen = HostMetadataGenerator(seed=active_seed)
 
-        preset_classes: dict[str, type[DatacenterPreset] | type[FlatPreset] | type[MixedPreset] | type[NetworkPresetBuilder]] = {
+        preset_classes: dict[
+            str,
+            type[DatacenterPreset]
+            | type[FlatPreset]
+            | type[MixedPreset]
+            | type[NetworkPresetBuilder],
+        ] = {
             "datacenter": DatacenterPreset,
             "flat": FlatPreset,
             "mixed": MixedPreset,

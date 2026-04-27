@@ -32,9 +32,7 @@ class NetworkPresetBuilder(Preset):
         # Assign one mode per city, ensuring all three modes appear
         modes = list(_MODES)
         rng.shuffle(modes)
-        city_modes: dict[str, str] = {
-            city: modes[i] for i, (_, city) in enumerate(_TOPOLOGY)
-        }
+        city_modes: dict[str, str] = {city: modes[i] for i, (_, city) in enumerate(_TOPOLOGY)}
 
         # Pre-compute router hostnames so we can wire peer ring without a second API pass
         router_hostnames: dict[str, str] = {

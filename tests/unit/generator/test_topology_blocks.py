@@ -125,6 +125,7 @@ class TestServerGroup:
 
     def test_ip_is_private(self) -> None:
         import ipaddress
+
         factory = _make_factory()
         ServerGroup(count=1).generate(
             factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
@@ -135,6 +136,7 @@ class TestServerGroup:
 
     def test_all_servers_share_one_subnet(self) -> None:
         import ipaddress
+
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(3)]
         pool = _make_pool()

@@ -16,4 +16,4 @@ if [ ! -d ".venv" ]; then
 fi
 
 echo "==> Removing generated test data from Zabbix..."
-.venv/bin/python -m zabbix_automap generate --cleanup --yes "$@"
+.venv/bin/zabbix-automap generate --cleanup --yes "$@"

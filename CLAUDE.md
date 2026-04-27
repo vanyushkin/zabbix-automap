@@ -75,6 +75,7 @@ project root automatically, so they can be called from any directory.
 
 | Script | Purpose |
 |---|---|
+| `scripts/demo.sh [args]` | Full demo: start stack → generate data → build maps; Ctrl+C cleans up |
 | `scripts/stack-up.sh` | Start Zabbix Docker stack, wait until API is ready |
 | `scripts/stack-down.sh` | Stop and remove the stack (including volumes) |
 | `scripts/map.sh [args]` | Build network maps (`--config`, `--dry-run` forwarded) |

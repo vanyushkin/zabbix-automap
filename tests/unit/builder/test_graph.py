@@ -112,15 +112,15 @@ def test_fallback_peer_via_inventory() -> None:
 def _grouping_with_fallback(*fields_and_flags: tuple[str, bool]) -> GroupingConfig:
     """Build GroupingConfig where each tuple is (field_name, fallback_to_parent)."""
     levels = [
-        GroupingLevel(inventory_field=f, fallback_to_parent=flag)
-        for f, flag in fields_and_flags
+        GroupingLevel(inventory_field=f, fallback_to_parent=flag) for f, flag in fields_and_flags
     ]
     return GroupingConfig(strategy="inventory", levels=levels, fallback_label="Unknown")
 
 
 def test_fallback_to_parent_places_host_in_parent_container() -> None:
     host = make_host(
-        "1", "router-01",
+        "1",
+        "router-01",
         inventory={"location": "Russia", "site_city": "Moscow", "tag": ""},
     )
     grouping = _grouping_with_fallback(
@@ -139,7 +139,8 @@ def test_fallback_to_parent_places_host_in_parent_container() -> None:
 
 def test_fallback_to_parent_false_still_emits_fallback_label() -> None:
     host = make_host(
-        "1", "router-01",
+        "1",
+        "router-01",
         inventory={"location": "Russia", "site_city": "Moscow", "tag": ""},
     )
     grouping = _grouping_with_fallback(
@@ -155,8 +156,14 @@ def test_fallback_to_parent_false_still_emits_fallback_label() -> None:
 
 def test_fallback_to_parent_mixed_hosts() -> None:
     hosts = [
-        make_host("1", "vm-01", inventory={"location": "Russia", "site_city": "Moscow", "tag": "hyp-mos-00"}),
-        make_host("2", "router-01", inventory={"location": "Russia", "site_city": "Moscow", "tag": ""}),
+        make_host(
+            "1",
+            "vm-01",
+            inventory={"location": "Russia", "site_city": "Moscow", "tag": "hyp-mos-00"},
+        ),
+        make_host(
+            "2", "router-01", inventory={"location": "Russia", "site_city": "Moscow", "tag": ""}
+        ),
     ]
     grouping = _grouping_with_fallback(
         ("location", False),

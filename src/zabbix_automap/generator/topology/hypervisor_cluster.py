@@ -14,7 +14,7 @@ class HypervisorCluster:
     mode: Literal["small", "large", "shared"]
     vms_per_subnet: int = 5
     hypervisor_count: int = 2  # used only in "large" mode
-    subnet_count: int = 7      # used only in "shared" mode
+    subnet_count: int = 7  # used only in "shared" mode
 
     def generate(
         self,
@@ -110,7 +110,11 @@ class HypervisorCluster:
         hostids = [hyp_id]
         for i in range(self.vms_per_subnet):
             vm_id = self._create_vm(
-                factory, location, city, ip_pool, tag,
+                factory,
+                location,
+                city,
+                ip_pool,
+                tag,
                 subnet=subnet,
                 vm_tag=hyp_hostname,
                 vm_label=f"vm-{city_prefix}-00-{i:02d}",
@@ -135,15 +139,17 @@ class HypervisorCluster:
         for hyp_idx in range(2):
             hostname = f"hyp-{city_prefix}-{hyp_idx:02d}"
             hyp_hostnames.append(hostname)
-            hyp_id = self._create_hypervisor(
-                factory, location, city, ip_pool, tag, hyp_idx, subnet
-            )
+            hyp_id = self._create_hypervisor(factory, location, city, ip_pool, tag, hyp_idx, subnet)
             hostids.append(hyp_id)
         lucky = rng.randrange(self.vms_per_subnet) if self.vms_per_subnet > 0 else -1
         for i in range(self.vms_per_subnet):
             hyp_name = hyp_hostnames[i % 2]
             vm_id = self._create_vm(
-                factory, location, city, ip_pool, tag,
+                factory,
+                location,
+                city,
+                ip_pool,
+                tag,
                 subnet=subnet,
                 vm_tag=hyp_name,
                 vm_label=f"vm-{city_prefix}-00-{i:02d}",
@@ -172,9 +178,13 @@ class HypervisorCluster:
         lucky_vm = rng.randrange(self.vms_per_subnet) if self.vms_per_subnet > 0 else -1
         for subnet_idx, subnet in enumerate(subnets):
             for vm_idx in range(self.vms_per_subnet):
-                is_lucky = (subnet_idx == lucky_subnet and vm_idx == lucky_vm)
+                is_lucky = subnet_idx == lucky_subnet and vm_idx == lucky_vm
                 vm_id = self._create_vm(
-                    factory, location, city, ip_pool, tag,
+                    factory,
+                    location,
+                    city,
+                    ip_pool,
+                    tag,
                     subnet=subnet,
                     vm_tag=f"{hyp_hostname}/{subnet_idx}",
                     vm_label=f"vm-{city_prefix}-{subnet_idx:02d}-{vm_idx:02d}",

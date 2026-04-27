@@ -29,9 +29,7 @@ class IpPool:
     )
     _routable_rr: int = field(default=0, init=False, repr=False)
     _subnet_counter: int = field(default=0, init=False, repr=False)
-    _subnet_host_offsets: dict[str, int] = field(
-        default_factory=dict, init=False, repr=False
-    )
+    _subnet_host_offsets: dict[str, int] = field(default_factory=dict, init=False, repr=False)
 
     def next_public_ip(self) -> str:
         net_idx = self._public_rr % len(_PUBLIC_NETWORKS)
