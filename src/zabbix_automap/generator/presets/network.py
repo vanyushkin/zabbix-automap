@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import random
 
+from zabbix_automap.generator.metrics.template_manager import TemplateManager
 from zabbix_automap.generator.presets.base import Preset
 from zabbix_automap.generator.topology.base import GenerateContext
 from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster
@@ -44,6 +45,10 @@ class NetworkPresetBuilder(Preset):
         vms_per_subnet = max(2, min(10, host_count // 10))
         server_count = max(1, host_count // 15)
 
+        # Import synthetic templates once; propagate IDs to all city contexts
+        template_mgr = TemplateManager(self._factory.zapi)
+        template_ids = template_mgr.ensure_templates()
+
         ip_pool = IpPool(seed=seed)
         hostids: list[str] = []
 
@@ -69,6 +74,7 @@ class NetworkPresetBuilder(Preset):
                 ip_pool=ip_pool,
                 tag=tag_prefix,
                 gen=self._gen,
+                template_ids=template_ids,
             )
             for block in blocks:
                 hostids.extend(block.generate(ctx))
