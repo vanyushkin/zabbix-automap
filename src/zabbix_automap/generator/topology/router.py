@@ -10,6 +10,8 @@ class RouterNode:
     def generate(self, ctx: GenerateContext) -> list[str]:
         router_group_id = ctx.factory.ensure_group("Routers")
         hostname = f"router-{ctx.city.lower()[:3]}-00"
+        os = ctx.gen.os_type(hostname)
+        tmpl_id = ctx.template_ids.get(os)
         macros: dict[str, str] = {}
         if self.peer_name:
             macros["{$AUTOMAP_PEER}"] = self.peer_name
@@ -23,9 +25,11 @@ class RouterNode:
                 "tag": "",
                 "type": "router",
                 "host_networks": "",
+                "os": "Linux" if os == "linux" else "Windows",
             },
             macros=macros,
             tag_prefix=ctx.tag,
             ip=ctx.ip_pool.next_public_ip(),
+            template_ids=[tmpl_id] if tmpl_id else [],
         )
         return [hostid]

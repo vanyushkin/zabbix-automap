@@ -34,6 +34,7 @@ def _ctx(
     city: str = "Moscow",
     tag: str = "t",
     ip_pool: IpPool | None = None,
+    template_ids: dict[str, str] | None = None,
 ) -> GenerateContext:
     return GenerateContext(
         factory=factory,
@@ -42,6 +43,7 @@ def _ctx(
         ip_pool=ip_pool or _make_pool(),
         tag=tag,
         gen=_make_gen(),
+        template_ids=template_ids or {},
     )
 
 
@@ -286,3 +288,34 @@ class TestHypervisorClusterShared:
         # comma-separated CIDRs
         parts = host_networks.split(",")
         assert len(parts) == 3
+
+
+class TestTemplateIdsPropagation:
+    def test_router_passes_template_id_when_context_has_it(self) -> None:
+        factory = _make_factory()
+        factory.create_host.return_value = "1"
+        ctx = _ctx(factory, template_ids={"linux": "tpl-1", "windows": "tpl-2"})
+        RouterNode().generate(ctx)
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["template_ids"] in (["tpl-1"], ["tpl-2"])
+
+    def test_router_passes_no_template_id_when_context_empty(self) -> None:
+        factory = _make_factory()
+        factory.create_host.return_value = "1"
+        RouterNode().generate(_ctx(factory))  # template_ids={}
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["template_ids"] == []
+
+    def test_server_group_inventory_has_os_field(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = ["1", "2"]
+        ServerGroup(count=1).generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["inventory"]["os"] in ("Linux", "Windows")
+
+    def test_hypervisor_inventory_has_os_field(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(10)]
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(_ctx(factory))
+        for call in factory.create_host.call_args_list:
+            assert call.kwargs["inventory"]["os"] in ("Linux", "Windows")

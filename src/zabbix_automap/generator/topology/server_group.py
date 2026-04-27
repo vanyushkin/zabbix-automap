@@ -13,8 +13,11 @@ class ServerGroup:
         subnet = ctx.ip_pool.next_private_subnet()
         hostids: list[str] = []
         for i in range(self.count):
+            hostname = f"srv-{city_prefix}-{i:02d}"
+            os = ctx.gen.os_type(hostname)
+            tmpl_id = ctx.template_ids.get(os)
             hostid = ctx.factory.create_host(
-                hostname=f"srv-{city_prefix}-{i:02d}",
+                hostname=hostname,
                 visible_name=f"Server {ctx.city} {i:02d}",
                 group_ids=[server_group_id],
                 inventory={
@@ -23,10 +26,12 @@ class ServerGroup:
                     "tag": "",
                     "type": "server",
                     "host_networks": "",
+                    "os": "Linux" if os == "linux" else "Windows",
                 },
                 macros={},
                 tag_prefix=ctx.tag,
                 ip=ctx.ip_pool.next_private_ip(subnet),
+                template_ids=[tmpl_id] if tmpl_id else [],
             )
             hostids.append(hostid)
         return hostids

@@ -11,11 +11,10 @@ from zabbix_automap.generator.topology.base import GenerateContext
 class HypervisorCluster:
     mode: Literal["small", "large", "shared"]
     vms_per_subnet: int = 5
-    hypervisor_count: int = 2  # used only in "large" mode
-    subnet_count: int = 7  # used only in "shared" mode
+    hypervisor_count: int = 2
+    subnet_count: int = 7
 
     def generate(self, ctx: GenerateContext) -> list[str]:
-        # Stable per-city seed: avoids hash() instability across Python runs
         city_salt = sum(ord(c) for c in ctx.city)
         rng = random.Random(ctx.ip_pool.seed + city_salt)
         if self.mode == "small":
@@ -33,6 +32,8 @@ class HypervisorCluster:
         hyp_group_id = ctx.factory.ensure_group("Hypervisors")
         city_prefix = ctx.city.lower()[:3]
         hostname = f"hyp-{city_prefix}-{idx:02d}"
+        os = ctx.gen.os_type(hostname)
+        tmpl_id = ctx.template_ids.get(os)
         return ctx.factory.create_host(
             hostname=hostname,
             visible_name=f"Hypervisor {ctx.city} {idx:02d}",
@@ -43,10 +44,12 @@ class HypervisorCluster:
                 "tag": "",
                 "type": "hypervisor",
                 "host_networks": host_networks,
+                "os": "Linux" if os == "linux" else "Windows",
             },
             macros={},
             tag_prefix=ctx.tag,
             ip=ctx.ip_pool.next_public_ip(),
+            template_ids=[tmpl_id] if tmpl_id else [],
         )
 
     def _create_vm(
@@ -58,6 +61,8 @@ class HypervisorCluster:
         use_public_ip: bool,
     ) -> str:
         server_group_id = ctx.factory.ensure_group("Servers")
+        os = ctx.gen.os_type(vm_label)
+        tmpl_id = ctx.template_ids.get(os)
         ip = (
             ctx.ip_pool.next_routable_ip() if use_public_ip else ctx.ip_pool.next_private_ip(subnet)
         )
@@ -71,10 +76,12 @@ class HypervisorCluster:
                 "tag": vm_tag,
                 "type": "vm",
                 "host_networks": subnet,
+                "os": "Linux" if os == "linux" else "Windows",
             },
             macros={},
             tag_prefix=ctx.tag,
             ip=ip,
+            template_ids=[tmpl_id] if tmpl_id else [],
         )
 
     def _small(self, ctx: GenerateContext, rng: random.Random) -> list[str]:
@@ -97,7 +104,7 @@ class HypervisorCluster:
 
     def _large(self, ctx: GenerateContext, rng: random.Random) -> list[str]:
         city_prefix = ctx.city.lower()[:3]
-        subnet = ctx.ip_pool.next_private_subnet()  # shared between both hypervisors
+        subnet = ctx.ip_pool.next_private_subnet()
         hostids: list[str] = []
         hyp_hostnames: list[str] = []
         for hyp_idx in range(2):
