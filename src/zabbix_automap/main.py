@@ -2,14 +2,24 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated
+from typing import Annotated
 
 import typer
+from zabbix_utils import ZabbixAPI
 
+from zabbix_automap.builder.graph import build_tree
+from zabbix_automap.collector.zabbix import collect_hosts
+from zabbix_automap.config.loader import load_config
 from zabbix_automap.config.schema import AppConfig
-
-if TYPE_CHECKING:
-    from zabbix_utils import ZabbixAPI
+from zabbix_automap.generator.cleanup import cleanup_generated
+from zabbix_automap.generator.factory import ZabbixFactory
+from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.generator.presets.datacenter import DatacenterPreset
+from zabbix_automap.generator.presets.flat import FlatPreset
+from zabbix_automap.generator.presets.mixed import MixedPreset
+from zabbix_automap.generator.presets.network import NetworkPresetBuilder
+from zabbix_automap.layout.engine import compute_layout
+from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
 
 app = typer.Typer(help="Auto-generate Zabbix network maps from host metadata.")
 
@@ -22,8 +32,6 @@ def _setup_logging(level: str) -> None:
 
 
 def _connect(cfg: AppConfig) -> ZabbixAPI:
-    from zabbix_utils import ZabbixAPI
-
     zapi = ZabbixAPI(url=cfg.zabbix.url)
     if cfg.zabbix.api_token:
         zapi.login(token=cfg.zabbix.api_token)
@@ -42,12 +50,6 @@ def build_map(
     ] = False,
 ) -> None:
     """Build Zabbix network maps from host inventory."""
-    from zabbix_automap.builder.graph import build_tree
-    from zabbix_automap.collector.zabbix import collect_hosts
-    from zabbix_automap.config.loader import load_config
-    from zabbix_automap.layout.engine import compute_layout
-    from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
-
     if not config.exists():
         typer.echo(f"Config file not found: {config}", err=True)
         raise typer.Exit(code=1)
@@ -89,15 +91,6 @@ def generate(
     seed: Annotated[int | None, typer.Option("--seed")] = None,
 ) -> None:
     """Generate or remove test data in Zabbix."""
-    from zabbix_automap.config.loader import load_config
-    from zabbix_automap.generator.cleanup import cleanup_generated
-    from zabbix_automap.generator.factory import ZabbixFactory
-    from zabbix_automap.generator.metadata import HostMetadataGenerator
-    from zabbix_automap.generator.presets.datacenter import DatacenterPreset
-    from zabbix_automap.generator.presets.flat import FlatPreset
-    from zabbix_automap.generator.presets.mixed import MixedPreset
-    from zabbix_automap.generator.presets.network import NetworkPresetBuilder
-
     if not config.exists():
         typer.echo(f"Config file not found: {config}", err=True)
         raise typer.Exit(code=1)

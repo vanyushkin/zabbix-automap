@@ -21,6 +21,7 @@ dev = [
     "syrupy>=4.0.0",
     "ruff>=0.4.0",
     "mypy>=1.10.0",
+    "pylint>=4.0.0",
     "types-PyYAML>=6.0",
     "pytest-playwright>=0.5.0",
 ]
@@ -43,6 +44,23 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 python_version = "3.11"
 strict = true
 mypy_path = "src:stubs"
+
+[tool.pylint.messages_control]
+# Disabled: docstrings (project convention), too-few-public-methods (single-responsibility
+# Protocol/strategy classes deliberately expose one method).
+disable = [
+    "missing-module-docstring",
+    "missing-class-docstring",
+    "missing-function-docstring",
+    "too-few-public-methods",
+]
+
+[tool.pylint.design]
+max-args = 8
+max-positional-arguments = 8
+max-locals = 25
+max-branches = 15
+max-attributes = 9
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

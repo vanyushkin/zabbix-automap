@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 
 from zabbix_automap.generator.presets.base import Preset
+from zabbix_automap.generator.topology.base import GenerateContext
 from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster
 from zabbix_automap.generator.topology.ip_pool import IpPool
 from zabbix_automap.generator.topology.router import RouterNode
@@ -61,9 +62,15 @@ class NetworkPresetBuilder(Preset):
                 ServerGroup(count=server_count),
             ]
 
+            ctx = GenerateContext(
+                factory=self._factory,
+                location=location,
+                city=city,
+                ip_pool=ip_pool,
+                tag=tag_prefix,
+                gen=self._gen,
+            )
             for block in blocks:
-                hostids.extend(
-                    block.generate(self._factory, location, city, ip_pool, tag_prefix, self._gen)
-                )
+                hostids.extend(block.generate(ctx))
 
         return hostids

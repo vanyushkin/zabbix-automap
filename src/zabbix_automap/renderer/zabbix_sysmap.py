@@ -6,6 +6,7 @@ from typing import Any, cast
 from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.config.schema import LayoutConfig, MapConfig
+from zabbix_automap.layout.engine import compute_layout
 from zabbix_automap.models import HierarchyNode, HierarchyTree, RawHost, TopologyLink
 
 logger = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ class ZabbixSysmapRenderer:
         oy: int,
         scale: float,
     ) -> dict[str, Any]:
-        raw_host = cast("RawHost | None", node.metadata.get("raw_host"))
+        raw_host = cast(RawHost | None, node.metadata.get("raw_host"))
         role = "gateway" if node.node_type == "gateway" else "host"
         elem: dict[str, Any] = {
             "selementid": elem_id,
@@ -335,7 +336,5 @@ class ZabbixSysmapRenderer:
 
 def _compute_layout_if_needed(tree: HierarchyTree, cfg: LayoutConfig) -> None:
     """Run layout if root has no computed size yet."""
-    from zabbix_automap.layout.engine import compute_layout
-
     if tree.root.width == 0:
         compute_layout(tree, cfg)

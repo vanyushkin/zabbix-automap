@@ -23,6 +23,10 @@ echo "==> mypy"
 .venv/bin/mypy .
 
 echo ""
+echo "==> pylint"
+.venv/bin/pylint src/zabbix_automap
+
+echo ""
 echo "==> unit tests"
 .venv/bin/pytest tests/unit/ -q
 

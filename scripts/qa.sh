@@ -23,4 +23,8 @@ echo "==> mypy"
 .venv/bin/mypy .
 
 echo ""
+echo "==> pylint"
+.venv/bin/pylint src/zabbix_automap
+
+echo ""
 echo "QA passed."

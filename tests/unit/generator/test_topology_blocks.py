@@ -2,9 +2,11 @@ from __future__ import annotations
 
 import ipaddress
 import ipaddress as _ipaddress
+from typing import Any
 from unittest.mock import MagicMock
 
 from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.generator.topology.base import GenerateContext
 from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster
 from zabbix_automap.generator.topology.ip_pool import IpPool
 from zabbix_automap.generator.topology.router import RouterNode
@@ -26,33 +28,49 @@ def _make_pool() -> IpPool:
     return IpPool(seed=0)
 
 
+def _ctx(
+    factory: Any,
+    *,
+    city: str = "Moscow",
+    tag: str = "t",
+    ip_pool: IpPool | None = None,
+) -> GenerateContext:
+    return GenerateContext(
+        factory=factory,
+        location="Russia",
+        city=city,
+        ip_pool=ip_pool or _make_pool(),
+        tag=tag,
+        gen=_make_gen(),
+    )
+
+
 class TestRouterNode:
     def test_returns_one_hostid(self) -> None:
         factory = _make_factory("42")
-        node = RouterNode()
-        result = node.generate(factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen())
+        result = RouterNode().generate(_ctx(factory))
         assert result == ["42"]
 
     def test_creates_host_in_routers_group(self) -> None:
         factory = _make_factory()
-        RouterNode().generate(factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen())
+        RouterNode().generate(_ctx(factory))
         factory.ensure_group.assert_called_once_with("Routers")
 
     def test_inventory_type_is_router(self) -> None:
         factory = _make_factory()
-        RouterNode().generate(factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen())
+        RouterNode().generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["inventory"]["type"] == "router"
 
     def test_inventory_tag_is_empty(self) -> None:
         factory = _make_factory()
-        RouterNode().generate(factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen())
+        RouterNode().generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["inventory"]["tag"] == ""
 
     def test_ip_is_public_rfc5737(self) -> None:
         factory = _make_factory()
-        RouterNode().generate(factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen())
+        RouterNode().generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         addr = ipaddress.IPv4Address(kwargs["ip"])
         rfc = [
@@ -64,29 +82,25 @@ class TestRouterNode:
 
     def test_peer_macro_set_when_peer_name_given(self) -> None:
         factory = _make_factory()
-        RouterNode(peer_name="router-fra-00").generate(
-            factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
-        )
+        RouterNode(peer_name="router-fra-00").generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["macros"]["{$AUTOMAP_PEER}"] == "router-fra-00"
 
     def test_no_peer_macro_when_peer_name_none(self) -> None:
         factory = _make_factory()
-        RouterNode(peer_name=None).generate(
-            factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
-        )
+        RouterNode(peer_name=None).generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert "{$AUTOMAP_PEER}" not in kwargs["macros"]
 
     def test_hostname_format(self) -> None:
         factory = _make_factory()
-        RouterNode().generate(factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen())
+        RouterNode().generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["hostname"] == "router-mos-00"
 
     def test_tag_prefix_passed_through(self) -> None:
         factory = _make_factory()
-        RouterNode().generate(factory, "Russia", "Moscow", _make_pool(), "my-tag", _make_gen())
+        RouterNode().generate(_ctx(factory, tag="my-tag"))
         _, kwargs = factory.create_host.call_args
         assert kwargs["tag_prefix"] == "my-tag"
 
@@ -95,31 +109,23 @@ class TestServerGroup:
     def test_returns_correct_count(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(3)]
-        result = ServerGroup(count=3).generate(
-            factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
-        )
+        result = ServerGroup(count=3).generate(_ctx(factory))
         assert len(result) == 3
 
     def test_creates_hosts_in_servers_group(self) -> None:
         factory = _make_factory()
-        ServerGroup(count=2).generate(
-            factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
-        )
+        ServerGroup(count=2).generate(_ctx(factory))
         factory.ensure_group.assert_any_call("Servers")
 
     def test_inventory_type_is_server(self) -> None:
         factory = _make_factory()
-        ServerGroup(count=1).generate(
-            factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
-        )
+        ServerGroup(count=1).generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["inventory"]["type"] == "server"
 
     def test_inventory_tag_is_empty(self) -> None:
         factory = _make_factory()
-        ServerGroup(count=1).generate(
-            factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
-        )
+        ServerGroup(count=1).generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["inventory"]["tag"] == ""
 
@@ -127,9 +133,7 @@ class TestServerGroup:
         import ipaddress
 
         factory = _make_factory()
-        ServerGroup(count=1).generate(
-            factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
-        )
+        ServerGroup(count=1).generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         addr = ipaddress.IPv4Address(kwargs["ip"])
         assert addr.is_private
@@ -140,7 +144,7 @@ class TestServerGroup:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(3)]
         pool = _make_pool()
-        ServerGroup(count=3).generate(factory, "Russia", "Moscow", pool, "test-tag", _make_gen())
+        ServerGroup(count=3).generate(_ctx(factory, ip_pool=pool))
         calls = factory.create_host.call_args_list
         ips = [ipaddress.IPv4Address(c.kwargs["ip"]) for c in calls]
         networks = {ipaddress.IPv4Network(f"{ip}/24", strict=False) for ip in ips}
@@ -148,9 +152,7 @@ class TestServerGroup:
 
     def test_hostname_prefix_contains_city(self) -> None:
         factory = _make_factory()
-        ServerGroup(count=1).generate(
-            factory, "Russia", "Moscow", _make_pool(), "test-tag", _make_gen()
-        )
+        ServerGroup(count=1).generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert "mos" in kwargs["hostname"]
 
@@ -176,43 +178,35 @@ class TestHypervisorClusterSmall:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(10)]
         cluster = HypervisorCluster(mode="small", vms_per_subnet=3)
-        result = cluster.generate(factory, "Russia", "Moscow", _make_pool(), "t", _make_gen())
+        result = cluster.generate(_ctx(factory))
         # 1 hypervisor + 3 VMs = 4 hosts
         assert len(result) == 4
 
     def test_hypervisor_has_public_ip(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(10)]
-        HypervisorCluster(mode="small", vms_per_subnet=2).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(_ctx(factory))
         first_call_kwargs = factory.create_host.call_args_list[0].kwargs
         assert _is_public(first_call_kwargs["ip"])
 
     def test_hypervisor_type_in_inventory(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(10)]
-        HypervisorCluster(mode="small", vms_per_subnet=2).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(_ctx(factory))
         first_call_kwargs = factory.create_host.call_args_list[0].kwargs
         assert first_call_kwargs["inventory"]["type"] == "hypervisor"
 
     def test_hypervisor_tag_is_empty(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(10)]
-        HypervisorCluster(mode="small", vms_per_subnet=2).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(_ctx(factory))
         first_call_kwargs = factory.create_host.call_args_list[0].kwargs
         assert first_call_kwargs["inventory"]["tag"] == ""
 
     def test_vms_type_is_vm(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(10)]
-        HypervisorCluster(mode="small", vms_per_subnet=3).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="small", vms_per_subnet=3).generate(_ctx(factory))
         vm_calls = factory.create_host.call_args_list[1:]
         for c in vm_calls:
             assert c.kwargs["inventory"]["type"] == "vm"
@@ -220,9 +214,7 @@ class TestHypervisorClusterSmall:
     def test_vm_tag_is_hypervisor_hostname(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(10)]
-        HypervisorCluster(mode="small", vms_per_subnet=3).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="small", vms_per_subnet=3).generate(_ctx(factory))
         hyp_hostname = factory.create_host.call_args_list[0].kwargs["hostname"]
         vm_calls = factory.create_host.call_args_list[1:]
         for c in vm_calls:
@@ -231,9 +223,7 @@ class TestHypervisorClusterSmall:
     def test_most_vms_have_private_ip(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(20)]
-        HypervisorCluster(mode="small", vms_per_subnet=5).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="small", vms_per_subnet=5).generate(_ctx(factory))
         vm_calls = factory.create_host.call_args_list[1:]
         vm_ips = [c.kwargs["ip"] for c in vm_calls]
         private_count = sum(1 for ip in vm_ips if _is_private(ip))
@@ -243,9 +233,7 @@ class TestHypervisorClusterSmall:
     def test_hypervisor_hostname_contains_hyp(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(10)]
-        HypervisorCluster(mode="small", vms_per_subnet=2).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="small", vms_per_subnet=2).generate(_ctx(factory))
         hyp_hostname = factory.create_host.call_args_list[0].kwargs["hostname"]
         assert "hyp" in hyp_hostname
 
@@ -255,16 +243,14 @@ class TestHypervisorClusterLarge:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(20)]
         cluster = HypervisorCluster(mode="large", vms_per_subnet=4)
-        result = cluster.generate(factory, "Russia", "Moscow", _make_pool(), "t", _make_gen())
+        result = cluster.generate(_ctx(factory))
         # 2 hypervisors + 4 VMs = 6 hosts
         assert len(result) == 6
 
     def test_vms_split_between_hypervisors(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(20)]
-        HypervisorCluster(mode="large", vms_per_subnet=4).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="large", vms_per_subnet=4).generate(_ctx(factory))
         hyp_names = {
             factory.create_host.call_args_list[0].kwargs["hostname"],
             factory.create_host.call_args_list[1].kwargs["hostname"],
@@ -278,16 +264,14 @@ class TestHypervisorClusterShared:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(50)]
         cluster = HypervisorCluster(mode="shared", vms_per_subnet=3, subnet_count=5)
-        result = cluster.generate(factory, "Russia", "Moscow", _make_pool(), "t", _make_gen())
+        result = cluster.generate(_ctx(factory))
         # 1 hypervisor + 5 subnets × 3 VMs = 16 hosts
         assert len(result) == 16
 
     def test_vm_tags_include_subnet_index(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(50)]
-        HypervisorCluster(mode="shared", vms_per_subnet=2, subnet_count=3).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="shared", vms_per_subnet=2, subnet_count=3).generate(_ctx(factory))
         vm_calls = factory.create_host.call_args_list[1:]
         tags = {c.kwargs["inventory"]["tag"] for c in vm_calls}
         # Tags should be like "hyp-mos-00/0", "hyp-mos-00/1", "hyp-mos-00/2"
@@ -296,9 +280,7 @@ class TestHypervisorClusterShared:
     def test_hypervisor_host_networks_lists_all_subnets(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(50)]
-        HypervisorCluster(mode="shared", vms_per_subnet=2, subnet_count=3).generate(
-            factory, "Russia", "Moscow", _make_pool(), "t", _make_gen()
-        )
+        HypervisorCluster(mode="shared", vms_per_subnet=2, subnet_count=3).generate(_ctx(factory))
         hyp_kwargs = factory.create_host.call_args_list[0].kwargs
         host_networks = hyp_kwargs["inventory"]["host_networks"]
         # comma-separated CIDRs

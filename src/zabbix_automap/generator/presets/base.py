@@ -12,4 +12,3 @@ class Preset(ABC):
     @abstractmethod
     def generate(self, host_count: int, tag_prefix: str) -> list[str]:
         """Create all hosts/groups. Returns list of created hostids."""
-        ...

@@ -16,6 +16,7 @@ single global map.
 - `pytest-playwright` / `playwright` (Chromium) — visual integration tests
 - `ruff` — linter + formatter
 - `mypy` — type checking (strict; `zabbix-utils` covered by `stubs/`)
+- `pylint` — deep static analysis (10/10 target; config in `pyproject.toml`)
 
 ## Architecture
 
@@ -85,7 +86,7 @@ project root automatically, so they can be called from any directory.
 | `scripts/test-integration.sh [args]` | Integration tests — Docker stack managed automatically |
 | `scripts/test-visual.sh [args]` | Playwright visual tests + auto-open screenshots |
 | `scripts/check.sh` | Lint + format-check + typecheck + unit tests |
-| `scripts/qa.sh` | Static analysis only (ruff + mypy) |
+| `scripts/qa.sh` | Static analysis only (ruff + mypy + pylint) |
 | `scripts/fix.sh` | Auto-fix lint violations and reformat code |
 
 ## Project Commands (raw)
@@ -104,10 +105,11 @@ project root automatically, so they can be called from any directory.
 .venv/bin/pytest tests/unit/             # no Zabbix needed
 .venv/bin/pytest tests/integration/      # requires Docker (stack managed automatically)
 
-# Lint + format
+# Lint + format + type check + deep static analysis
 .venv/bin/ruff check .
 .venv/bin/ruff format .
 .venv/bin/mypy .
+.venv/bin/pylint src/zabbix_automap
 ```
 
 ## Configuration
