@@ -56,8 +56,8 @@ disable = [
 ]
 
 [tool.pylint.design]
-max-args = 8
-max-positional-arguments = 8
+max-args = 9
+max-positional-arguments = 9
 max-locals = 25
 max-branches = 15
 max-attributes = 9

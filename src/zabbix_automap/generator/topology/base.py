@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from zabbix_automap.generator.factory import ZabbixFactory
@@ -14,6 +14,7 @@ class GenerateContext:
     ip_pool: IpPool
     tag: str
     gen: HostMetadataGenerator
+    template_ids: dict[str, str] = field(default_factory=dict)
 
 
 class TopologyBlock(Protocol):
