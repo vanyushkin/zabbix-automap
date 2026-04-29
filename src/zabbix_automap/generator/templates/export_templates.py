@@ -15,6 +15,8 @@ Transformation applied:
   - Template name gets " [synthetic]" appended so it doesn't clash with the
     built-in original.
 """
+# pylint: disable=duplicate-code  # standalone script; login pattern mirrors main.py by design
+
 from __future__ import annotations
 
 import argparse
@@ -22,12 +24,12 @@ import re
 import sys
 from pathlib import Path
 
+from zabbix_utils import ZabbixAPI
+
+from zabbix_automap.config.loader import load_config
+
 ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-
-from zabbix_utils import ZabbixAPI  # noqa: E402
-
-from zabbix_automap.config.loader import load_config  # noqa: E402
 
 _TEMPLATES: dict[str, str] = {
     "Linux by Zabbix agent": "linux_synthetic.yaml",
@@ -53,12 +55,8 @@ def _inject_trap_if_missing(yaml_text: str, item_indent: str) -> str:
     """
     type_indent = item_indent + "  "
     pattern = re.compile(
-        r"(?m)^(?P<leader>"
-        + re.escape(item_indent)
-        + r"- )uuid: (?P<uuid>[^\n]+)\n"
-        r"(?P<rest>(?:(?!"
-        + re.escape(item_indent)
-        + r"-)(?!$)[^\n]*\n)*)",
+        r"(?m)^(?P<leader>" + re.escape(item_indent) + r"- )uuid: (?P<uuid>[^\n]+)\n"
+        r"(?P<rest>(?:(?!" + re.escape(item_indent) + r"-)(?!$)[^\n]*\n)*)",
     )
 
     def _sub(m: re.Match[str]) -> str:
