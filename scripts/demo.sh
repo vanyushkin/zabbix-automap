@@ -21,12 +21,15 @@ cd "$ROOT"
 CONFIG="config.local.yaml"
 GENERATE_ARGS=()
 NO_CLEANUP=0
+METRICS_SEED="0"
+METRICS_PID=""
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --config)   CONFIG="$2";                     shift 2 ;;
         --count)    GENERATE_ARGS+=(--count "$2");   shift 2 ;;
-        --seed)     GENERATE_ARGS+=(--seed  "$2");   shift 2 ;;
+        --seed)     GENERATE_ARGS+=(--seed  "$2")
+                    METRICS_SEED="$2";               shift 2 ;;
         --no-cleanup) NO_CLEANUP=1;                  shift   ;;
         *) echo "Unknown flag: $1"; exit 1 ;;
     esac
@@ -54,6 +57,11 @@ teardown() {
     echo ""
     echo "==> Tearing down demo..."
 
+    if [ -n "${METRICS_PID:-}" ]; then
+        echo "==> Stopping metrics loop..."
+        kill "$METRICS_PID" 2>/dev/null || true
+    fi
+
     if [ "$DATA_GENERATED" -eq 1 ] && [ "$NO_CLEANUP" -eq 0 ]; then
         echo "==> Removing generated data..."
         "$ROOT/.venv/bin/zabbix-automap" generate \
@@ -75,7 +83,7 @@ echo "╔═══════════════════════�
 echo "║          zabbix-automap  demo                ║"
 echo "╚══════════════════════════════════════════════╝"
 echo ""
-echo "==> [1/3] Starting Zabbix stack..."
+echo "==> [1/4] Starting Zabbix stack..."
 docker compose -f docker-compose.test.yml up -d
 STACK_STARTED=1
 
@@ -101,15 +109,26 @@ fi
 
 # ── Step 2: generate test data ────────────────────────────────────────────────
 echo ""
-echo "==> [2/3] Generating test hosts..."
+echo "==> [2/4] Generating test hosts..."
 "$ROOT/.venv/bin/zabbix-automap" generate \
     --config "$CONFIG" "${GENERATE_ARGS[@]+"${GENERATE_ARGS[@]}"}"
 DATA_GENERATED=1
 
-# ── Step 3: build maps ────────────────────────────────────────────────────────
+# ── Step 3: push initial metrics snapshot ─────────────────────────────────────
 echo ""
-echo "==> [3/3] Building network maps..."
+echo "==> [3/4] Pushing initial metrics snapshot (seed=${METRICS_SEED})..."
+"$ROOT/.venv/bin/zabbix-automap" metrics \
+    --config "$CONFIG" --snapshot --seed "$METRICS_SEED"
+
+# ── Step 4: build maps ─────────────────────────────────────────────────────────
+echo ""
+echo "==> [4/4] Building network maps..."
 "$ROOT/.venv/bin/zabbix-automap" map --config "$CONFIG"
+
+# ── Start metrics loop in background ──────────────────────────────────────────
+"$ROOT/.venv/bin/zabbix-automap" metrics \
+    --config "$CONFIG" --loop --seed "$METRICS_SEED" &
+METRICS_PID=$!
 
 # ── Done ──────────────────────────────────────────────────────────────────────
 echo ""

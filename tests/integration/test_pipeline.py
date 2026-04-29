@@ -12,7 +12,9 @@ from zabbix_automap.config.schema import AppConfig
 from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.presets.datacenter import DatacenterPreset
+from zabbix_automap.generator.presets.network import NetworkPresetBuilder
 from zabbix_automap.layout.engine import compute_layout
 from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
 
@@ -66,3 +68,36 @@ def test_pipeline_idempotent(zapi: ZabbixAPI, app_config: AppConfig) -> None:
     )
     names = [m["name"] for m in maps]
     assert len(names) == len(set(names))
+
+
+def test_metrics_snapshot_pushes_values(zapi: ZabbixAPI, app_config: AppConfig) -> None:
+    factory = ZabbixFactory(zapi)
+    gen = HostMetadataGenerator(seed=42)
+    NetworkPresetBuilder(factory, gen).generate(30, TAG)
+
+    pusher = MetricsPusher(zapi=zapi, seed=50, tag_prefix=TAG)
+    pusher.push_snapshot()
+
+    # Verify history exists for at least one generated host
+    hosts: list[dict[str, str]] = zapi.host.get(
+        tags=[{"tag": TAG, "value": "true"}],
+        output=["hostid"],
+        limit=1,
+    )
+    assert hosts, "Expected at least one generated host"
+    hostid = hosts[0]["hostid"]
+
+    items: list[dict[str, str]] = zapi.item.get(
+        hostids=[hostid],
+        output=["itemid"],
+        filter={"type": 2},  # trapper
+        limit=1,
+    )
+    assert items, "Expected metric items on generated host"
+
+    history: list[dict[str, str]] = zapi.history.get(
+        itemids=[items[0]["itemid"]],
+        output="extend",
+        limit=1,
+    )
+    assert history, "Expected at least one history entry after push_snapshot"
