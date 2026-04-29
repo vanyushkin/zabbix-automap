@@ -14,6 +14,7 @@ from zabbix_automap.config.schema import AppConfig
 from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.presets.datacenter import DatacenterPreset
 from zabbix_automap.generator.presets.flat import FlatPreset
 from zabbix_automap.generator.presets.mixed import MixedPreset
@@ -142,5 +143,46 @@ def generate(
         typer.echo(f"Generating {active_count} hosts with preset '{active_preset}'...")
         hostids = runner.generate(active_count, cfg.generator.tag_prefix)
         typer.echo(f"Created {len(hostids)} hosts.")
+    finally:
+        zapi.logout()
+
+
+@app.command("metrics")
+def push_metrics(
+    config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
+    snapshot: Annotated[bool, typer.Option("--snapshot", help="Push one snapshot")] = False,
+    loop: Annotated[bool, typer.Option("--loop", help="Push continuously")] = False,
+    interval: Annotated[int | None, typer.Option("--interval")] = None,
+    seed: Annotated[int | None, typer.Option("--seed", help="Chaos seed 0-100")] = None,
+) -> None:
+    """Push synthetic metrics to generated hosts."""
+    if not config.exists():
+        typer.echo(f"Config file not found: {config}", err=True)
+        raise typer.Exit(code=1)
+    if not snapshot and not loop:
+        typer.echo("Specify --snapshot and/or --loop", err=True)
+        raise typer.Exit(code=1)
+
+    cfg = load_config(config)
+    _setup_logging(cfg.log_level)
+
+    raw_seed = seed if seed is not None else cfg.generator.metrics_seed
+    active_seed = max(0, min(100, raw_seed))
+    active_interval = interval if interval is not None else cfg.generator.metrics_interval
+
+    zapi = _connect(cfg)
+    try:
+        pusher = MetricsPusher(
+            zapi=zapi, seed=active_seed, tag_prefix=cfg.generator.tag_prefix
+        )
+        if snapshot:
+            typer.echo("Pushing metrics snapshot...")
+            pusher.push_snapshot()
+            typer.echo("Snapshot complete.")
+        if loop:
+            typer.echo(
+                f"Starting metrics loop (interval={active_interval}s, seed={active_seed})..."
+            )
+            pusher.push_loop(active_interval)
     finally:
         zapi.logout()
