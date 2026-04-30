@@ -54,6 +54,17 @@ def test_metrics_requires_snapshot_or_loop(tmp_path: Path) -> None:
     assert "snapshot" in result.output.lower() or "loop" in result.output.lower()
 
 
+def test_metrics_seed_out_of_range_rejected(tmp_path: Path) -> None:
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(
+        "zabbix:\n  url: http://z\n  api_token: tok\n"
+        "grouping:\n  strategy: inventory\n  levels: []\n"
+    )
+    result = runner.invoke(app, ["metrics", "--config", str(cfg), "--snapshot", "--seed", "200"])
+    assert result.exit_code != 0
+    assert "0" in result.output and "100" in result.output
+
+
 def test_help_lists_metrics_command() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0

@@ -134,6 +134,18 @@ class MetricsPusher:
             logger.info("Created %d metric items across %d hosts", len(all_to_create), len(hosts))
 
     @staticmethod
+    def _is_known_numeric_key(key: str) -> bool:
+        return (
+            ",total]" in key
+            or ",used]" in key
+            or "vfs.fs.inode" in key
+            or "vfs.dev." in key
+            or "net.if." in key
+            or "proc.num[" in key
+            or "service.info[" in key
+        )
+
+    @staticmethod
     def _item_def(hostid: str, key: str, value_type: int, units: str) -> dict[str, Any]:
         return {
             "hostid": hostid,
@@ -176,10 +188,15 @@ class MetricsPusher:
                 vtype = int(item["value_type"])
 
                 if vtype == _VTYPE_TEXT:
-                    value: str = hostname if key == "system.hostname" else (
-                        "Linux vm 5.15.0" if os == "linux" else "Windows Server 2019"
+                    value: str = (
+                        hostname
+                        if key == "system.hostname"
+                        else ("Linux vm 5.15.0" if os == "linux" else "Windows Server 2019")
                     )
                     payloads.append({"itemid": iid, "value": value, "clock": str(now)})
+                    continue
+
+                if not self._is_known_numeric_key(key):
                     continue
 
                 fval = self._compute_numeric(key, iid, scenario, os, parts)
@@ -232,10 +249,7 @@ class MetricsPusher:
         if "proc.num[" in key or "service.info[" in key:
             svcs = SERVICES[os]
             svc_name = key.split("[")[1].rstrip("]")
-            if (
-                stype == "service_down"
-                and svcs[scenario.affected_index % len(svcs)] == svc_name
-            ):
+            if stype == "service_down" and svcs[scenario.affected_index % len(svcs)] == svc_name:
                 return 0.0 if self._rng.random() > 0.1 else 1.0
             return 1.0
 

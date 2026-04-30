@@ -63,7 +63,7 @@ class GeneratorConfig(BaseModel):
     preset: Literal["datacenter", "network", "flat", "mixed"] = "datacenter"
     host_count: int = 50
     seed: int | None = None
-    metrics_seed: int = 0
+    metrics_seed: int | None = None  # if None, falls back to cfg.generator.seed
     metrics_interval: int = 60
 
 

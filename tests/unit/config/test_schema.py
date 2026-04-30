@@ -59,7 +59,7 @@ def test_generator_config_defaults() -> None:
     from zabbix_automap.config.schema import GeneratorConfig
 
     cfg = GeneratorConfig()
-    assert cfg.metrics_seed == 0
+    assert cfg.metrics_seed is None
     assert cfg.metrics_interval == 60
 
 

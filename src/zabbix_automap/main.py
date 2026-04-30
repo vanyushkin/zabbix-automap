@@ -166,15 +166,21 @@ def push_metrics(
     cfg = load_config(config)
     _setup_logging(cfg.log_level)
 
-    raw_seed = seed if seed is not None else cfg.generator.metrics_seed
+    if seed is not None:
+        if not 0 <= seed <= 100:
+            typer.echo(f"--seed must be 0–100, got {seed}", err=True)
+            raise typer.Exit(code=1)
+        raw_seed = seed
+    elif cfg.generator.metrics_seed is not None:
+        raw_seed = cfg.generator.metrics_seed
+    else:
+        raw_seed = cfg.generator.seed or 0
     active_seed = max(0, min(100, raw_seed))
     active_interval = interval if interval is not None else cfg.generator.metrics_interval
 
     zapi = _connect(cfg)
     try:
-        pusher = MetricsPusher(
-            zapi=zapi, seed=active_seed, tag_prefix=cfg.generator.tag_prefix
-        )
+        pusher = MetricsPusher(zapi=zapi, seed=active_seed, tag_prefix=cfg.generator.tag_prefix)
         if snapshot:
             typer.echo("Pushing metrics snapshot...")
             pusher.push_snapshot()

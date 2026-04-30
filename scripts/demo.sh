@@ -21,7 +21,7 @@ cd "$ROOT"
 CONFIG="config.local.yaml"
 GENERATE_ARGS=()
 NO_CLEANUP=0
-METRICS_SEED="0"
+METRICS_SEED="50"
 METRICS_PID=""
 
 while [[ $# -gt 0 ]]; do
