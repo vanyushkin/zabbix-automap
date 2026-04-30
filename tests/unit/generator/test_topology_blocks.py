@@ -119,6 +119,12 @@ class TestRouterNode:
         _, kwargs = factory.create_host.call_args
         assert kwargs["tag_prefix"] == "my-tag"
 
+    def test_visible_name_index_nonzero(self) -> None:
+        factory = _make_factory()
+        RouterNode(index=1).generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["visible_name"] == "Router Moscow 01"
+
 
 class TestServerGroup:
     def test_returns_correct_count(self) -> None:
