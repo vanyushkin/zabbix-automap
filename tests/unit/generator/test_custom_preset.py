@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from zabbix_automap.config.schema import (
+    CityConfig,
+    GeneratorConfig,
+    RouterBlockConfig,
+    ServerGroupConfig,
+)
+from zabbix_automap.generator.factory import ZabbixFactory
+from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.generator.presets.custom import CustomPresetBuilder
+
+
+def _factory() -> MagicMock:
+    f = MagicMock(spec=ZabbixFactory)
+    f.ensure_group.return_value = "grp-1"
+    f.create_host.side_effect = lambda **_kw: _kw["hostname"]
+    f.zapi = MagicMock()
+    f.zapi.template.get.return_value = []
+    return f
+
+
+def _gen_cfg(topology: list[CityConfig]) -> GeneratorConfig:
+    return GeneratorConfig(preset="custom", topology=topology, seed=42)
+
+
+def _gen(cfg: GeneratorConfig) -> HostMetadataGenerator:
+    return HostMetadataGenerator(seed=cfg.seed)
+
+
+def _two_city_topology() -> list[CityConfig]:
+    return [
+        CityConfig(
+            location="Russia",
+            city="SPb",
+            blocks=[
+                RouterBlockConfig(peer_cities=["Frankfurt"]),
+                ServerGroupConfig(count=1),
+            ],
+        ),
+        CityConfig(
+            location="Germany",
+            city="Frankfurt",
+            blocks=[RouterBlockConfig()],
+        ),
+    ]
+
+
+def test_host_count_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
+    """generate(host_count=999) still creates only what the topology defines."""
+    topology = _two_city_topology()
+    cfg = _gen_cfg(topology)
+    factory = _factory()
+
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+
+    monkeypatch.setattr(
+        tm_mod.TemplateManager, "ensure_templates", lambda self: {"linux": "100", "windows": "101"}
+    )
+
+    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
+    hostids = preset.generate(999, "demo-tag")
+    # SPb: 1 router + 1 server; Frankfurt: 1 router = 3 total
+    assert len(hostids) == 3
+
+
+def test_router_peer_macro_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
+    topology = _two_city_topology()
+    cfg = _gen_cfg(topology)
+    factory = _factory()
+
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+
+    monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
+
+    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
+    preset.generate(0, "demo-tag")
+
+    # Find the SPb router call
+    spb_router_call: Any = next(
+        c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-spb-00"
+    )
+    assert spb_router_call.kwargs["macros"]["{$AUTOMAP_PEER}"] == "router-fra-00"
+
+
+def test_transit_router_has_no_peer_macro(monkeypatch: pytest.MonkeyPatch) -> None:
+    topology = _two_city_topology()
+    cfg = _gen_cfg(topology)
+    factory = _factory()
+
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+
+    monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
+
+    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
+    preset.generate(0, "demo-tag")
+
+    fra_router_call: Any = next(
+        c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-fra-00"
+    )
+    assert fra_router_call.kwargs["macros"] == {}
+
+
+def test_multi_uplink_router_gets_two_macros(monkeypatch: pytest.MonkeyPatch) -> None:
+    topology = [
+        CityConfig(
+            location="Germany",
+            city="Frankfurt",
+            blocks=[RouterBlockConfig(peer_cities=["SPb", "VPN-Hub"])],
+        ),
+        CityConfig(location="Russia", city="SPb", blocks=[RouterBlockConfig()]),
+        CityConfig(location="Transit", city="VPN-Hub", blocks=[RouterBlockConfig()]),
+    ]
+    cfg = _gen_cfg(topology)
+    factory = _factory()
+
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+
+    monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
+
+    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
+    preset.generate(0, "tag")
+
+    fra_call: Any = next(
+        c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-fra-00"
+    )
+    assert fra_call.kwargs["macros"]["{$AUTOMAP_PEER}"] == "router-spb-00"
+    assert fra_call.kwargs["macros"]["{$AUTOMAP_PEER_2}"] == "router-vpn-00"
