@@ -60,7 +60,7 @@ class NetworkPresetBuilder(Preset):
             subnet_count = rng.randint(5, 10) if mode == "shared" else 7
 
             blocks: list[RouterNode | HypervisorCluster | ServerGroup] = [
-                RouterNode(peer_name=peer_hostname),
+                RouterNode(peer_names=[peer_hostname]),
                 HypervisorCluster(
                     mode=mode,
                     vms_per_subnet=vms_per_subnet,

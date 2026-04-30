@@ -84,21 +84,34 @@ class TestRouterNode:
 
     def test_peer_macro_set_when_peer_name_given(self) -> None:
         factory = _make_factory()
-        RouterNode(peer_name="router-fra-00").generate(_ctx(factory))
+        RouterNode(peer_names=["router-fra-00"]).generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["macros"]["{$AUTOMAP_PEER}"] == "router-fra-00"
 
-    def test_no_peer_macro_when_peer_name_none(self) -> None:
+    def test_no_peer_macro_when_peer_names_empty(self) -> None:
         factory = _make_factory()
-        RouterNode(peer_name=None).generate(_ctx(factory))
+        RouterNode().generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert "{$AUTOMAP_PEER}" not in kwargs["macros"]
 
-    def test_hostname_format(self) -> None:
+    def test_multi_peer_macros(self) -> None:
+        factory = _make_factory()
+        RouterNode(peer_names=["router-fra-00", "router-hub-00"]).generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["macros"]["{$AUTOMAP_PEER}"] == "router-fra-00"
+        assert kwargs["macros"]["{$AUTOMAP_PEER_2}"] == "router-hub-00"
+
+    def test_hostname_index_zero(self) -> None:
         factory = _make_factory()
         RouterNode().generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["hostname"] == "router-mos-00"
+
+    def test_hostname_index_nonzero(self) -> None:
+        factory = _make_factory()
+        RouterNode(index=1).generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["hostname"] == "router-mos-01"
 
     def test_tag_prefix_passed_through(self) -> None:
         factory = _make_factory()
