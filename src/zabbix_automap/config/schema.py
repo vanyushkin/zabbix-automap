@@ -1,8 +1,10 @@
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field, model_validator
+
+HypervisorMode = Literal["small", "large", "shared"]
 
 
 class ZabbixConfig(BaseModel):
@@ -58,13 +60,91 @@ class LayoutConfig(BaseModel):
     max_columns: int = 6
 
 
+# ── Generator topology block models ──────────────────────────────────────────
+
+
+class RouterBlockConfig(BaseModel):
+    type: Literal["router"] = "router"
+    index: int = 0
+    peer_cities: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _normalise_peer_city(cls, data: object) -> object:
+        if isinstance(data, dict) and "peer_city" in data:
+            city = data.get("peer_city")
+            result = {k: v for k, v in data.items() if k != "peer_city"}
+            if "peer_cities" not in result:
+                result["peer_cities"] = [city] if city is not None else []
+            return result
+        return data
+
+
+class HypervisorBlockConfig(BaseModel):
+    type: Literal["hypervisor_cluster"] = "hypervisor_cluster"
+    mode: HypervisorMode = "small"
+    vms_per_subnet: int = 5
+    subnet_count: int = 7
+
+
+class ServerGroupConfig(BaseModel):
+    type: Literal["server_group"] = "server_group"
+    count: int = 3
+
+
+BlockConfig = Annotated[
+    RouterBlockConfig | HypervisorBlockConfig | ServerGroupConfig,
+    Field(discriminator="type"),
+]
+
+
+class CityConfig(BaseModel):
+    location: str
+    city: str
+    blocks: list[BlockConfig]
+
+
+# ── Generator config ──────────────────────────────────────────────────────────
+
+
 class GeneratorConfig(BaseModel):
     tag_prefix: str = "automap-generated"
-    preset: Literal["datacenter", "network", "flat", "mixed"] = "datacenter"
+    preset: Literal["datacenter", "network", "flat", "mixed", "custom"] = "datacenter"
     host_count: int = 50
     seed: int | None = None
     metrics_seed: int | None = None  # if None, falls back to cfg.generator.seed
     metrics_interval: int = 60
+    topology: list[CityConfig] | None = None
+
+    @model_validator(mode="after")
+    def _check_custom_topology(self) -> GeneratorConfig:
+        if self.preset != "custom":
+            return self
+        if not self.topology:
+            raise ValueError("topology must be non-empty when preset is 'custom'")
+        city_names = {c.city for c in self.topology}  # pylint: disable=not-an-iterable
+        cities_with_primary_router = {
+            c.city
+            for c in self.topology  # pylint: disable=not-an-iterable
+            for b in c.blocks
+            if isinstance(b, RouterBlockConfig) and b.index == 0
+        }
+        for city_cfg in self.topology:  # pylint: disable=not-an-iterable
+            for block in city_cfg.blocks:
+                if not isinstance(block, RouterBlockConfig):
+                    continue
+                for peer_city in block.peer_cities:
+                    if peer_city not in city_names:
+                        raise ValueError(
+                            f"peer_cities references unknown city {peer_city!r}; "
+                            f"known cities: {sorted(city_names)}"
+                        )
+                    if peer_city not in cities_with_primary_router:
+                        raise ValueError(
+                            f"peer_cities references city {peer_city!r} which has "
+                            f"no router block with index=0"
+                        )
+        return self
 
 
 class AppConfig(BaseModel):

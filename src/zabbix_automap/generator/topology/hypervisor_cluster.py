@@ -2,11 +2,9 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass
-from typing import Literal
 
+from zabbix_automap.config.schema import HypervisorMode
 from zabbix_automap.generator.topology.base import GenerateContext
-
-HypervisorMode = Literal["small", "large", "shared"]
 
 
 @dataclass

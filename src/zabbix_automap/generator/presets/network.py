@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import random
 
+from zabbix_automap.config.schema import HypervisorMode
 from zabbix_automap.generator.metrics.template_manager import TemplateManager
 from zabbix_automap.generator.presets.base import Preset
 from zabbix_automap.generator.topology.base import GenerateContext
-from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster, HypervisorMode
+from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster
 from zabbix_automap.generator.topology.ip_pool import IpPool
 from zabbix_automap.generator.topology.router import RouterNode
 from zabbix_automap.generator.topology.server_group import ServerGroup
