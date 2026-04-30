@@ -74,8 +74,11 @@ class RouterBlockConfig(BaseModel):
         if isinstance(data, dict) and "peer_city" in data:
             city = data.get("peer_city")
             result = {k: v for k, v in data.items() if k != "peer_city"}
-            if "peer_cities" not in result:
-                result["peer_cities"] = [city] if city is not None else []
+            if "peer_cities" in result:
+                raise ValueError(
+                    "Provide either 'peer_city' (singular alias) or 'peer_cities', not both"
+                )
+            result["peer_cities"] = [city] if city is not None else []
             return result
         return data
 

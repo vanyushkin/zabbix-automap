@@ -2,7 +2,7 @@
 import pytest
 from pydantic import ValidationError
 
-from zabbix_automap.config.schema import AppConfig
+from zabbix_automap.config.schema import AppConfig, RouterBlockConfig
 
 
 def _base(overrides: dict[str, object]) -> dict[str, object]:
@@ -72,12 +72,14 @@ def test_generator_config_metrics_seed_accepted() -> None:
 
 
 def _custom_base(topology: object) -> dict[str, object]:
-    return _base({
-        "generator": {
-            "preset": "custom",
-            "topology": topology,
+    return _base(
+        {
+            "generator": {
+                "preset": "custom",
+                "topology": topology,
+            }
         }
-    })
+    )
 
 
 def test_custom_preset_without_topology_raises() -> None:
@@ -135,9 +137,31 @@ def test_custom_preset_peer_city_alias_accepted() -> None:
     cfg = AppConfig.model_validate(_custom_base(topology))
     spb = cfg.generator.topology[0]  # type: ignore[index]
     router_block = spb.blocks[0]
-    from zabbix_automap.config.schema import RouterBlockConfig
     assert isinstance(router_block, RouterBlockConfig)
     assert router_block.peer_cities == ["Frankfurt"]
+
+
+def test_custom_preset_peer_city_and_peer_cities_raises() -> None:
+    topology = [
+        {
+            "location": "Russia",
+            "city": "SPb",
+            "blocks": [
+                {
+                    "type": "router",
+                    "peer_city": "Frankfurt",
+                    "peer_cities": ["Frankfurt"],
+                }
+            ],
+        },
+        {
+            "location": "Germany",
+            "city": "Frankfurt",
+            "blocks": [{"type": "router"}],
+        },
+    ]
+    with pytest.raises(ValidationError):
+        AppConfig.model_validate(_custom_base(topology))
 
 
 def test_custom_preset_valid_topology_parses() -> None:
