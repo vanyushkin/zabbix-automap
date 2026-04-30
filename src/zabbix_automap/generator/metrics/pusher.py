@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import random
 import time
-from typing import Any
+from typing import Any, cast
 
 from zabbix_utils import ZabbixAPI
 
@@ -66,17 +66,20 @@ class MetricsPusher:
             pass
 
     def _get_generated_hosts(self) -> list[dict[str, Any]]:
-        return self._zapi.host.get(  # type: ignore[no-any-return]
-            tags=[{"tag": self._tag_prefix, "value": "true"}],
-            output=["hostid", "host"],
-            selectInventory=["os"],
+        return cast(
+            list[dict[str, Any]],
+            self._zapi.host.get(
+                tags=[{"tag": self._tag_prefix, "value": "true"}],
+                output=["hostid", "host"],
+                selectInventory=["os"],
+            ),
         )
 
     def _os_type(self, host: dict[str, Any]) -> OsType:
         os_val: str = (host.get("inventory") or {}).get("os", "Linux")
         return "windows" if os_val.lower().startswith("windows") else "linux"
 
-    def _ensure_metric_items(self, hosts: list[dict[str, Any]]) -> None:  # pylint: disable=too-many-branches
+    def _ensure_metric_items(self, hosts: list[dict[str, Any]]) -> None:
         hostids = [h["hostid"] for h in hosts]
         existing_raw: list[dict[str, Any]] = self._zapi.item.get(
             hostids=hostids,
@@ -96,42 +99,64 @@ class MetricsPusher:
             h_rng = random.Random(self._engine.seed + sum(ord(c) for c in hostname))
             part_count = h_rng.randint(2, len(PARTITIONS[os]))
             parts = PARTITIONS[os][:part_count]
-
-            for part in parts:
-                for metric, vtype, unit in [
-                    ("used", _VTYPE_UINT, "B"),
-                    ("total", _VTYPE_UINT, "B"),
-                ]:
-                    key = f"vfs.fs.size[{part},{metric}]"
-                    if key not in existing:
-                        all_to_create.append(self._item_def(hid, key, vtype, unit))
-                inode_key = f"vfs.fs.inode[{part},pfree]"
-                if inode_key not in existing:
-                    all_to_create.append(self._item_def(hid, inode_key, _VTYPE_FLOAT, "%"))
-                dev = part.lstrip("/").replace(":", "") or "sda"
-                for metric in ("read", "write"):
-                    key = f"vfs.dev.{metric}.rate[{dev}]"
-                    if key not in existing:
-                        all_to_create.append(self._item_def(hid, key, _VTYPE_FLOAT, "ops"))
-
-            for iface in INTERFACES[os]:
-                for direction in ("in", "out"):
-                    key = f"net.if.{direction}[{iface}]"
-                    if key not in existing:
-                        all_to_create.append(self._item_def(hid, key, _VTYPE_UINT, "bps"))
-
-            for svc in SERVICES[os]:
-                key = f"proc.num[{svc}]" if os == "linux" else f"service.info[{svc}]"
-                if key not in existing:
-                    all_to_create.append(self._item_def(hid, key, _VTYPE_UINT, ""))
-
-            for key in ("system.hostname", "system.uname"):
-                if key not in existing:
-                    all_to_create.append(self._item_def(hid, key, _VTYPE_TEXT, ""))
+            all_to_create.extend(self._disk_items(hid, parts, existing))
+            all_to_create.extend(self._net_items(hid, os, existing))
+            all_to_create.extend(self._service_items(hid, os, existing))
+            all_to_create.extend(self._system_items(hid, existing))
 
         if all_to_create:
             self._zapi.item.create(all_to_create)
             logger.info("Created %d metric items across %d hosts", len(all_to_create), len(hosts))
+
+    def _disk_items(
+        self, hid: str, parts: list[str], existing: set[str]
+    ) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        for part in parts:
+            for metric, vtype, unit in [
+                ("used", _VTYPE_UINT, "B"),
+                ("total", _VTYPE_UINT, "B"),
+            ]:
+                key = f"vfs.fs.size[{part},{metric}]"
+                if key not in existing:
+                    result.append(self._item_def(hid, key, vtype, unit))
+            inode_key = f"vfs.fs.inode[{part},pfree]"
+            if inode_key not in existing:
+                result.append(self._item_def(hid, inode_key, _VTYPE_FLOAT, "%"))
+            dev = part.lstrip("/").replace(":", "") or "sda"
+            for metric in ("read", "write"):
+                key = f"vfs.dev.{metric}.rate[{dev}]"
+                if key not in existing:
+                    result.append(self._item_def(hid, key, _VTYPE_FLOAT, "ops"))
+        return result
+
+    def _net_items(
+        self, hid: str, os: OsType, existing: set[str]
+    ) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        for iface in INTERFACES[os]:
+            for direction in ("in", "out"):
+                key = f"net.if.{direction}[{iface}]"
+                if key not in existing:
+                    result.append(self._item_def(hid, key, _VTYPE_UINT, "bps"))
+        return result
+
+    def _service_items(
+        self, hid: str, os: OsType, existing: set[str]
+    ) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        for svc in SERVICES[os]:
+            key = f"proc.num[{svc}]" if os == "linux" else f"service.info[{svc}]"
+            if key not in existing:
+                result.append(self._item_def(hid, key, _VTYPE_UINT, ""))
+        return result
+
+    def _system_items(self, hid: str, existing: set[str]) -> list[dict[str, Any]]:
+        return [
+            self._item_def(hid, key, _VTYPE_TEXT, "")
+            for key in ("system.hostname", "system.uname")
+            if key not in existing
+        ]
 
     @staticmethod
     def _is_known_numeric_key(key: str) -> bool:
@@ -206,7 +231,7 @@ class MetricsPusher:
             self._zapi.history.push(payloads)
             logger.debug("history.push: %d values", len(payloads))
 
-    def _compute_numeric(  # pylint: disable=too-many-return-statements
+    def _compute_numeric(
         self,
         key: str,
         iid: str,
@@ -214,46 +239,52 @@ class MetricsPusher:
         os: OsType,
         parts: list[str],
     ) -> float:
-        stype = scenario.type
-        sidx = scenario.affected_index % max(len(parts), 1)
-
-        if ",total]" in key:
-            return float(PARTITION_TOTAL_BYTES)
-
-        if ",used]" in key:
-            part = key.split("[")[1].split(",")[0]
-            affected = sidx < len(parts) and parts[sidx] == part
-            if stype == "disk_critical" and affected:
-                return PARTITION_TOTAL_BYTES * self._walk(iid, *RANGE_DISK_CRITICAL)
-            if stype == "disk_warning" and affected:
-                return PARTITION_TOTAL_BYTES * self._walk(iid, *RANGE_DISK_WARNING)
-            return PARTITION_TOTAL_BYTES * self._walk(iid, *RANGE_DISK_HEALTHY)
-
-        if "vfs.fs.inode" in key:
-            return self._walk(iid, *RANGE_INODE_FREE)
-
+        if "vfs.fs." in key:
+            return self._compute_vfs(key, iid, scenario, parts)
         if "vfs.dev." in key:
             return self._walk(iid, *RANGE_IOPS)
-
         if "net.if." in key:
-            ifaces = INTERFACES[os]
-            try:
-                raw_iface = key.split("[")[1].rstrip("]")
-                idx = ifaces.index(raw_iface)
-            except (IndexError, ValueError):
-                idx = 0
-            if stype == "net_saturated" and idx == scenario.affected_index % len(ifaces):
-                return IFACE_CAPACITY_BPS * self._walk(iid, *RANGE_IFACE_SATURATED)
-            return IFACE_CAPACITY_BPS * self._walk(iid, *RANGE_IFACE_HEALTHY)
-
+            return self._compute_net(key, iid, scenario, os)
         if "proc.num[" in key or "service.info[" in key:
-            svcs = SERVICES[os]
-            svc_name = key.split("[")[1].rstrip("]")
-            if stype == "service_down" and svcs[scenario.affected_index % len(svcs)] == svc_name:
-                return 0.0 if self._rng.random() > 0.1 else 1.0
-            return 1.0
-
+            return self._compute_service(key, scenario, os)
         return 0.0
+
+    def _compute_vfs(
+        self, key: str, iid: str, scenario: Scenario, parts: list[str]
+    ) -> float:
+        if ",total]" in key:
+            return float(PARTITION_TOTAL_BYTES)
+        if "vfs.fs.inode" in key:
+            return self._walk(iid, *RANGE_INODE_FREE)
+        sidx = scenario.affected_index % max(len(parts), 1)
+        part = key.split("[")[1].split(",")[0]
+        affected = sidx < len(parts) and parts[sidx] == part
+        if scenario.type == "disk_critical" and affected:
+            return PARTITION_TOTAL_BYTES * self._walk(iid, *RANGE_DISK_CRITICAL)
+        if scenario.type == "disk_warning" and affected:
+            return PARTITION_TOTAL_BYTES * self._walk(iid, *RANGE_DISK_WARNING)
+        return PARTITION_TOTAL_BYTES * self._walk(iid, *RANGE_DISK_HEALTHY)
+
+    def _compute_net(
+        self, key: str, iid: str, scenario: Scenario, os: OsType
+    ) -> float:
+        ifaces = INTERFACES[os]
+        try:
+            raw_iface = key.split("[")[1].rstrip("]")
+            idx = ifaces.index(raw_iface)
+        except (IndexError, ValueError):
+            idx = 0
+        if scenario.type == "net_saturated" and idx == scenario.affected_index % len(ifaces):
+            return IFACE_CAPACITY_BPS * self._walk(iid, *RANGE_IFACE_SATURATED)
+        return IFACE_CAPACITY_BPS * self._walk(iid, *RANGE_IFACE_HEALTHY)
+
+    def _compute_service(self, key: str, scenario: Scenario, os: OsType) -> float:
+        svcs = SERVICES[os]
+        svc_name = key.split("[")[1].rstrip("]")
+        affected_svc = svcs[scenario.affected_index % len(svcs)]
+        if scenario.type == "service_down" and affected_svc == svc_name:
+            return 0.0 if self._rng.random() > 0.1 else 1.0
+        return 1.0
 
     def _walk(self, key: str, lo: float, hi: float) -> float:
         current = self._state.get(key, (lo + hi) / 2.0)

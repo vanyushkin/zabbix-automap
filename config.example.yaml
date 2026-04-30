@@ -39,9 +39,11 @@ layout:
 
 generator:
   tag_prefix: "automap-generated"
-  preset: "datacenter"
+  preset: "datacenter"    # datacenter | network | flat | mixed
   host_count: 50
-  seed: null   # set an int for reproducible runs
+  seed: null              # set an int for reproducible runs
+  metrics_seed: null      # chaos level 0–100 for `metrics` command (null → uses seed)
+  metrics_interval: 60    # seconds between pushes in loop mode
 
 dry_run: false
 log_level: "INFO"

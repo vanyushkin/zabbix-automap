@@ -36,7 +36,7 @@ class TestTemplateManagerEnsureTemplates:
             result = tm.ensure_templates()
         assert result["linux"] == "101"
         assert result["windows"] == "102"
-        assert getattr(zapi.configuration, "import").called  # type: ignore[attr-defined]
+        assert getattr(zapi.configuration, "import").called
 
     def test_does_not_import_when_template_exists(self) -> None:
         zapi = _make_zapi()
@@ -46,4 +46,4 @@ class TestTemplateManagerEnsureTemplates:
         ]
         tm = TemplateManager(zapi)
         tm.ensure_templates()
-        assert not getattr(zapi.configuration, "import").called  # type: ignore[attr-defined]
+        assert not getattr(zapi.configuration, "import").called

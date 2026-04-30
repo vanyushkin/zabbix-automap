@@ -20,7 +20,7 @@ The `.venv` directory is gitignored. All dev tools (`pytest`, `ruff`, `mypy`) ar
 
 ```
 src/zabbix_automap/
-├── main.py                    # CLI entry point (typer)
+├── main.py                    # CLI entry point (typer): map, generate, metrics commands
 ├── models.py                  # Core data structures (RawHost, HierarchyNode, …)
 ├── config/
 │   ├── schema.py              # Pydantic config models
@@ -39,28 +39,46 @@ src/zabbix_automap/
 │   └── zabbix_sysmap.py       # HierarchyTree → Zabbix sysmap API calls
 └── generator/
     ├── factory.py             # ZabbixFactory (low-level host creation)
-    ├── metadata.py            # Deterministic fake host metadata
+    ├── metadata.py            # Deterministic fake host metadata + OS type
     ├── cleanup.py             # Delete generated hosts/maps
-    └── presets/
-        ├── datacenter.py      # 4-city topology preset
-        ├── flat.py            # Single-group preset
-        └── mixed.py           # Datacenter + flat combined
+    ├── presets/
+    │   ├── base.py            # Preset ABC
+    │   ├── datacenter.py      # 4-city topology preset
+    │   ├── flat.py            # Single-group preset
+    │   ├── mixed.py           # Datacenter + flat combined
+    │   └── network.py         # 3-city network preset (hypervisor clusters + OS templates)
+    ├── topology/
+    │   ├── base.py            # GenerateContext dataclass + TopologyBlock protocol
+    │   ├── hypervisor_cluster.py  # HypervisorCluster block (small/large/shared modes)
+    │   ├── ip_pool.py         # Deterministic IP address allocation
+    │   ├── router.py          # RouterNode block
+    │   └── server_group.py    # ServerGroup block
+    ├── metrics/
+    │   ├── scenario.py        # ScenarioEngine: seed → per-host chaos scenario
+    │   ├── schema.py          # OS-keyed constants (partitions, interfaces, ranges)
+    │   ├── pusher.py          # MetricsPusher: create trapper items + history.push
+    │   └── template_manager.py  # Import synthetic YAML templates into Zabbix
+    └── templates/
+        ├── linux_synthetic.yaml    # Bundled Linux template (agent items → trapper)
+        ├── windows_synthetic.yaml  # Bundled Windows template
+        └── export_templates.py     # Dev script: regenerate YAML from live Zabbix
 
 tests/
 ├── conftest.py                # make_host() factory function
 ├── unit/
-│   ├── builder/               # test_graph.py, test_strategies.py
-│   ├── collector/             # test_zabbix_collector.py
+│   ├── builder/               # test_graph.py, strategies/
+│   ├── collector/             # test_zabbix.py
 │   ├── config/                # test_schema.py, test_loader.py
-│   ├── generator/             # test_factory.py, test_metadata.py, test_presets.py
+│   ├── generator/             # test_metadata.py, test_pusher.py, test_scenario.py,
+│   │                          #   test_template_manager.py, test_topology_blocks.py, test_ip_pool.py
 │   ├── layout/                # test_engine.py (includes Hypothesis property tests)
 │   └── renderer/              # test_zabbix_sysmap.py
 └── integration/
     ├── README.md
     ├── conftest.py            # Docker lifecycle + credential fixtures
     ├── screenshots/           # PNG outputs (gitignored)
-    ├── test_generator.py
-    ├── test_pipeline.py
+    ├── test_generator.py      # Preset + cleanup integration tests
+    ├── test_pipeline.py       # Full pipeline + metrics snapshot test
     └── test_visual.py         # Playwright visual tests
 ```
 
@@ -98,10 +116,11 @@ ZABBIX_URL=https://zabbix.example.com ZABBIX_TOKEN=mytoken pytest tests/integrat
 ruff check .
 ruff format --check .
 mypy .
+pylint src/zabbix_automap
 pytest tests/unit/
 ```
 
-All four must pass before merging. `ruff format` (without `--check`) auto-fixes formatting.
+All five must pass before merging. `ruff format` (without `--check`) auto-fixes formatting. `scripts/check.sh` runs all gates in one shot.
 
 ---
 
@@ -121,7 +140,9 @@ All four must pass before merging. `ruff format` (without `--check`) auto-fixes 
 - Use `make_host()` from `tests/conftest.py` to construct `RawHost` instances in tests.
 - Each strategy in `builder/strategies/` has its own test file.
 - `layout/` tests include Hypothesis property tests asserting no-overlap and children-within-parent invariants.
-- Generator presets are covered by integration tests only.
+- Generator presets are covered by integration tests only (they require a live Zabbix instance).
+- `MetricsPusher` and `ScenarioEngine` are unit-tested with `MagicMock` at the `zapi` boundary; `_ensure_metric_items` helpers and scenario logic are verified directly.
+- `TemplateManager` is unit-tested with `MagicMock`; note that `configuration.import` is a Python keyword and must be accessed via `getattr`.
 
 ---
 

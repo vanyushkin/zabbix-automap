@@ -35,7 +35,10 @@ The `HierarchyNode` tree is the only data structure crossing layer boundaries.
 | `builder/` | Build `HierarchyTree` from raw data | API calls, layout math |
 | `layout/` | Compute x,y,width,height for nodes | Zabbix-specific logic |
 | `renderer/` | Translate tree to Zabbix sysmap API calls | Topology decisions |
-| `generator/` | Create test data in Zabbix | Map building |
+| `generator/` | Create test hosts/groups in Zabbix | Map building |
+| `generator/topology/` | Composable host-generation blocks (`GenerateContext`, blocks) | API calls (delegates to `ZabbixFactory`) |
+| `generator/metrics/` | Push synthetic metric values to generated hosts | Map building, host creation |
+| `generator/templates/` | Import/export synthetic Zabbix templates | Host creation, metrics |
 | `config/` | Load and validate YAML | Business logic |
 
 ### Key data structures

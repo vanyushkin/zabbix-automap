@@ -5,7 +5,7 @@ import random
 from zabbix_automap.generator.metrics.template_manager import TemplateManager
 from zabbix_automap.generator.presets.base import Preset
 from zabbix_automap.generator.topology.base import GenerateContext
-from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster
+from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster, HypervisorMode
 from zabbix_automap.generator.topology.ip_pool import IpPool
 from zabbix_automap.generator.topology.router import RouterNode
 from zabbix_automap.generator.topology.server_group import ServerGroup
@@ -23,7 +23,7 @@ _PEERS: dict[str, str] = {
     "Frankfurt": "Moscow",
 }
 
-_MODES = ["small", "large", "shared"]
+_MODES: list[HypervisorMode] = ["small", "large", "shared"]
 
 
 class NetworkPresetBuilder(Preset):
@@ -34,7 +34,9 @@ class NetworkPresetBuilder(Preset):
         # Assign one mode per city, ensuring all three modes appear
         modes = list(_MODES)
         rng.shuffle(modes)
-        city_modes: dict[str, str] = {city: modes[i] for i, (_, city) in enumerate(_TOPOLOGY)}
+        city_modes: dict[str, HypervisorMode] = {
+            city: modes[i] for i, (_, city) in enumerate(_TOPOLOGY)
+        }
 
         # Pre-compute router hostnames so we can wire peer ring without a second API pass
         router_hostnames: dict[str, str] = {
@@ -60,7 +62,7 @@ class NetworkPresetBuilder(Preset):
             blocks: list[RouterNode | HypervisorCluster | ServerGroup] = [
                 RouterNode(peer_name=peer_hostname),
                 HypervisorCluster(
-                    mode=mode,  # type: ignore[arg-type]
+                    mode=mode,
                     vms_per_subnet=vms_per_subnet,
                     subnet_count=subnet_count,
                 ),

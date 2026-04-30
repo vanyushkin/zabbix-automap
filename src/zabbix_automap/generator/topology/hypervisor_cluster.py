@@ -6,10 +6,12 @@ from typing import Literal
 
 from zabbix_automap.generator.topology.base import GenerateContext
 
+HypervisorMode = Literal["small", "large", "shared"]
+
 
 @dataclass
 class HypervisorCluster:
-    mode: Literal["small", "large", "shared"]
+    mode: HypervisorMode
     vms_per_subnet: int = 5
     hypervisor_count: int = 2
     subnet_count: int = 7

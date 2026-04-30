@@ -108,9 +108,11 @@ layout:
 ```yaml
 generator:
   tag_prefix: "automap-generated"   # tag applied to generated hosts
-  preset: "datacenter"              # datacenter | flat | mixed
+  preset: "datacenter"              # datacenter | network | flat | mixed
   host_count: 50
   seed: null                        # integer for reproducible output
+  metrics_seed: null                # chaos level 0–100 for metrics command (null → uses seed)
+  metrics_interval: 60              # seconds between pushes in loop mode
 ```
 
 ### Top-level options
@@ -177,11 +179,45 @@ python -m zabbix_automap generate --cleanup --yes
 
 | Preset | Description |
 |--------|-------------|
-| `datacenter` | 4-city topology (Moscow, Saint Petersburg, Frankfurt, Berlin) with gateway peer links |
+| `datacenter` | 4-city topology with gateway peer links, flat server groups |
+| `network` | 3-city topology (Moscow, SPb, Frankfurt) with hypervisor clusters, VMs, and OS-linked templates |
 | `flat` | All hosts in a single "Servers" group, no topology |
 | `mixed` | First half datacenter, second half flat |
 
 Generated hosts carry a tag `<tag_prefix>:true` so cleanup can target them precisely.
+
+---
+
+## Pushing synthetic metrics
+
+The `metrics` command pushes synthetic metric values to the generated hosts, making the maps live and visually interesting. It creates Zabbix trapper items per host (disk, network, services) and drives them through configurable chaos scenarios.
+
+```bash
+# Push a single snapshot (one-shot)
+zabbix-automap metrics --config config.yaml --snapshot
+
+# Push continuously every 60 s (Ctrl+C to stop)
+zabbix-automap metrics --config config.yaml --loop
+
+# Use a specific chaos level (0 = all healthy, 100 = maximum chaos, 50 = ~half hosts affected)
+zabbix-automap metrics --config config.yaml --snapshot --seed 50
+```
+
+`--seed` overrides `generator.metrics_seed` from the config file, which in turn falls back to `generator.seed`. Values outside 0–100 are rejected.
+
+### Chaos scenarios
+
+Each host is assigned a scenario driven by the seed:
+
+| Scenario | What triggers |
+|----------|---------------|
+| `healthy` | All values in normal range |
+| `disk_warning` | One partition at 75–85 % usage |
+| `disk_critical` | One partition at 92–98 % usage |
+| `net_saturated` | One interface at 90–99 % capacity |
+| `service_down` | One service (sshd / nginx / TermService …) reports 0 |
+
+Values use a random-walk model, so consecutive pushes in loop mode produce smooth trends rather than noise.
 
 ---
 

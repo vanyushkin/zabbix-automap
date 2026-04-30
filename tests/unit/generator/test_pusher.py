@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 from unittest.mock import MagicMock
 
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
@@ -62,7 +62,7 @@ class TestMetricsPusherEnsureItems:
 class TestMetricsPusherValues:
     def _get_pushed_values(self, zapi: MagicMock) -> list[dict[str, str]]:
         assert zapi.history.push.called
-        return zapi.history.push.call_args.args[0]  # type: ignore[no-any-return]
+        return cast(list[dict[str, str]], zapi.history.push.call_args.args[0])
 
     def test_push_calls_history_push(self) -> None:
         items = [

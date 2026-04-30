@@ -175,14 +175,24 @@ Containers respect `min_container_width` and `min_container_height` even when th
 
 ### `generator/`
 
-**Files:** `factory.py`, `metadata.py`, `cleanup.py`, `presets/`
+**Files:** `factory.py`, `metadata.py`, `cleanup.py`, `presets/`, `topology/`, `metrics/`, `templates/`
 
 Test data generation is entirely independent from the map pipeline. It writes directly to Zabbix via the same `ZabbixAPI` client.
 
-- `HostMetadataGenerator` produces deterministic fake data (Faker with `seed + index` per host) — OS, location, VLAN, etc.
-- `ZabbixFactory` wraps low-level `host.create` / `hostgroup.get` calls.
-- Presets (`DatacenterPreset`, `FlatPreset`, `MixedPreset`) orchestrate factory calls to create realistic topologies.
+- `HostMetadataGenerator` produces deterministic fake data (Faker with `seed + index` per host) — OS type, location, VLAN, etc.
+- `ZabbixFactory` wraps low-level `host.create` / `hostgroup.get` / `host.massadd` calls. Carries a `template_ids` dict mapping OS type to Zabbix template ID.
 - `cleanup_generated` deletes hosts by tag and maps by name prefix.
+
+**`presets/`** — top-level orchestrators. `NetworkPresetBuilder` is the richest preset: 3-city topology with hypervisor clusters and VM subnets, OS-aware template linking, and a gateway peer ring.
+
+**`topology/`** — composable building blocks used by presets. `GenerateContext` is the shared bag of state (factory, location, IP pool, metadata generator, template IDs) passed to each block. `TopologyBlock` protocol defines the `generate(ctx) -> list[str]` interface. Blocks: `RouterNode`, `HypervisorCluster` (three modes: small/large/shared), `ServerGroup`, `IpPool`.
+
+**`metrics/`** — synthetic metrics subsystem for the `zabbix-automap metrics` CLI command.
+- `ScenarioEngine` maps a seed (0–100) to per-host chaos scenarios (disk, network, service faults).
+- `MetricsPusher` creates Zabbix trapper items per host (disk/inode/I/O, network interfaces, services, hostname) and pushes values via `history.push`. Supports one-shot snapshots and continuous loop mode.
+- `schema.py` holds OS-keyed constants (partitions, interfaces, services, value ranges).
+
+**`templates/`** — `TemplateManager` imports the bundled synthetic YAML templates ("Linux by Zabbix agent [synthetic]", "Windows by Zabbix agent [synthetic]") into Zabbix if not already present, and returns their template IDs. `export_templates.py` is a developer utility that regenerates the YAML files from a live Zabbix instance.
 
 ---
 
