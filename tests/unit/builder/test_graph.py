@@ -109,6 +109,52 @@ def test_fallback_peer_via_inventory() -> None:
     assert len(tree.links) == 1
 
 
+def test_multi_peer_gateway_creates_two_links() -> None:
+    hosts = [
+        make_host(
+            "1",
+            "router-spb",
+            is_gateway=True,
+            macros={
+                "{$AUTOMAP_PEER}": "router-fra",
+                "{$AUTOMAP_PEER_2}": "router-hub",
+            },
+            link_in_item_id="10",
+            link_out_item_id="11",
+        ),
+        make_host("2", "router-fra", is_gateway=True),
+        make_host("3", "router-hub", is_gateway=True),
+    ]
+    tree = build_tree(hosts, _grouping("location"), _conn())
+    assert len(tree.links) == 2
+    linked_ids = {frozenset([lnk.source_id, lnk.target_id]) for lnk in tree.links}
+    assert frozenset(["host:1", "host:2"]) in linked_ids
+    assert frozenset(["host:1", "host:3"]) in linked_ids
+
+
+def test_transit_node_not_given_internet_link_when_targeted() -> None:
+    """Transit router has no declared peer but is the target of two other gateways."""
+    hosts = [
+        make_host(
+            "1",
+            "router-spb",
+            is_gateway=True,
+            macros={"{$AUTOMAP_PEER}": "router-hub"},
+        ),
+        make_host(
+            "2",
+            "router-fra",
+            is_gateway=True,
+            macros={"{$AUTOMAP_PEER}": "router-hub"},
+        ),
+        make_host("3", "router-hub", is_gateway=True),
+    ]
+    tree = build_tree(hosts, _grouping("location"), _conn(internet_node=True))
+    # two peer links; transit node router-hub must not have an internet link
+    internet_links = [lnk for lnk in tree.links if lnk.target_id == "internet"]
+    assert len(internet_links) == 0
+
+
 def _grouping_with_fallback(*fields_and_flags: tuple[str, bool]) -> GroupingConfig:
     """Build GroupingConfig where each tuple is (field_name, fallback_to_parent)."""
     levels = [

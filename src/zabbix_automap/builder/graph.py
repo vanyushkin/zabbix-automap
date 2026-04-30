@@ -47,6 +47,24 @@ def _find_lca(root: HierarchyNode, id_a: str, id_b: str) -> HierarchyNode:
     return root
 
 
+def _resolve_peer_hostnames(host: RawHost, connectivity: ConnectivityConfig) -> list[str]:
+    peers: list[str] = []
+    primary = host.macros.get(connectivity.peer_macro)
+    if primary:
+        peers.append(primary)
+    base = connectivity.peer_macro.rstrip("}")
+    for i in range(2, 20):
+        val = host.macros.get(f"{base}_{i}}}")
+        if not val:
+            break
+        peers.append(val)
+    if not peers and connectivity.peer_inventory_field:
+        inv = host.inventory.get(connectivity.peer_inventory_field, "")
+        if inv:
+            peers.append(inv)
+    return peers
+
+
 def build_tree(
     hosts: list[RawHost],
     grouping: GroupingConfig,
@@ -87,11 +105,9 @@ def build_tree(
         if source_node is None:
             continue
 
-        peer_hostname = host.macros.get(connectivity.peer_macro) or host.inventory.get(
-            connectivity.peer_inventory_field
-        )
-
-        if peer_hostname and peer_hostname in hostname_to_node:
+        for peer_hostname in _resolve_peer_hostnames(host, connectivity):
+            if peer_hostname not in hostname_to_node:
+                continue
             target_node = hostname_to_node[peer_hostname]
             pair: frozenset[str] = frozenset([source_node.id, target_node.id])
             if pair in seen_pairs:
