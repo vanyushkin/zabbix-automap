@@ -7,9 +7,17 @@ from typing import Any
 import pytest
 from zabbix_utils import ZabbixAPI
 
+from zabbix_automap.config.schema import (
+    CityConfig,
+    GeneratorConfig,
+    HypervisorBlockConfig,
+    RouterBlockConfig,
+    ServerGroupConfig,
+)
 from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.generator.presets.custom import CustomPresetBuilder
 from zabbix_automap.generator.presets.flat import FlatPreset
 from zabbix_automap.generator.presets.network import NetworkPresetBuilder
 
@@ -104,3 +112,44 @@ def test_network_preset_vms_have_hypervisor_tag(zapi: ZabbixAPI) -> None:
     assert len(vms) > 0
     for vm in vms:
         assert vm["inventory"]["tag"] != "", f"VM {vm['hostid']} has empty tag"
+
+
+def test_custom_preset_creates_correct_topology(zapi: ZabbixAPI) -> None:
+    topology = [
+        CityConfig(
+            location="Russia",
+            city="SPb",
+            blocks=[
+                RouterBlockConfig(peer_cities=["Frankfurt"]),
+                ServerGroupConfig(count=2),
+                HypervisorBlockConfig(mode="small", vms_per_subnet=2),
+            ],
+        ),
+        CityConfig(
+            location="Germany",
+            city="Frankfurt",
+            blocks=[
+                RouterBlockConfig(peer_cities=["SPb"]),
+                HypervisorBlockConfig(mode="large", vms_per_subnet=2),
+            ],
+        ),
+    ]
+    cfg = GeneratorConfig(preset="custom", topology=topology, seed=7)
+    factory = ZabbixFactory(zapi)
+    gen = HostMetadataGenerator(seed=7)
+
+    preset = CustomPresetBuilder(factory, gen, cfg)
+    hostids = preset.generate(0, TAG)
+
+    hosts: list[dict[str, Any]] = zapi.host.get(
+        tags=[{"tag": TAG, "value": "true", "operator": 0}],
+        output=["hostid"],
+        selectInventory=["location", "site_city"],
+    )
+    assert len(hosts) == len(hostids)
+
+    locations = {h["inventory"]["location"] for h in hosts}
+    assert locations == {"Russia", "Germany"}
+
+    cities = {h["inventory"]["site_city"] for h in hosts}
+    assert cities == {"SPb", "Frankfurt"}

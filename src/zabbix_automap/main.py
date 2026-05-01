@@ -15,6 +15,8 @@ from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
+from zabbix_automap.generator.presets.base import Preset
+from zabbix_automap.generator.presets.custom import CustomPresetBuilder
 from zabbix_automap.generator.presets.datacenter import DatacenterPreset
 from zabbix_automap.generator.presets.flat import FlatPreset
 from zabbix_automap.generator.presets.mixed import MixedPreset
@@ -123,23 +125,30 @@ def generate(
         factory = ZabbixFactory(zapi)
         gen = HostMetadataGenerator(seed=active_seed)
 
-        preset_classes: dict[
-            str,
-            type[DatacenterPreset]
-            | type[FlatPreset]
-            | type[MixedPreset]
-            | type[NetworkPresetBuilder],
-        ] = {
-            "datacenter": DatacenterPreset,
-            "flat": FlatPreset,
-            "mixed": MixedPreset,
-            "network": NetworkPresetBuilder,
-        }
-        if active_preset not in preset_classes:
-            typer.echo(f"Unknown preset: {active_preset}. Choose: {list(preset_classes)}", err=True)
-            raise typer.Exit(code=1)
+        runner: Preset
+        if active_preset == "custom":
+            runner = CustomPresetBuilder(factory, gen, cfg.generator)
+        else:
+            preset_classes: dict[
+                str,
+                type[DatacenterPreset]
+                | type[FlatPreset]
+                | type[MixedPreset]
+                | type[NetworkPresetBuilder],
+            ] = {
+                "datacenter": DatacenterPreset,
+                "flat": FlatPreset,
+                "mixed": MixedPreset,
+                "network": NetworkPresetBuilder,
+            }
+            if active_preset not in preset_classes:
+                typer.echo(
+                    f"Unknown preset: {active_preset}. Choose: {list(preset_classes) + ['custom']}",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
 
-        runner = preset_classes[active_preset](factory, gen)
+            runner = preset_classes[active_preset](factory, gen)
         typer.echo(f"Generating {active_count} hosts with preset '{active_preset}'...")
         hostids = runner.generate(active_count, cfg.generator.tag_prefix)
         typer.echo(f"Created {len(hostids)} hosts.")
