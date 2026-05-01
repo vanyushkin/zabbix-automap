@@ -9,7 +9,6 @@ from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.config.schema import (
     CityConfig,
-    GeneratorConfig,
     HypervisorBlockConfig,
     RouterBlockConfig,
     ServerGroupConfig,
@@ -17,9 +16,7 @@ from zabbix_automap.config.schema import (
 from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
-from zabbix_automap.generator.presets.custom import CustomPresetBuilder
-from zabbix_automap.generator.presets.flat import FlatPreset
-from zabbix_automap.generator.presets.network import NetworkPresetBuilder
+from zabbix_automap.generator.presets.topology import TopologyBuilder
 
 TAG = "test-automap-generated"
 
@@ -30,24 +27,17 @@ def cleanup_after(zapi: ZabbixAPI) -> Generator[None, None, None]:
     cleanup_generated(zapi, TAG, "test-automap")
 
 
-def test_flat_preset_creates_hosts(zapi: ZabbixAPI) -> None:
-    factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=42)
-    preset = FlatPreset(factory, gen)
-    hostids = preset.generate(5, TAG)
-    assert len(hostids) == 5
-
-    hosts: list[dict[str, str]] = zapi.host.get(
-        tags=[{"tag": TAG, "value": "true", "operator": 0}],
-        output=["hostid"],
-    )
-    assert len(hosts) == 5
-
-
 def test_cleanup_removes_hosts(zapi: ZabbixAPI) -> None:
+    topology = [
+        CityConfig(
+            location="Test",
+            city="Site",
+            blocks=[ServerGroupConfig(count=3)],
+        )
+    ]
     factory = ZabbixFactory(zapi)
     gen = HostMetadataGenerator(seed=1)
-    FlatPreset(factory, gen).generate(3, TAG)
+    TopologyBuilder(factory, gen, topology).generate(TAG)
 
     cleanup_generated(zapi, TAG, "test-automap")
 
@@ -58,63 +48,7 @@ def test_cleanup_removes_hosts(zapi: ZabbixAPI) -> None:
     assert len(hosts) == 0
 
 
-def test_network_preset_creates_hosts_with_all_four_types(zapi: ZabbixAPI) -> None:
-    factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=42)
-    preset = NetworkPresetBuilder(factory, gen)
-    hostids = preset.generate(30, TAG)
-
-    assert len(hostids) > 0
-
-    hosts: list[dict[str, Any]] = zapi.host.get(
-        tags=[{"tag": TAG, "value": "true", "operator": 0}],
-        output=["hostid"],
-        selectInventory=["type", "tag", "host_networks"],
-    )
-    types = {h["inventory"]["type"] for h in hosts}
-    assert "router" in types
-    assert "hypervisor" in types
-    assert "vm" in types
-    assert "server" in types
-
-
-def test_network_preset_router_has_peer_macro(zapi: ZabbixAPI) -> None:
-    factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=42)
-    NetworkPresetBuilder(factory, gen).generate(20, TAG)
-
-    routers: list[dict[str, Any]] = zapi.host.get(
-        tags=[{"tag": TAG, "value": "true", "operator": 0}],
-        output=["hostid", "host"],
-        selectInventory=["type"],
-        selectMacros=["macro", "value"],
-    )
-    router_hosts = [h for h in routers if h["inventory"]["type"] == "router"]
-    assert len(router_hosts) == 3  # one per city
-
-    for router in router_hosts:
-        peer_macros = [m for m in router["macros"] if m["macro"] == "{$AUTOMAP_PEER}"]
-        assert len(peer_macros) == 1, f"Router {router['host']} missing peer macro"
-        assert peer_macros[0]["value"] != "", f"Router {router['host']} has empty peer"
-
-
-def test_network_preset_vms_have_hypervisor_tag(zapi: ZabbixAPI) -> None:
-    factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=42)
-    NetworkPresetBuilder(factory, gen).generate(20, TAG)
-
-    hosts: list[dict[str, Any]] = zapi.host.get(
-        tags=[{"tag": TAG, "value": "true", "operator": 0}],
-        output=["hostid"],
-        selectInventory=["type", "tag"],
-    )
-    vms = [h for h in hosts if h["inventory"]["type"] == "vm"]
-    assert len(vms) > 0
-    for vm in vms:
-        assert vm["inventory"]["tag"] != "", f"VM {vm['hostid']} has empty tag"
-
-
-def test_custom_preset_creates_correct_topology(zapi: ZabbixAPI) -> None:
+def test_topology_builder_creates_correct_topology(zapi: ZabbixAPI) -> None:
     topology = [
         CityConfig(
             location="Russia",
@@ -134,12 +68,10 @@ def test_custom_preset_creates_correct_topology(zapi: ZabbixAPI) -> None:
             ],
         ),
     ]
-    cfg = GeneratorConfig(preset="custom", topology=topology, seed=7)
     factory = ZabbixFactory(zapi)
     gen = HostMetadataGenerator(seed=7)
 
-    preset = CustomPresetBuilder(factory, gen, cfg)
-    hostids = preset.generate(0, TAG)
+    hostids = TopologyBuilder(factory, gen, topology).generate(TAG)
 
     hosts: list[dict[str, Any]] = zapi.host.get(
         tags=[{"tag": TAG, "value": "true", "operator": 0}],
@@ -154,3 +86,35 @@ def test_custom_preset_creates_correct_topology(zapi: ZabbixAPI) -> None:
 
     cities = {h["inventory"]["site_city"] for h in hosts}
     assert cities == {"SPb", "Frankfurt"}
+
+
+def test_topology_builder_router_has_peer_macro(zapi: ZabbixAPI) -> None:
+    topology = [
+        CityConfig(
+            location="Russia",
+            city="Moscow",
+            blocks=[RouterBlockConfig(peer_cities=["SPb"])],
+        ),
+        CityConfig(
+            location="Russia",
+            city="SPb",
+            blocks=[RouterBlockConfig(peer_cities=["Moscow"])],
+        ),
+    ]
+    factory = ZabbixFactory(zapi)
+    gen = HostMetadataGenerator(seed=42)
+    TopologyBuilder(factory, gen, topology).generate(TAG)
+
+    routers: list[dict[str, Any]] = zapi.host.get(
+        tags=[{"tag": TAG, "value": "true", "operator": 0}],
+        output=["hostid", "host"],
+        selectInventory=["type"],
+        selectMacros=["macro", "value"],
+    )
+    router_hosts = [h for h in routers if h["inventory"]["type"] == "router"]
+    assert len(router_hosts) == 2
+
+    for router in router_hosts:
+        peer_macros = [m for m in router["macros"] if m["macro"] == "{$AUTOMAP_PEER}"]
+        assert len(peer_macros) == 1, f"Router {router['host']} missing peer macro"
+        assert peer_macros[0]["value"] != "", f"Router {router['host']} has empty peer"

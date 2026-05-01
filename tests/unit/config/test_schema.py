@@ -61,6 +61,7 @@ def test_generator_config_defaults() -> None:
     cfg = GeneratorConfig()
     assert cfg.metrics_seed is None
     assert cfg.metrics_interval == 60
+    assert cfg.topology == []
 
 
 def test_generator_config_metrics_seed_accepted() -> None:
@@ -71,28 +72,11 @@ def test_generator_config_metrics_seed_accepted() -> None:
     assert cfg.metrics_interval == 30
 
 
-def _custom_base(topology: object) -> dict[str, object]:
-    return _base(
-        {
-            "generator": {
-                "preset": "custom",
-                "topology": topology,
-            }
-        }
-    )
+def _with_topology(topology: object) -> dict[str, object]:
+    return _base({"generator": {"topology": topology}})
 
 
-def test_custom_preset_without_topology_raises() -> None:
-    with pytest.raises(ValidationError, match="topology must be non-empty"):
-        AppConfig.model_validate(_custom_base(None))
-
-
-def test_custom_preset_with_empty_topology_raises() -> None:
-    with pytest.raises(ValidationError, match="topology must be non-empty"):
-        AppConfig.model_validate(_custom_base([]))
-
-
-def test_custom_preset_unknown_peer_city_raises() -> None:
+def test_topology_unknown_peer_city_raises() -> None:
     topology = [
         {
             "location": "Russia",
@@ -101,10 +85,10 @@ def test_custom_preset_unknown_peer_city_raises() -> None:
         }
     ]
     with pytest.raises(ValidationError, match="unknown city"):
-        AppConfig.model_validate(_custom_base(topology))
+        AppConfig.model_validate(_with_topology(topology))
 
 
-def test_custom_preset_peer_city_missing_router_index0_raises() -> None:
+def test_topology_peer_city_missing_router_index0_raises() -> None:
     topology = [
         {
             "location": "Russia",
@@ -118,10 +102,10 @@ def test_custom_preset_peer_city_missing_router_index0_raises() -> None:
         },
     ]
     with pytest.raises(ValidationError, match="no router block with index=0"):
-        AppConfig.model_validate(_custom_base(topology))
+        AppConfig.model_validate(_with_topology(topology))
 
 
-def test_custom_preset_peer_city_alias_accepted() -> None:
+def test_topology_peer_city_alias_accepted() -> None:
     topology = [
         {
             "location": "Russia",
@@ -134,14 +118,14 @@ def test_custom_preset_peer_city_alias_accepted() -> None:
             "blocks": [{"type": "router"}],
         },
     ]
-    cfg = AppConfig.model_validate(_custom_base(topology))
-    spb = cfg.generator.topology[0]  # type: ignore[index]
+    cfg = AppConfig.model_validate(_with_topology(topology))
+    spb = cfg.generator.topology[0]
     router_block = spb.blocks[0]
     assert isinstance(router_block, RouterBlockConfig)
     assert router_block.peer_cities == ["Frankfurt"]
 
 
-def test_custom_preset_peer_city_and_peer_cities_raises() -> None:
+def test_topology_peer_city_and_peer_cities_raises() -> None:
     topology = [
         {
             "location": "Russia",
@@ -161,10 +145,10 @@ def test_custom_preset_peer_city_and_peer_cities_raises() -> None:
         },
     ]
     with pytest.raises(ValidationError):
-        AppConfig.model_validate(_custom_base(topology))
+        AppConfig.model_validate(_with_topology(topology))
 
 
-def test_custom_preset_valid_topology_parses() -> None:
+def test_topology_valid_parses() -> None:
     topology = [
         {
             "location": "Russia",
@@ -181,11 +165,10 @@ def test_custom_preset_valid_topology_parses() -> None:
             "blocks": [{"type": "router"}],
         },
     ]
-    cfg = AppConfig.model_validate(_custom_base(topology))
-    assert cfg.generator.preset == "custom"
-    assert len(cfg.generator.topology) == 2  # type: ignore[arg-type]
+    cfg = AppConfig.model_validate(_with_topology(topology))
+    assert len(cfg.generator.topology) == 2
 
 
-def test_non_custom_preset_topology_field_ignored() -> None:
+def test_empty_topology_is_valid_at_parse_time() -> None:
     cfg = AppConfig.model_validate(_base({}))
-    assert cfg.generator.topology is None
+    assert cfg.generator.topology == []

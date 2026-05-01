@@ -5,14 +5,12 @@ import logging
 from zabbix_automap.config.schema import (
     BlockConfig,
     CityConfig,
-    GeneratorConfig,
     HypervisorBlockConfig,
     RouterBlockConfig,
 )
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
 from zabbix_automap.generator.metrics.template_manager import TemplateManager
-from zabbix_automap.generator.presets.base import Preset
 from zabbix_automap.generator.topology.base import GenerateContext, TopologyBlock
 from zabbix_automap.generator.topology.hypervisor_cluster import HypervisorCluster
 from zabbix_automap.generator.topology.ip_pool import IpPool
@@ -22,19 +20,18 @@ from zabbix_automap.generator.topology.server_group import ServerGroup
 logger = logging.getLogger(__name__)
 
 
-class CustomPresetBuilder(Preset):
+class TopologyBuilder:
     def __init__(
         self,
         factory: ZabbixFactory,
         gen: HostMetadataGenerator,
-        generator_cfg: GeneratorConfig,
+        topology: list[CityConfig],
     ) -> None:
-        super().__init__(factory, gen)
-        self._topology: list[CityConfig] = generator_cfg.topology or []
+        self._factory = factory
+        self._gen = gen
+        self._topology = topology
 
-    def generate(self, host_count: int, tag_prefix: str) -> list[str]:
-        if host_count:
-            logger.debug("host_count=%d ignored for custom preset", host_count)
+    def generate(self, tag_prefix: str) -> list[str]:
         seed = self._gen.seed or 0
         template_ids = TemplateManager(self._factory.zapi).ensure_templates()
         ip_pool = IpPool(seed=seed)

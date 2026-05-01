@@ -20,11 +20,7 @@ class RouterNode:
         for i, name in enumerate(self.peer_names):
             key = "{$AUTOMAP_PEER}" if i == 0 else f"{{$AUTOMAP_PEER_{i + 1}}}"
             macros[key] = name
-        visible = (
-            f"Router {ctx.city}"
-            if self.index == 0
-            else f"Router {ctx.city} {self.index:02d}"
-        )
+        visible = f"Router {ctx.city}" if self.index == 0 else f"Router {ctx.city} {self.index:02d}"
         hostid = ctx.factory.create_host(
             hostname=hostname,
             visible_name=visible,

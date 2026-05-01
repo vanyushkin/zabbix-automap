@@ -36,6 +36,7 @@ The `HierarchyNode` tree is the only data structure crossing layer boundaries.
 | `layout/` | Compute x,y,width,height for nodes | Zabbix-specific logic |
 | `renderer/` | Translate tree to Zabbix sysmap API calls | Topology decisions |
 | `generator/` | Create test hosts/groups in Zabbix | Map building |
+| `generator/presets/topology.py` | `TopologyBuilder`: reads `topology:` from config, dispatches to blocks | API calls (delegates to `ZabbixFactory`) |
 | `generator/topology/` | Composable host-generation blocks (`GenerateContext`, blocks) | API calls (delegates to `ZabbixFactory`) |
 | `generator/metrics/` | Push synthetic metric values to generated hosts | Map building, host creation |
 | `generator/templates/` | Import/export synthetic Zabbix templates | Host creation, metrics |
@@ -83,7 +84,7 @@ project root automatically, so they can be called from any directory.
 | `scripts/stack-up.sh` | Start Zabbix Docker stack, wait until API is ready |
 | `scripts/stack-down.sh` | Stop and remove the stack (including volumes) |
 | `scripts/map.sh [args]` | Build network maps (`--config`, `--dry-run` forwarded) |
-| `scripts/generate.sh [args]` | Generate test hosts (`--preset`, `--count`, `--seed`) |
+| `scripts/generate.sh [args]` | Generate test hosts from topology config (`--seed`) |
 | `scripts/cleanup.sh [args]` | Remove generated test data from Zabbix |
 | `scripts/test-unit.sh [args]` | Unit tests — no Docker needed |
 | `scripts/test-integration.sh [args]` | Integration tests — Docker stack managed automatically |
@@ -98,8 +99,8 @@ project root automatically, so they can be called from any directory.
 # Run maps build
 .venv/bin/python -m zabbix_automap map --config config.yaml
 
-# Generate test data
-.venv/bin/python -m zabbix_automap generate --config config.yaml --preset datacenter
+# Generate test data from topology defined in config.yaml
+.venv/bin/python -m zabbix_automap generate --config config.yaml
 
 # Clean up test data
 .venv/bin/python -m zabbix_automap generate --config config.yaml --cleanup --yes
@@ -123,7 +124,15 @@ See `config.example.yaml`. Key sections:
 - `grouping` — strategy (`inventory` or `hostgroup`) + hierarchy levels
 - `connectivity` — gateway group, peer resolution, throughput items
 - `layout` — padding, sizes
-- `generator` — test data settings
+- `generator` — topology definition and metrics settings
+
+### generator.topology block types
+
+| type | Key fields | Creates |
+|---|---|---|
+| `router` | `index` (default 0), `peer_cities` | Router host; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … |
+| `hypervisor_cluster` | `mode` (small/large/shared), `vms_per_subnet`, `subnet_count` | Hypervisor + N VMs per subnet |
+| `server_group` | `count` | N generic server hosts |
 
 ## Design Decisions
 
@@ -132,18 +141,22 @@ See `config.example.yaml`. Key sections:
 - **Scaling to fit**: renderer scales all coordinates so layout content always fits within
   configured `width`/`height` map bounds (never exceeds 1.0×).
 - **Token-first auth**: `api_token` takes priority over `user`/`password` if both are set.
-- **Peer resolution order**: `{$AUTOMAP_PEER}` macro → `peer_inventory_field` → Internet node.
+- **Peer resolution order**: `{$AUTOMAP_PEER}` macro → `{$AUTOMAP_PEER_2}` … → `peer_inventory_field` → Internet node.
 - **Idempotent runs**: re-running updates existing maps in place, never duplicates.
 - **Zabbix isolation**: `collector/` and `renderer/` are the only Zabbix-aware modules.
   `builder/` and `layout/` are monitoring-system-agnostic by design.
 - **Type stubs**: `stubs/zabbix_utils/` provides hand-written `.pyi` stubs so mypy runs
   in strict mode without `# type: ignore` sprinkled through the source.
+- **Topology-driven generator**: `generator.topology` in `config.yaml` is the single source
+  of truth for test infrastructure. New city/block combinations require no Python changes —
+  only config changes. New block *types* require adding a model to `config/schema.py` and a
+  branch in `TopologyBuilder._make_block()`.
 
 ## Testing Conventions
 
 - Unit tests mock the Zabbix API at the `collector` boundary — never inside `builder`/`layout`.
 - Integration tests spin up a Zabbix 7.x Docker stack automatically (see `tests/integration/README.md`).
 - Each strategy in `builder/strategies/` must have its own unit test file.
-- Generator presets are tested via integration tests only.
+- `TopologyBuilder` is unit-tested with mocked `ZabbixFactory`; full integration is in `test_generator.py`.
 - Visual tests (`test_visual.py`) use Playwright (Chromium) to validate rendered maps via
   DOM assertions and save screenshots to `tests/integration/screenshots/` for inspection.

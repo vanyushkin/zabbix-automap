@@ -7,14 +7,13 @@ import pytest
 
 from zabbix_automap.config.schema import (
     CityConfig,
-    GeneratorConfig,
     HypervisorBlockConfig,
     RouterBlockConfig,
     ServerGroupConfig,
 )
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
-from zabbix_automap.generator.presets.custom import CustomPresetBuilder
+from zabbix_automap.generator.presets.topology import TopologyBuilder
 
 
 def _factory() -> MagicMock:
@@ -26,12 +25,8 @@ def _factory() -> MagicMock:
     return f
 
 
-def _gen_cfg(topology: list[CityConfig]) -> GeneratorConfig:
-    return GeneratorConfig(preset="custom", topology=topology, seed=42)
-
-
-def _gen(cfg: GeneratorConfig) -> HostMetadataGenerator:
-    return HostMetadataGenerator(seed=cfg.seed)
+def _gen() -> HostMetadataGenerator:
+    return HostMetadataGenerator(seed=42)
 
 
 def _two_city_topology() -> list[CityConfig]:
@@ -52,37 +47,18 @@ def _two_city_topology() -> list[CityConfig]:
     ]
 
 
-def test_host_count_ignored(monkeypatch: pytest.MonkeyPatch) -> None:
-    """generate(host_count=999) still creates only what the topology defines."""
-    topology = _two_city_topology()
-    cfg = _gen_cfg(topology)
-    factory = _factory()
-
-    from zabbix_automap.generator.metrics import template_manager as tm_mod
-
-    monkeypatch.setattr(
-        tm_mod.TemplateManager, "ensure_templates", lambda self: {"linux": "100", "windows": "101"}
-    )
-
-    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
-    hostids = preset.generate(999, "demo-tag")
-    # SPb: 1 router + 1 server; Frankfurt: 1 router = 3 total
-    assert len(hostids) == 3
-
-
 def test_router_peer_macro_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
     topology = _two_city_topology()
-    cfg = _gen_cfg(topology)
     factory = _factory()
 
     from zabbix_automap.generator.metrics import template_manager as tm_mod
 
     monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
 
-    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
-    preset.generate(0, "demo-tag")
+    builder = TopologyBuilder(factory, _gen(), topology)
+    builder.generate("demo-tag")
 
-    # Find the SPb router call
+    # SPb router should point at Frankfurt's primary router
     spb_router_call: Any = next(
         c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-spb-00"
     )
@@ -91,15 +67,14 @@ def test_router_peer_macro_resolved(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_transit_router_has_no_peer_macro(monkeypatch: pytest.MonkeyPatch) -> None:
     topology = _two_city_topology()
-    cfg = _gen_cfg(topology)
     factory = _factory()
 
     from zabbix_automap.generator.metrics import template_manager as tm_mod
 
     monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
 
-    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
-    preset.generate(0, "demo-tag")
+    builder = TopologyBuilder(factory, _gen(), topology)
+    builder.generate("demo-tag")
 
     fra_router_call: Any = next(
         c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-fra-00"
@@ -117,15 +92,14 @@ def test_multi_uplink_router_gets_two_macros(monkeypatch: pytest.MonkeyPatch) ->
         CityConfig(location="Russia", city="SPb", blocks=[RouterBlockConfig()]),
         CityConfig(location="Transit", city="VPN-Hub", blocks=[RouterBlockConfig()]),
     ]
-    cfg = _gen_cfg(topology)
     factory = _factory()
 
     from zabbix_automap.generator.metrics import template_manager as tm_mod
 
     monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
 
-    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
-    preset.generate(0, "tag")
+    builder = TopologyBuilder(factory, _gen(), topology)
+    builder.generate("tag")
 
     fra_call: Any = next(
         c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-fra-00"
@@ -145,16 +119,31 @@ def test_hypervisor_cluster_block_creates_hosts(monkeypatch: pytest.MonkeyPatch)
             ],
         ),
     ]
-    cfg = _gen_cfg(topology)
     factory = _factory()
 
     from zabbix_automap.generator.metrics import template_manager as tm_mod
 
     monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
 
-    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
-    hostids = preset.generate(0, "tag")
+    builder = TopologyBuilder(factory, _gen(), topology)
+    hostids = builder.generate("tag")
     # 1 router + HypervisorCluster(small, subnet_count=1, vms_per_subnet=2):
     # small mode = 1 hypervisor + 2 VMs per subnet * 1 subnet = 3 hosts
     # total: 1 + 3 = 4
     assert len(hostids) == 4
+
+
+def test_topology_creates_expected_host_count(monkeypatch: pytest.MonkeyPatch) -> None:
+    topology = _two_city_topology()
+    factory = _factory()
+
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+
+    monkeypatch.setattr(
+        tm_mod.TemplateManager, "ensure_templates", lambda self: {"linux": "100", "windows": "101"}
+    )
+
+    builder = TopologyBuilder(factory, _gen(), topology)
+    hostids = builder.generate("demo-tag")
+    # SPb: 1 router + 1 server; Frankfurt: 1 router = 3 total
+    assert len(hostids) == 3

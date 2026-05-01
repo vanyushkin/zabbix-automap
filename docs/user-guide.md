@@ -108,11 +108,32 @@ layout:
 ```yaml
 generator:
   tag_prefix: "automap-generated"   # tag applied to generated hosts
-  preset: "datacenter"              # datacenter | network | flat | mixed
-  host_count: 50
   seed: null                        # integer for reproducible output
   metrics_seed: null                # chaos level 0–100 for metrics command (null → uses seed)
   metrics_interval: 60              # seconds between pushes in loop mode
+  topology:                         # list of cities; each city has a list of blocks
+    - location: Russia
+      city: Moscow
+      blocks:
+        - type: router
+          peer_cities: [SPb]
+        - type: hypervisor_cluster
+          mode: large
+          vms_per_subnet: 5
+    - location: Russia
+      city: SPb
+      blocks:
+        - type: router
+          peer_cities: [Frankfurt]
+        - type: server_group
+          count: 5
+    - location: Germany
+      city: Frankfurt
+      blocks:
+        - type: router
+          peer_cities: [Moscow]
+        - type: hypervisor_cluster
+          mode: small
 ```
 
 ### Top-level options
@@ -159,14 +180,12 @@ Drill-down links connect parent maps to child maps automatically.
 
 ## Generating test data
 
-The generator creates realistic hosts in Zabbix so you can test maps without touching a production instance.
+The generator creates realistic hosts in Zabbix so you can test maps without touching a
+production instance. The topology is defined entirely in `config.yaml` under `generator.topology`.
 
 ```bash
-# Generate 50 hosts (datacenter preset)
+# Generate hosts from config.yaml topology
 python -m zabbix_automap generate
-
-# Custom count and preset
-python -m zabbix_automap generate --preset mixed --count 100
 
 # Reproducible run
 python -m zabbix_automap generate --seed 42
@@ -175,14 +194,32 @@ python -m zabbix_automap generate --seed 42
 python -m zabbix_automap generate --cleanup --yes
 ```
 
-### Presets
+### Topology blocks
 
-| Preset | Description |
-|--------|-------------|
-| `datacenter` | 4-city topology with gateway peer links, flat server groups |
-| `network` | 3-city topology (Moscow, SPb, Frankfurt) with hypervisor clusters, VMs, and OS-linked templates |
-| `flat` | All hosts in a single "Servers" group, no topology |
-| `mixed` | First half datacenter, second half flat |
+Each city in `generator.topology` contains a list of `blocks`. Each block is one of:
+
+| Block type | Key fields | What it creates |
+|------------|-----------|-----------------|
+| `router` | `index` (default 0), `peer_cities` | One router host in the "Routers" group; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … macros |
+| `hypervisor_cluster` | `mode` (`small`/`large`/`shared`), `vms_per_subnet`, `subnet_count` | One hypervisor host + N VMs per subnet |
+| `server_group` | `count` | N generic server hosts |
+
+**Multi-uplink routers** — list multiple cities in `peer_cities` to set several peer macros on one
+router host:
+
+```yaml
+- type: router
+  peer_cities: [Frankfurt, VPN-Hub]  # → {$AUTOMAP_PEER} + {$AUTOMAP_PEER_2}
+```
+
+**Transit routers** — a city with a router but no `peer_cities` acts as a pure target (hub):
+
+```yaml
+- location: Transit
+  city: VPN-Hub
+  blocks:
+    - type: router   # no peer_cities — targeted by others, no outgoing link
+```
 
 Generated hosts carry a tag `<tag_prefix>:true` so cleanup can target them precisely.
 

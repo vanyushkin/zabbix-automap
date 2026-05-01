@@ -108,9 +108,7 @@ class MetricsPusher:
             self._zapi.item.create(all_to_create)
             logger.info("Created %d metric items across %d hosts", len(all_to_create), len(hosts))
 
-    def _disk_items(
-        self, hid: str, parts: list[str], existing: set[str]
-    ) -> list[dict[str, Any]]:
+    def _disk_items(self, hid: str, parts: list[str], existing: set[str]) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
         for part in parts:
             for metric, vtype, unit in [
@@ -130,9 +128,7 @@ class MetricsPusher:
                     result.append(self._item_def(hid, key, _VTYPE_FLOAT, "ops"))
         return result
 
-    def _net_items(
-        self, hid: str, os: OsType, existing: set[str]
-    ) -> list[dict[str, Any]]:
+    def _net_items(self, hid: str, os: OsType, existing: set[str]) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
         for iface in INTERFACES[os]:
             for direction in ("in", "out"):
@@ -141,9 +137,7 @@ class MetricsPusher:
                     result.append(self._item_def(hid, key, _VTYPE_UINT, "bps"))
         return result
 
-    def _service_items(
-        self, hid: str, os: OsType, existing: set[str]
-    ) -> list[dict[str, Any]]:
+    def _service_items(self, hid: str, os: OsType, existing: set[str]) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
         for svc in SERVICES[os]:
             key = f"proc.num[{svc}]" if os == "linux" else f"service.info[{svc}]"
@@ -249,9 +243,7 @@ class MetricsPusher:
             return self._compute_service(key, scenario, os)
         return 0.0
 
-    def _compute_vfs(
-        self, key: str, iid: str, scenario: Scenario, parts: list[str]
-    ) -> float:
+    def _compute_vfs(self, key: str, iid: str, scenario: Scenario, parts: list[str]) -> float:
         if ",total]" in key:
             return float(PARTITION_TOTAL_BYTES)
         if "vfs.fs.inode" in key:
@@ -265,9 +257,7 @@ class MetricsPusher:
             return PARTITION_TOTAL_BYTES * self._walk(iid, *RANGE_DISK_WARNING)
         return PARTITION_TOTAL_BYTES * self._walk(iid, *RANGE_DISK_HEALTHY)
 
-    def _compute_net(
-        self, key: str, iid: str, scenario: Scenario, os: OsType
-    ) -> float:
+    def _compute_net(self, key: str, iid: str, scenario: Scenario, os: OsType) -> float:
         ifaces = INTERFACES[os]
         try:
             raw_iface = key.split("[")[1].rstrip("]")

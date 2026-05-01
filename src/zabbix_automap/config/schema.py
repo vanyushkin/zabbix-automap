@@ -112,27 +112,23 @@ class CityConfig(BaseModel):
 
 class GeneratorConfig(BaseModel):
     tag_prefix: str = "automap-generated"
-    preset: Literal["datacenter", "network", "flat", "mixed", "custom"] = "datacenter"
-    host_count: int = 50
     seed: int | None = None
     metrics_seed: int | None = None  # if None, falls back to cfg.generator.seed
     metrics_interval: int = 60
-    topology: list[CityConfig] | None = None
+    topology: list[CityConfig] = Field(default_factory=list)
 
     @model_validator(mode="after")
-    def _check_custom_topology(self) -> GeneratorConfig:
-        if self.preset != "custom":
-            return self
+    def _validate_topology(self) -> GeneratorConfig:
         if not self.topology:
-            raise ValueError("topology must be non-empty when preset is 'custom'")
-        city_names = {c.city for c in self.topology}  # pylint: disable=not-an-iterable
+            return self
+        city_names = {c.city for c in self.topology}
         cities_with_primary_router = {
             c.city
-            for c in self.topology  # pylint: disable=not-an-iterable
+            for c in self.topology
             for b in c.blocks
             if isinstance(b, RouterBlockConfig) and b.index == 0
         }
-        for city_cfg in self.topology:  # pylint: disable=not-an-iterable
+        for city_cfg in self.topology:
             for block in city_cfg.blocks:
                 if not isinstance(block, RouterBlockConfig):
                     continue

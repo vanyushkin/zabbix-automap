@@ -26,8 +26,9 @@ class TestScenarioEngineBoundary:
 class TestScenarioEngineReproducibility:
     def test_same_seed_same_result(self) -> None:
         hostname = "vm-mos-00-01"
-        assert ScenarioEngine(seed=42).scenario_for(hostname) == \
-               ScenarioEngine(seed=42).scenario_for(hostname)
+        assert ScenarioEngine(seed=42).scenario_for(hostname) == ScenarioEngine(
+            seed=42
+        ).scenario_for(hostname)
 
     def test_different_hostnames_vary_at_mid_seed(self) -> None:
         engine = ScenarioEngine(seed=50)

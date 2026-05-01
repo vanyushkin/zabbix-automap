@@ -26,9 +26,9 @@ class TestTemplateManagerEnsureTemplates:
         zapi = _make_zapi()
         # First call: not found; second call (after import): found
         zapi.template.get.side_effect = [
-            [],                          # linux not found
-            [{"templateid": "101"}],     # linux found after import
-            [{"templateid": "102"}],     # windows found on first check
+            [],  # linux not found
+            [{"templateid": "101"}],  # linux found after import
+            [{"templateid": "102"}],  # windows found on first check
         ]
         dummy_yaml = "zabbix_export:\n  version: '7.0'\n  templates: []\n"
         with patch.object(Path, "read_text", return_value=dummy_yaml):

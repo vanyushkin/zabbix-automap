@@ -3,13 +3,12 @@
 # Interrupt with Ctrl+C at any point — the stack and generated data are cleaned up.
 #
 # Usage:
-#   scripts/demo.sh                              # 50 hosts, datacenter preset
-#   scripts/demo.sh --count 20 --seed 7         # custom count / seed
+#   scripts/demo.sh                              # topology from config.local.yaml
+#   scripts/demo.sh --seed 7                     # reproducible run
 #   scripts/demo.sh --config config.local.yaml  # explicit config
 #
 # Flags (optional):
 #   --config PATH   Config file (default: config.local.yaml)
-#   --count N       Number of hosts to generate (default: from config)
 #   --seed N        Random seed (default: from config)
 #   --no-cleanup    Leave data in Zabbix on exit (don't clean up)
 set -euo pipefail
@@ -27,7 +26,6 @@ METRICS_PID=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --config)   CONFIG="$2";                     shift 2 ;;
-        --count)    GENERATE_ARGS+=(--count "$2");   shift 2 ;;
         --seed)     GENERATE_ARGS+=(--seed  "$2")
                     METRICS_SEED="$2";               shift 2 ;;
         --no-cleanup) NO_CLEANUP=1;                  shift   ;;

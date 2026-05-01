@@ -42,11 +42,7 @@ src/zabbix_automap/
     ├── metadata.py            # Deterministic fake host metadata + OS type
     ├── cleanup.py             # Delete generated hosts/maps
     ├── presets/
-    │   ├── base.py            # Preset ABC
-    │   ├── datacenter.py      # 4-city topology preset
-    │   ├── flat.py            # Single-group preset
-    │   ├── mixed.py           # Datacenter + flat combined
-    │   └── network.py         # 3-city network preset (hypervisor clusters + OS templates)
+    │   └── topology.py        # TopologyBuilder: YAML-driven host generation
     ├── topology/
     │   ├── base.py            # GenerateContext dataclass + TopologyBlock protocol
     │   ├── hypervisor_cluster.py  # HypervisorCluster block (small/large/shared modes)
@@ -70,14 +66,15 @@ tests/
 │   ├── collector/             # test_zabbix.py
 │   ├── config/                # test_schema.py, test_loader.py
 │   ├── generator/             # test_metadata.py, test_pusher.py, test_scenario.py,
-│   │                          #   test_template_manager.py, test_topology_blocks.py, test_ip_pool.py
+│   │                          #   test_template_manager.py, test_topology_blocks.py,
+│   │                          #   test_ip_pool.py, test_topology_builder.py
 │   ├── layout/                # test_engine.py (includes Hypothesis property tests)
 │   └── renderer/              # test_zabbix_sysmap.py
 └── integration/
     ├── README.md
     ├── conftest.py            # Docker lifecycle + credential fixtures
     ├── screenshots/           # PNG outputs (gitignored)
-    ├── test_generator.py      # Preset + cleanup integration tests
+    ├── test_generator.py      # TopologyBuilder + cleanup integration tests
     ├── test_pipeline.py       # Full pipeline + metrics snapshot test
     └── test_visual.py         # Playwright visual tests
 ```
@@ -140,7 +137,7 @@ All five must pass before merging. `ruff format` (without `--check`) auto-fixes 
 - Use `make_host()` from `tests/conftest.py` to construct `RawHost` instances in tests.
 - Each strategy in `builder/strategies/` has its own test file.
 - `layout/` tests include Hypothesis property tests asserting no-overlap and children-within-parent invariants.
-- Generator presets are covered by integration tests only (they require a live Zabbix instance).
+- `TopologyBuilder` is covered by unit tests with mocked `ZabbixFactory`; its full integration is verified by `tests/integration/test_generator.py`.
 - `MetricsPusher` and `ScenarioEngine` are unit-tested with `MagicMock` at the `zapi` boundary; `_ensure_metric_items` helpers and scenario logic are verified directly.
 - `TemplateManager` is unit-tested with `MagicMock`; note that `configuration.import` is a Python keyword and must be accessed via `getattr`.
 
@@ -156,13 +153,20 @@ All five must pass before merging. `ruff format` (without `--check`) auto-fixes 
 
 ---
 
-## Adding a generator preset
+## Adding a topology block type
 
-1. Create `src/zabbix_automap/generator/presets/<name>.py`.
-2. Implement a class with a `generate(host_count: int, tag_prefix: str) -> list[str]` method that returns created host IDs.
-3. Register it in `src/zabbix_automap/main.py` in the `preset_classes` dict.
-4. Add `"<name>"` to the `Literal` in `GeneratorConfig.preset` in `config/schema.py`.
-5. Cover it with an integration test.
+New block types extend the generator without changing any Python outside `config/schema.py` and
+`generator/presets/topology.py`.
+
+1. Create `src/zabbix_automap/generator/topology/<name>.py` implementing the `TopologyBlock` protocol
+   (`generate(ctx: GenerateContext) -> list[str]`).
+2. Add a Pydantic model `<Name>BlockConfig` to `config/schema.py` with `type: Literal["<name>"]`
+   and add it to the `BlockConfig` discriminated union.
+3. Add an `isinstance` branch for the new config model in `TopologyBuilder._make_block()` in
+   `generator/presets/topology.py`.
+4. Write a unit test in `tests/unit/generator/test_topology_blocks.py` covering the new block.
+
+Users can then reference `type: <name>` in `config.yaml` under any city's `blocks:` list.
 
 ---
 

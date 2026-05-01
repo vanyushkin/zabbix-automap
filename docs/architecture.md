@@ -183,9 +183,12 @@ Test data generation is entirely independent from the map pipeline. It writes di
 - `ZabbixFactory` wraps low-level `host.create` / `hostgroup.get` / `host.massadd` calls. Carries a `template_ids` dict mapping OS type to Zabbix template ID.
 - `cleanup_generated` deletes hosts by tag and maps by name prefix.
 
-**`presets/`** — top-level orchestrators. `NetworkPresetBuilder` is the richest preset: 3-city topology with hypervisor clusters and VM subnets, OS-aware template linking, and a gateway peer ring.
+**`presets/topology.py`** — `TopologyBuilder` is the sole orchestrator. It reads `list[CityConfig]`
+from config, iterates cities and their block configs, constructs the appropriate `TopologyBlock`
+instances, and calls `block.generate(ctx)` for each. New topologies are expressed entirely in
+`config.yaml`; no Python changes are needed for new city/block combinations.
 
-**`topology/`** — composable building blocks used by presets. `GenerateContext` is the shared bag of state (factory, location, IP pool, metadata generator, template IDs) passed to each block. `TopologyBlock` protocol defines the `generate(ctx) -> list[str]` interface. Blocks: `RouterNode`, `HypervisorCluster` (three modes: small/large/shared), `ServerGroup`, `IpPool`.
+**`topology/`** — composable building blocks consumed by `TopologyBuilder`. `GenerateContext` is the shared bag of state (factory, location, IP pool, metadata generator, template IDs) passed to each block. `TopologyBlock` protocol defines the `generate(ctx) -> list[str]` interface. Blocks: `RouterNode`, `HypervisorCluster` (three modes: small/large/shared), `ServerGroup`, `IpPool`.
 
 **`metrics/`** — synthetic metrics subsystem for the `zabbix-automap metrics` CLI command.
 - `ScenarioEngine` maps a seed (0–100) to per-host chaos scenarios (disk, network, service faults).

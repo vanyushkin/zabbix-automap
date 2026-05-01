@@ -10,11 +10,17 @@ from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.builder.graph import build_tree
 from zabbix_automap.collector.zabbix import collect_hosts
-from zabbix_automap.config.schema import AppConfig
+from zabbix_automap.config.schema import (
+    AppConfig,
+    CityConfig,
+    HypervisorBlockConfig,
+    RouterBlockConfig,
+    ServerGroupConfig,
+)
 from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
-from zabbix_automap.generator.presets.datacenter import DatacenterPreset
+from zabbix_automap.generator.presets.topology import TopologyBuilder
 from zabbix_automap.layout.engine import compute_layout
 from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
 
@@ -25,14 +31,41 @@ _ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 _SCREENSHOTS = Path(__file__).parent / "screenshots"
 _TAG = "test-visual-generated"
 _SEED = 42
-_HOST_COUNT = 20
+
+_TOPOLOGY = [
+    CityConfig(
+        location="Russia",
+        city="Moscow",
+        blocks=[
+            RouterBlockConfig(peer_cities=["Frankfurt"]),
+            HypervisorBlockConfig(mode="large", vms_per_subnet=3),
+        ],
+    ),
+    CityConfig(
+        location="Russia",
+        city="SPb",
+        blocks=[
+            RouterBlockConfig(peer_cities=["Frankfurt"]),
+            ServerGroupConfig(count=5),
+        ],
+    ),
+    CityConfig(
+        location="Germany",
+        city="Frankfurt",
+        blocks=[
+            RouterBlockConfig(peer_cities=["Moscow", "SPb"]),
+            HypervisorBlockConfig(mode="small", vms_per_subnet=3),
+            ServerGroupConfig(count=3),
+        ],
+    ),
+]
 
 
 @pytest.fixture(scope="session")
 def generated_maps(zapi: ZabbixAPI, app_config: AppConfig) -> Generator[dict[str, str], None, None]:
     factory = ZabbixFactory(zapi)
     gen = HostMetadataGenerator(seed=_SEED)
-    DatacenterPreset(factory, gen).generate(_HOST_COUNT, _TAG)
+    TopologyBuilder(factory, gen, _TOPOLOGY).generate(_TAG)
 
     hosts = collect_hosts(app_config.zabbix, app_config.connectivity)
     tree = build_tree(hosts, app_config.grouping, app_config.connectivity)

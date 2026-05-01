@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Generate test hosts in Zabbix. Requires a running Zabbix instance (scripts/stack-up.sh).
+# Generate test hosts in Zabbix from the topology defined in config.yaml.
+# Requires a running Zabbix instance (scripts/stack-up.sh).
 # Usage: scripts/generate.sh [options]
 # Options (passed directly to the CLI):
-#   --config PATH          Config file (default: config.yaml)
-#   --preset datacenter|flat|mixed
-#   --count N              Number of hosts to generate
-#   --seed N               Random seed for reproducible data
+#   --config PATH   Config file (default: config.yaml)
+#   --seed N        Random seed for reproducible data
 # Examples:
 #   scripts/generate.sh
-#   scripts/generate.sh --preset flat --count 10 --seed 42
-#   scripts/generate.sh --config config.local.yaml --preset mixed
+#   scripts/generate.sh --seed 42
+#   scripts/generate.sh --config config.local.yaml
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

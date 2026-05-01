@@ -15,12 +15,7 @@ from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
-from zabbix_automap.generator.presets.base import Preset
-from zabbix_automap.generator.presets.custom import CustomPresetBuilder
-from zabbix_automap.generator.presets.datacenter import DatacenterPreset
-from zabbix_automap.generator.presets.flat import FlatPreset
-from zabbix_automap.generator.presets.mixed import MixedPreset
-from zabbix_automap.generator.presets.network import NetworkPresetBuilder
+from zabbix_automap.generator.presets.topology import TopologyBuilder
 from zabbix_automap.layout.engine import compute_layout
 from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
 
@@ -87,8 +82,6 @@ def build_map(
 @app.command("generate")
 def generate(
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
-    preset: Annotated[str | None, typer.Option("--preset")] = None,
-    count: Annotated[int | None, typer.Option("--count")] = None,
     cleanup: Annotated[bool, typer.Option("--cleanup")] = False,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Confirm destructive cleanup")] = False,
     seed: Annotated[int | None, typer.Option("--seed")] = None,
@@ -116,38 +109,24 @@ def generate(
             zapi.logout()
         return
 
-    active_preset = preset or cfg.generator.preset
-    active_count = count or cfg.generator.host_count
+    if not cfg.generator.topology:
+        typer.echo(
+            "generator.topology is empty — add at least one city block to config.yaml", err=True
+        )
+        raise typer.Exit(code=1)
+
     active_seed = seed if seed is not None else cfg.generator.seed
 
     zapi = _connect(cfg)
     try:
         factory = ZabbixFactory(zapi)
         gen = HostMetadataGenerator(seed=active_seed)
-
-        runner: Preset
-        if active_preset == "custom":
-            runner = CustomPresetBuilder(factory, gen, cfg.generator)
-        else:
-            preset_classes: dict[str, type[Preset]] = {
-                "datacenter": DatacenterPreset,
-                "flat": FlatPreset,
-                "mixed": MixedPreset,
-                "network": NetworkPresetBuilder,
-            }
-            if active_preset not in preset_classes:
-                typer.echo(
-                    f"Unknown preset: {active_preset}. Choose: {list(preset_classes) + ['custom']}",
-                    err=True,
-                )
-                raise typer.Exit(code=1)
-
-            runner = preset_classes[active_preset](factory, gen)
-        if active_preset == "custom":
-            typer.echo("Generating hosts with preset 'custom' (topology-driven)...")
-        else:
-            typer.echo(f"Generating {active_count} hosts with preset '{active_preset}'...")
-        hostids = runner.generate(active_count, cfg.generator.tag_prefix)
+        builder = TopologyBuilder(factory, gen, cfg.generator.topology)
+        typer.echo(
+            f"Generating topology: {len(cfg.generator.topology)} cities, "
+            f"tag_prefix={cfg.generator.tag_prefix!r}..."
+        )
+        hostids = builder.generate(cfg.generator.tag_prefix)
         typer.echo(f"Created {len(hostids)} hosts.")
     finally:
         zapi.logout()
