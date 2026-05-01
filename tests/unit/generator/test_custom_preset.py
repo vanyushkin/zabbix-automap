@@ -8,6 +8,7 @@ import pytest
 from zabbix_automap.config.schema import (
     CityConfig,
     GeneratorConfig,
+    HypervisorBlockConfig,
     RouterBlockConfig,
     ServerGroupConfig,
 )
@@ -131,3 +132,29 @@ def test_multi_uplink_router_gets_two_macros(monkeypatch: pytest.MonkeyPatch) ->
     )
     assert fra_call.kwargs["macros"]["{$AUTOMAP_PEER}"] == "router-spb-00"
     assert fra_call.kwargs["macros"]["{$AUTOMAP_PEER_2}"] == "router-vpn-00"
+
+
+def test_hypervisor_cluster_block_creates_hosts(monkeypatch: pytest.MonkeyPatch) -> None:
+    topology = [
+        CityConfig(
+            location="Russia",
+            city="SPb",
+            blocks=[
+                RouterBlockConfig(),
+                HypervisorBlockConfig(mode="small", vms_per_subnet=2, subnet_count=1),
+            ],
+        ),
+    ]
+    cfg = _gen_cfg(topology)
+    factory = _factory()
+
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+
+    monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
+
+    preset = CustomPresetBuilder(factory, _gen(cfg), cfg)
+    hostids = preset.generate(0, "tag")
+    # 1 router + HypervisorCluster(small, subnet_count=1, vms_per_subnet=2):
+    # small mode = 1 hypervisor + 2 VMs per subnet * 1 subnet = 3 hosts
+    # total: 1 + 3 = 4
+    assert len(hostids) == 4
