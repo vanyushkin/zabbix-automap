@@ -129,13 +129,7 @@ def generate(
         if active_preset == "custom":
             runner = CustomPresetBuilder(factory, gen, cfg.generator)
         else:
-            preset_classes: dict[
-                str,
-                type[DatacenterPreset]
-                | type[FlatPreset]
-                | type[MixedPreset]
-                | type[NetworkPresetBuilder],
-            ] = {
+            preset_classes: dict[str, type[Preset]] = {
                 "datacenter": DatacenterPreset,
                 "flat": FlatPreset,
                 "mixed": MixedPreset,
@@ -149,7 +143,10 @@ def generate(
                 raise typer.Exit(code=1)
 
             runner = preset_classes[active_preset](factory, gen)
-        typer.echo(f"Generating {active_count} hosts with preset '{active_preset}'...")
+        if active_preset == "custom":
+            typer.echo("Generating hosts with preset 'custom' (topology-driven)...")
+        else:
+            typer.echo(f"Generating {active_count} hosts with preset '{active_preset}'...")
         hostids = runner.generate(active_count, cfg.generator.tag_prefix)
         typer.echo(f"Created {len(hostids)} hosts.")
     finally:

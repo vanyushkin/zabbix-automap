@@ -146,7 +146,8 @@ def test_custom_preset_creates_correct_topology(zapi: ZabbixAPI) -> None:
         output=["hostid"],
         selectInventory=["location", "site_city"],
     )
-    assert len(hosts) == len(hostids)
+    returned_ids = {h["hostid"] for h in hosts}
+    assert returned_ids == set(hostids)
 
     locations = {h["inventory"]["location"] for h in hosts}
     assert locations == {"Russia", "Germany"}
