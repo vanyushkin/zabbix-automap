@@ -5,6 +5,11 @@ import pytest
 from zabbix_automap.generator.metrics.scenario import ScenarioEngine
 
 
+def test_snmp_interfaces_defined() -> None:
+    from zabbix_automap.generator.metrics.schema import INTERFACES
+    assert INTERFACES.get("snmp") == ["ether1", "ether2"]
+
+
 class TestScenarioEngineBoundary:
     def test_seed0_all_hosts_healthy(self) -> None:
         engine = ScenarioEngine(seed=0)
