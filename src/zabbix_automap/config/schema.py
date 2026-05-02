@@ -67,6 +67,7 @@ class RouterBlockConfig(BaseModel):
     type: Literal["router"] = "router"
     index: int = 0
     peer_cities: list[str] = Field(default_factory=list)
+    os_type: Literal["linux", "snmp"] = "linux"
 
     @model_validator(mode="before")
     @classmethod
