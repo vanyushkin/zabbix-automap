@@ -172,3 +172,18 @@ def test_topology_valid_parses() -> None:
 def test_empty_topology_is_valid_at_parse_time() -> None:
     cfg = AppConfig.model_validate(_base({}))
     assert cfg.generator.topology == []
+
+
+def test_router_os_type_defaults_to_linux() -> None:
+    block = RouterBlockConfig()
+    assert block.os_type == "linux"
+
+
+def test_router_os_type_snmp_accepted() -> None:
+    block = RouterBlockConfig(os_type="snmp")
+    assert block.os_type == "snmp"
+
+
+def test_router_os_type_invalid_raises() -> None:
+    with pytest.raises(ValidationError):
+        RouterBlockConfig(os_type="windows")  # type: ignore[arg-type]
