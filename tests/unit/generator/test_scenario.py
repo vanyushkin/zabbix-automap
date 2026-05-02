@@ -45,3 +45,29 @@ class TestScenarioEngineReproducibility:
         s1 = ScenarioEngine(seed=80).scenario_for(hostname)
         s2 = ScenarioEngine(seed=80).scenario_for(hostname)
         assert s1.affected_index == s2.affected_index
+
+
+class TestScenarioSnmp:
+    def test_snmp_never_produces_disk_scenarios(self) -> None:
+        engine = ScenarioEngine(seed=100)
+        types = {engine.scenario_for(f"router-{i:03d}", "snmp").type for i in range(30)}
+        assert "disk_warning" not in types
+        assert "disk_critical" not in types
+        assert "service_down" not in types
+
+    def test_linux_never_produces_link_down(self) -> None:
+        engine = ScenarioEngine(seed=100)
+        types = {engine.scenario_for(f"host-{i:03d}", "linux").type for i in range(30)}
+        assert "link_down" not in types
+
+    def test_default_os_type_is_linux_compatible(self) -> None:
+        # scenario_for with no os_type arg must not produce link_down
+        engine = ScenarioEngine(seed=100)
+        types = {engine.scenario_for(f"host-{i:03d}").type for i in range(30)}
+        assert "link_down" not in types
+
+    def test_snmp_produces_link_down_and_net_saturated(self) -> None:
+        engine = ScenarioEngine(seed=100)
+        types = {engine.scenario_for(f"router-{i:03d}", "snmp").type for i in range(50)}
+        assert "link_down" in types
+        assert "net_saturated" in types
