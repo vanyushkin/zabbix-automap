@@ -48,6 +48,7 @@ generator:
       blocks:
         - type: router
           peer_cities: [SPb]          # {$AUTOMAP_PEER}: router-spb-00
+          os_type: snmp               # MikroTik SNMP router (default: linux)
         - type: hypervisor_cluster
           mode: large
           vms_per_subnet: 5

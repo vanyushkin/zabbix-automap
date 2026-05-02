@@ -200,7 +200,7 @@ Each city in `generator.topology` contains a list of `blocks`. Each block is one
 
 | Block type | Key fields | What it creates |
 |------------|-----------|-----------------|
-| `router` | `index` (default 0), `peer_cities` | One router host in the "Routers" group; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … macros |
+| `router` | `index` (default 0), `peer_cities`, `os_type` (`linux`/`snmp`, default `linux`) | One router host in the "Routers" group; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … macros |
 | `hypervisor_cluster` | `mode` (`small`/`large`/`shared`), `vms_per_subnet`, `subnet_count` | One hypervisor host + N VMs per subnet |
 | `server_group` | `count` | N generic server hosts |
 
