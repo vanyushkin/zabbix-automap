@@ -4,14 +4,18 @@ import random
 from dataclasses import dataclass
 from typing import Literal
 
-ScenarioType = Literal["healthy", "disk_warning", "disk_critical", "net_saturated", "service_down"]
+from zabbix_automap.generator.metrics.schema import OsType
 
-_TROUBLED: list[ScenarioType] = [
-    "disk_warning",
-    "disk_critical",
-    "net_saturated",
-    "service_down",
+ScenarioType = Literal[
+    "healthy", "disk_warning", "disk_critical",
+    "net_saturated", "service_down", "link_down",
 ]
+
+_TROUBLED_BY_OS: dict[str, list[ScenarioType]] = {
+    "linux":   ["disk_warning", "disk_critical", "net_saturated", "service_down"],
+    "windows": ["disk_warning", "disk_critical", "net_saturated", "service_down"],
+    "snmp":    ["net_saturated", "link_down"],
+}
 
 
 def _stable_hash(s: str) -> int:
@@ -35,9 +39,10 @@ class ScenarioEngine:
     def seed(self) -> int:
         return self._seed
 
-    def scenario_for(self, hostname: str) -> Scenario:
+    def scenario_for(self, hostname: str, os_type: OsType = "linux") -> Scenario:
         rng = random.Random(self._seed + _stable_hash(hostname))
         if rng.random() >= self._chaos:
             return Scenario(type="healthy", affected_index=0)
-        stype: ScenarioType = rng.choice(_TROUBLED)
+        troubled = _TROUBLED_BY_OS[os_type]
+        stype: ScenarioType = rng.choice(troubled)
         return Scenario(type=stype, affected_index=rng.randint(0, 2))

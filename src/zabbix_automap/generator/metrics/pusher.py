@@ -77,7 +77,11 @@ class MetricsPusher:
 
     def _os_type(self, host: dict[str, Any]) -> OsType:
         os_val: str = (host.get("inventory") or {}).get("os", "Linux")
-        return "windows" if os_val.lower().startswith("windows") else "linux"
+        if os_val.lower().startswith("windows"):
+            return "windows"
+        if "network" in os_val.lower():
+            return "snmp"
+        return "linux"
 
     def _ensure_metric_items(self, hosts: list[dict[str, Any]]) -> None:
         hostids = [h["hostid"] for h in hosts]
@@ -96,13 +100,18 @@ class MetricsPusher:
             hostname = host["host"]
             os = self._os_type(host)
             existing = existing_by_host.get(hid, set())
-            h_rng = random.Random(self._engine.seed + sum(ord(c) for c in hostname))
-            part_count = h_rng.randint(2, len(PARTITIONS[os]))
-            parts = PARTITIONS[os][:part_count]
-            all_to_create.extend(self._disk_items(hid, parts, existing))
-            all_to_create.extend(self._net_items(hid, os, existing))
-            all_to_create.extend(self._service_items(hid, os, existing))
-            all_to_create.extend(self._system_items(hid, existing))
+            if os == "snmp":
+                all_to_create.extend(self._net_items(hid, "snmp", existing))
+                all_to_create.extend(self._snmp_status_items(hid, existing))
+                all_to_create.extend(self._snmp_system_items(hid, existing))
+            else:
+                h_rng = random.Random(self._engine.seed + sum(ord(c) for c in hostname))
+                part_count = h_rng.randint(2, len(PARTITIONS[os]))
+                parts = PARTITIONS[os][:part_count]
+                all_to_create.extend(self._disk_items(hid, parts, existing))
+                all_to_create.extend(self._net_items(hid, os, existing))
+                all_to_create.extend(self._service_items(hid, os, existing))
+                all_to_create.extend(self._system_items(hid, existing))
 
         if all_to_create:
             self._zapi.item.create(all_to_create)
@@ -152,6 +161,27 @@ class MetricsPusher:
             if key not in existing
         ]
 
+    def _snmp_status_items(self, hid: str, existing: set[str]) -> list[dict[str, Any]]:
+        return [
+            self._item_def(hid, f"net.if.status[{iface}]", _VTYPE_UINT, "")
+            for iface in INTERFACES["snmp"]
+            if f"net.if.status[{iface}]" not in existing
+        ]
+
+    def _snmp_system_items(self, hid: str, existing: set[str]) -> list[dict[str, Any]]:
+        item_specs = [
+            ("system.descr[sysDescr.0]", _VTYPE_TEXT, ""),
+            ("system.sw.os[mtxrLicVersion.0]", _VTYPE_TEXT, ""),
+            ("system.net.uptime[sysUpTime.0]", _VTYPE_UINT, ""),
+            ("vm.memory.util[memoryUsedPercentage.Memory]", _VTYPE_FLOAT, "%"),
+            ("system.cpu.util[hrProcessorLoad.0]", _VTYPE_FLOAT, "%"),
+        ]
+        return [
+            self._item_def(hid, key, vtype, unit)
+            for key, vtype, unit in item_specs
+            if key not in existing
+        ]
+
     @staticmethod
     def _is_known_numeric_key(key: str) -> bool:
         return (
@@ -159,9 +189,13 @@ class MetricsPusher:
             or ",used]" in key
             or "vfs.fs.inode" in key
             or "vfs.dev." in key
+            or "net.if.status[" in key
             or "net.if." in key
             or "proc.num[" in key
             or "service.info[" in key
+            or "vm.memory.util[" in key
+            or "system.cpu.util[" in key
+            or "system.net.uptime[" in key
         )
 
     @staticmethod
@@ -194,10 +228,12 @@ class MetricsPusher:
             host = host_map[hid]
             hostname = host["host"]
             os = self._os_type(host)
-            scenario = self._engine.scenario_for(hostname)
-            h_rng = random.Random(self._engine.seed + sum(ord(c) for c in hostname))
-            part_count = h_rng.randint(2, len(PARTITIONS[os]))
-            parts = PARTITIONS[os][:part_count]
+            scenario = self._engine.scenario_for(hostname, os)
+            parts: list[str] = []
+            if os != "snmp":
+                h_rng = random.Random(self._engine.seed + sum(ord(c) for c in hostname))
+                part_count = h_rng.randint(2, len(PARTITIONS[os]))
+                parts = PARTITIONS[os][:part_count]
 
             for item in host_items:
                 key: str = item["key_"]
@@ -207,23 +243,78 @@ class MetricsPusher:
                 vtype = int(item["value_type"])
 
                 if vtype == _VTYPE_TEXT:
-                    value: str = (
-                        hostname
-                        if key == "system.hostname"
-                        else ("Linux vm 5.15.0" if os == "linux" else "Windows Server 2019")
-                    )
-                    payloads.append({"itemid": iid, "value": value, "clock": str(now)})
+                    if os == "snmp":
+                        if key == "system.descr[sysDescr.0]":
+                            payloads.append({
+                                "itemid": iid,
+                                "value": "MikroTik RouterOS 7.15.3 (stable) on CCR2004-16G-2S+",
+                                "clock": str(now),
+                            })
+                        elif key == "system.sw.os[mtxrLicVersion.0]":
+                            payloads.append({"itemid": iid, "value": "7.15.3", "clock": str(now)})
+                    else:
+                        value: str = (
+                            hostname
+                            if key == "system.hostname"
+                            else ("Linux vm 5.15.0" if os == "linux" else "Windows Server 2019")
+                        )
+                        payloads.append({"itemid": iid, "value": value, "clock": str(now)})
                     continue
 
                 if not self._is_known_numeric_key(key):
                     continue
 
-                fval = self._compute_numeric(key, iid, scenario, os, parts)
+                if os == "snmp":
+                    fval = self._compute_snmp(key, iid, scenario)
+                else:
+                    fval = self._compute_numeric(key, iid, scenario, os, parts)
                 payloads.append({"itemid": iid, "value": str(int(fval)), "clock": str(now)})
 
         if payloads:
             self._zapi.history.push(payloads)
             logger.debug("history.push: %d values", len(payloads))
+
+    def _compute_snmp(self, key: str, iid: str, scenario: Scenario) -> float:
+        if "net.if.status[" in key:
+            return self._compute_snmp_status(key, scenario)
+        if "net.if." in key:
+            return self._compute_snmp_traffic(key, iid, scenario)
+        if "vm.memory.util[" in key:
+            lo, hi = (70.0, 85.0) if scenario.type == "net_saturated" else (20.0, 60.0)
+            return self._walk(iid, lo, hi)
+        if "system.cpu.util[" in key:
+            lo, hi = (60.0, 90.0) if scenario.type == "net_saturated" else (5.0, 40.0)
+            return self._walk(iid, lo, hi)
+        if "system.net.uptime[" in key:
+            current = self._state.get(iid, 100_000.0)
+            new_val = current + self._rng.uniform(5_000.0, 7_000.0)
+            self._state[iid] = new_val
+            return new_val
+        return 0.0
+
+    def _compute_snmp_status(self, key: str, scenario: Scenario) -> float:
+        ifaces = INTERFACES["snmp"]
+        iface = key.split("[")[1].rstrip("]")
+        try:
+            idx = ifaces.index(iface)
+        except ValueError:
+            return 1.0
+        affected = scenario.type == "link_down" and idx == scenario.affected_index % len(ifaces)
+        return 2.0 if affected else 1.0
+
+    def _compute_snmp_traffic(self, key: str, iid: str, scenario: Scenario) -> float:
+        ifaces = INTERFACES["snmp"]
+        iface = key.split("[")[1].rstrip("]")
+        try:
+            idx = ifaces.index(iface)
+        except ValueError:
+            idx = 0
+        is_affected = idx == scenario.affected_index % len(ifaces)
+        if scenario.type == "link_down" and is_affected:
+            return IFACE_CAPACITY_BPS * 0.002
+        if scenario.type == "net_saturated" and is_affected:
+            return IFACE_CAPACITY_BPS * self._walk(iid, *RANGE_IFACE_SATURATED)
+        return IFACE_CAPACITY_BPS * self._walk(iid, *RANGE_IFACE_HEALTHY)
 
     def _compute_numeric(
         self,

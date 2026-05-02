@@ -18,6 +18,10 @@ _TEMPLATES: dict[str, tuple[str, Path]] = {
         "Windows by Zabbix agent [synthetic]",
         _TEMPLATE_DIR / "windows_synthetic.yaml",
     ),
+    "snmp": (
+        "MikroTik by SNMP [synthetic]",
+        _TEMPLATE_DIR / "snmp_synthetic.yaml",
+    ),
 }
 
 _IMPORT_RULES = {

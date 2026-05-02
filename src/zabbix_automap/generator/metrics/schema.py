@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-OsType = Literal["linux", "windows"]
+OsType = Literal["linux", "windows", "snmp"]
 
 # Partitions per OS; affected_index wraps into this list
 PARTITIONS: dict[str, list[str]] = {
@@ -14,6 +14,7 @@ PARTITIONS: dict[str, list[str]] = {
 INTERFACES: dict[str, list[str]] = {
     "linux": ["eth0", "lo"],
     "windows": ["Ethernet0"],
+    "snmp": ["ether1", "ether2"],
 }
 
 # Services to monitor per OS

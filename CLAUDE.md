@@ -130,7 +130,7 @@ See `config.example.yaml`. Key sections:
 
 | type | Key fields | Creates |
 |---|---|---|
-| `router` | `index` (default 0), `peer_cities` | Router host; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … |
+| `router` | `index` (default 0), `peer_cities`, `os_type` (`linux`/`snmp`, default `linux`) | Router host; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … |
 | `hypervisor_cluster` | `mode` (small/large/shared), `vms_per_subnet`, `subnet_count` | Hypervisor + N VMs per subnet |
 | `server_group` | `count` | N generic server hosts |
 

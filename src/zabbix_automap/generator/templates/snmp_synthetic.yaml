@@ -1,0 +1,183 @@
+zabbix_export:
+  version: '7.2'
+  template_groups:
+    - uuid: a1b2c3d4e5f64a7b8c9d0e1f2a3b4c5d
+      name: 'Templates/Network devices'
+  templates:
+    - uuid: b2c3d4e5f6a74b8c9d0e1f2a3b4c5d6e
+      template: 'MikroTik by SNMP [synthetic]'
+      name: 'MikroTik by SNMP [synthetic]'
+      description: 'Synthetic MikroTik SNMP template for zabbix-automap test data generation.'
+      groups:
+        - name: 'Templates/Network devices'
+      items:
+        - uuid: c3d4e5f6a7b84c9d0e1f2a3b4c5d6e7f
+          name: 'System description'
+          type: TRAP
+          key: 'system.descr[sysDescr.0]'
+          delay: 1h
+          value_type: CHAR
+          tags:
+            - tag: component
+              value: system
+        - uuid: d4e5f6a7b8c94d0e1f2a3b4c5d6e7f8a
+          name: 'System uptime'
+          type: TRAP
+          key: 'system.net.uptime[sysUpTime.0]'
+          value_type: UNSIGNED
+          units: uptime
+          tags:
+            - tag: component
+              value: system
+        - uuid: e5f6a7b8c9d04e1f2a3b4c5d6e7f8a9b
+          name: 'RouterOS version'
+          type: TRAP
+          key: 'system.sw.os[mtxrLicVersion.0]'
+          delay: 1h
+          value_type: CHAR
+          tags:
+            - tag: component
+              value: system
+        - uuid: f6a7b8c9d0e14f2a3b4c5d6e7f8a9b0c
+          name: 'Memory utilization'
+          type: TRAP
+          key: 'vm.memory.util[memoryUsedPercentage.Memory]'
+          value_type: FLOAT
+          units: '%'
+          tags:
+            - tag: component
+              value: memory
+          triggers:
+            - uuid: a7b8c9d0e1f24a3b4c5d6e7f8a9b0c1d
+              expression: 'last(/MikroTik by SNMP [synthetic]/vm.memory.util[memoryUsedPercentage.Memory])>90'
+              name: 'High memory utilization on {HOST.NAME}'
+              priority: AVERAGE
+              tags:
+                - tag: scope
+                  value: performance
+        - uuid: b8c9d0e1f2a34b4c5d6e7f8a9b0c1d2e
+          name: 'CPU utilization'
+          type: TRAP
+          key: 'system.cpu.util[hrProcessorLoad.0]'
+          value_type: FLOAT
+          units: '%'
+          tags:
+            - tag: component
+              value: cpu
+          triggers:
+            - uuid: c9d0e1f2a3b44c5d6e7f8a9b0c1d2e3f
+              expression: 'last(/MikroTik by SNMP [synthetic]/system.cpu.util[hrProcessorLoad.0])>85'
+              name: 'High CPU utilization on {HOST.NAME}'
+              priority: AVERAGE
+              tags:
+                - tag: scope
+                  value: performance
+        - uuid: d0e1f2a3b4c54d6e7f8a9b0c1d2e3f4a
+          name: 'ether1 inbound traffic'
+          type: TRAP
+          key: 'net.if.in[ether1]'
+          value_type: UNSIGNED
+          units: bps
+          tags:
+            - tag: component
+              value: network
+        - uuid: e1f2a3b4c5d64e7f8a9b0c1d2e3f4a5b
+          name: 'ether1 outbound traffic'
+          type: TRAP
+          key: 'net.if.out[ether1]'
+          value_type: UNSIGNED
+          units: bps
+          tags:
+            - tag: component
+              value: network
+        - uuid: f2a3b4c5d6e74f8a9b0c1d2e3f4a5b6c
+          name: 'ether1 link status'
+          type: TRAP
+          key: 'net.if.status[ether1]'
+          value_type: UNSIGNED
+          tags:
+            - tag: component
+              value: network
+          triggers:
+            - uuid: a3b4c5d6e7f84a9b0c1d2e3f4a5b6c7d
+              expression: 'last(/MikroTik by SNMP [synthetic]/net.if.status[ether1])=2'
+              name: 'ether1 link down on {HOST.NAME}'
+              priority: HIGH
+              tags:
+                - tag: scope
+                  value: availability
+        - uuid: b4c5d6e7f8a94b0c1d2e3f4a5b6c7d8e
+          name: 'ether2 inbound traffic'
+          type: TRAP
+          key: 'net.if.in[ether2]'
+          value_type: UNSIGNED
+          units: bps
+          tags:
+            - tag: component
+              value: network
+        - uuid: c5d6e7f8a9b04c1d2e3f4a5b6c7d8e9f
+          name: 'ether2 outbound traffic'
+          type: TRAP
+          key: 'net.if.out[ether2]'
+          value_type: UNSIGNED
+          units: bps
+          tags:
+            - tag: component
+              value: network
+        - uuid: d6e7f8a9b0c14d2e3f4a5b6c7d8e9f0a
+          name: 'ether2 link status'
+          type: TRAP
+          key: 'net.if.status[ether2]'
+          value_type: UNSIGNED
+          tags:
+            - tag: component
+              value: network
+          triggers:
+            - uuid: e7f8a9b0c1d24e3f4a5b6c7d8e9f0a1b
+              expression: 'last(/MikroTik by SNMP [synthetic]/net.if.status[ether2])=2'
+              name: 'ether2 link down on {HOST.NAME}'
+              priority: HIGH
+              tags:
+                - tag: scope
+                  value: availability
+  graphs:
+    - uuid: f8a9b0c1d2e34f4a5b6c7d8e9f0a1b2c
+      name: 'ether1 interface traffic'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: 'MikroTik by SNMP [synthetic]'
+            key: 'net.if.in[ether1]'
+        - sortorder: '1'
+          drawtype: BOLD_LINE
+          color: F63100
+          item:
+            host: 'MikroTik by SNMP [synthetic]'
+            key: 'net.if.out[ether1]'
+    - uuid: a9b0c1d2e3f44a5b6c7d8e9f0a1b2c3d
+      name: 'ether2 interface traffic'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: 'MikroTik by SNMP [synthetic]'
+            key: 'net.if.in[ether2]'
+        - sortorder: '1'
+          drawtype: BOLD_LINE
+          color: F63100
+          item:
+            host: 'MikroTik by SNMP [synthetic]'
+            key: 'net.if.out[ether2]'
+    - uuid: b0c1d2e3f4a54b6c7d8e9f0a1b2c3d4e
+      name: 'Memory utilization'
+      graph_items:
+        - color: 1A7C11
+          item:
+            host: 'MikroTik by SNMP [synthetic]'
+            key: 'vm.memory.util[memoryUsedPercentage.Memory]'
+    - uuid: c1d2e3f4a5b64c7d8e9f0a1b2c3d4e5f
+      name: 'CPU utilization'
+      graph_items:
+        - color: F63100
+          item:
+            host: 'MikroTik by SNMP [synthetic]'
+            key: 'system.cpu.util[hrProcessorLoad.0]'
