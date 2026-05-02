@@ -134,7 +134,7 @@ class TestMetricsPusherSnmp:
         pusher = MetricsPusher(zapi, seed=0, tag_prefix="test")
         from zabbix_automap.generator.metrics.scenario import Scenario
         pusher._engine.scenario_for = (  # type: ignore[method-assign]
-            lambda h, os="linux": Scenario(type="link_down", affected_index=0)
+            lambda hostname, os_type="linux": Scenario(type="link_down", affected_index=0)
         )
         pusher.push_snapshot()
         pushed = {p["itemid"]: int(p["value"]) for p in zapi.history.push.call_args.args[0]}
@@ -149,7 +149,7 @@ class TestMetricsPusherSnmp:
         pusher = MetricsPusher(zapi, seed=0, tag_prefix="test")
         from zabbix_automap.generator.metrics.scenario import Scenario
         pusher._engine.scenario_for = (  # type: ignore[method-assign]
-            lambda h, os="linux": Scenario(type="net_saturated", affected_index=0)
+            lambda hostname, os_type="linux": Scenario(type="net_saturated", affected_index=0)
         )
         pusher.push_snapshot()
         pushed = {p["itemid"]: int(p["value"]) for p in zapi.history.push.call_args.args[0]}
