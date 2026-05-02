@@ -96,3 +96,61 @@ class TestMetricsPusherValues:
         pushed = self._get_pushed_values(zapi)
         disk_val = int(pushed[0]["value"])
         assert disk_val <= int(PARTITION_TOTAL_BYTES * 0.65)
+
+
+def _all_created_keys(zapi: MagicMock) -> list[str]:
+    keys: list[str] = []
+    for c in zapi.item.create.call_args_list:
+        items_arg = c.args[0] if c.args else c.kwargs.get("items", [])
+        keys.extend(i["key_"] for i in items_arg)
+    return keys
+
+
+_SNMP_HOST = {"hostid": "20", "host": "router-mos-00", "inventory": {"os": "Network Device"}}
+
+
+class TestMetricsPusherSnmp:
+    def test_no_vfs_items_for_snmp(self) -> None:
+        zapi = _make_zapi(hosts=[_SNMP_HOST])
+        MetricsPusher(zapi, seed=0, tag_prefix="test").push_snapshot()
+        keys = _all_created_keys(zapi)
+        assert not any("vfs.fs." in k for k in keys)
+        assert not any("proc.num[" in k for k in keys)
+
+    def test_status_items_created_for_snmp(self) -> None:
+        zapi = _make_zapi(hosts=[_SNMP_HOST])
+        MetricsPusher(zapi, seed=0, tag_prefix="test").push_snapshot()
+        keys = _all_created_keys(zapi)
+        assert "net.if.status[ether1]" in keys
+        assert "net.if.status[ether2]" in keys
+
+    def test_link_down_status2_and_low_traffic(self) -> None:
+        items = [
+            {"itemid": "200", "key_": "net.if.status[ether1]", "hostid": "20", "value_type": "3"},
+            {"itemid": "201", "key_": "net.if.in[ether1]", "hostid": "20", "value_type": "3"},
+            {"itemid": "202", "key_": "net.if.out[ether1]", "hostid": "20", "value_type": "3"},
+        ]
+        zapi = _make_zapi(hosts=[_SNMP_HOST], items=items)
+        pusher = MetricsPusher(zapi, seed=0, tag_prefix="test")
+        from zabbix_automap.generator.metrics.scenario import Scenario
+        pusher._engine.scenario_for = (  # type: ignore[method-assign]
+            lambda h, os="linux": Scenario(type="link_down", affected_index=0)
+        )
+        pusher.push_snapshot()
+        pushed = {p["itemid"]: int(p["value"]) for p in zapi.history.push.call_args.args[0]}
+        assert pushed["200"] == 2          # link status = down
+        assert pushed["201"] < 5_000_000  # < 0.5% of 1 Gbps
+
+    def test_net_saturated_snmp_drives_high_traffic(self) -> None:
+        items = [
+            {"itemid": "201", "key_": "net.if.in[ether1]", "hostid": "20", "value_type": "3"},
+        ]
+        zapi = _make_zapi(hosts=[_SNMP_HOST], items=items)
+        pusher = MetricsPusher(zapi, seed=0, tag_prefix="test")
+        from zabbix_automap.generator.metrics.scenario import Scenario
+        pusher._engine.scenario_for = (  # type: ignore[method-assign]
+            lambda h, os="linux": Scenario(type="net_saturated", affected_index=0)
+        )
+        pusher.push_snapshot()
+        pushed = {p["itemid"]: int(p["value"]) for p in zapi.history.push.call_args.args[0]}
+        assert pushed["201"] > 900_000_000  # > 90% of 1 Gbps
