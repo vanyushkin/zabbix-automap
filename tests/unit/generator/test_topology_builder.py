@@ -147,3 +147,61 @@ def test_topology_creates_expected_host_count(monkeypatch: pytest.MonkeyPatch) -
     hostids = builder.generate("demo-tag")
     # SPb: 1 router + 1 server; Frankfurt: 1 router = 3 total
     assert len(hostids) == 3
+
+
+def test_snmp_router_inventory_os_is_network_device(monkeypatch: pytest.MonkeyPatch) -> None:
+    topology = [
+        CityConfig(
+            location="Russia",
+            city="Moscow",
+            blocks=[RouterBlockConfig(os_type="snmp")],
+        ),
+    ]
+    factory = _factory()
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+    monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
+    TopologyBuilder(factory, _gen(), topology).generate("tag")
+    call: Any = next(
+        c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-mos-00"
+    )
+    assert call.kwargs["inventory"]["os"] == "Network Device"
+
+
+def test_linux_router_inventory_os_is_linux(monkeypatch: pytest.MonkeyPatch) -> None:
+    topology = [
+        CityConfig(
+            location="Russia",
+            city="Moscow",
+            blocks=[RouterBlockConfig()],  # default os_type="linux"
+        ),
+    ]
+    factory = _factory()
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+    monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
+    TopologyBuilder(factory, _gen(), topology).generate("tag")
+    call: Any = next(
+        c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-mos-00"
+    )
+    assert call.kwargs["inventory"]["os"] == "Linux"
+
+
+def test_snmp_router_uses_snmp_template_id(monkeypatch: pytest.MonkeyPatch) -> None:
+    topology = [
+        CityConfig(
+            location="Russia",
+            city="Moscow",
+            blocks=[RouterBlockConfig(os_type="snmp")],
+        ),
+    ]
+    factory = _factory()
+    from zabbix_automap.generator.metrics import template_manager as tm_mod
+    monkeypatch.setattr(
+        tm_mod.TemplateManager,
+        "ensure_templates",
+        lambda self: {"linux": "100", "windows": "101", "snmp": "999"},
+    )
+    TopologyBuilder(factory, _gen(), topology).generate("tag")
+    call: Any = next(
+        c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-mos-00"
+    )
+    assert call.kwargs["template_ids"] == ["999"]
