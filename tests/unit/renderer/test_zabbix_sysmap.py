@@ -153,3 +153,41 @@ def test_global_map_canvas_uses_result_dims() -> None:
     payload = mock_zapi.map.create.call_args[0][0]
     assert payload["width"] == 3840
     assert payload["height"] == 2160
+
+
+def test_hierarchical_auto_size_uses_node_dims() -> None:
+    """When auto_size=True, each sub-map canvas equals node.width/height, not map_cfg dims."""
+    mock_zapi = MagicMock()
+    mock_zapi.map.get.return_value = []
+    mock_zapi.map.create.return_value = {"sysmapids": ["1"]}
+
+    renderer = ZabbixSysmapRenderer(
+        zapi=mock_zapi,
+        map_cfg=_map_cfg(auto_size=True),
+        layout_cfg=_layout_cfg(),
+    )
+    tree = _make_tree(host_count=3)
+    renderer.render_hierarchical(tree, _make_result())
+
+    payload = mock_zapi.map.create.call_args[0][0]
+    assert payload["width"] == tree.root.width
+    assert payload["height"] == tree.root.height
+
+
+def test_hierarchical_fixed_canvas_uses_map_cfg_dims() -> None:
+    """When auto_size=False (default), sub-map canvas uses map_cfg.width/height."""
+    mock_zapi = MagicMock()
+    mock_zapi.map.get.return_value = []
+    mock_zapi.map.create.return_value = {"sysmapids": ["1"]}
+
+    renderer = ZabbixSysmapRenderer(
+        zapi=mock_zapi,
+        map_cfg=_map_cfg(width=800, height=600),
+        layout_cfg=_layout_cfg(),
+    )
+    tree = _make_tree(host_count=3)
+    renderer.render_hierarchical(tree, _make_result())
+
+    payload = mock_zapi.map.create.call_args[0][0]
+    assert payload["width"] == 800
+    assert payload["height"] == 600

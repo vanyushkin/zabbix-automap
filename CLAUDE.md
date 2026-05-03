@@ -138,8 +138,9 @@ See `config.example.yaml`. Key sections:
 
 - **Containers, not lines**: maps use nested Shape rectangles, not force-directed graphs.
   Hosts never connect directly to each other.
-- **Scaling to fit**: renderer scales all coordinates so layout content always fits within
-  configured `width`/`height` map bounds (never exceeds 1.0×).
+- **Adaptive layout**: `AdaptiveLayoutEngine` selects the largest Zabbix icon size (24–128 px)
+  that avoids overlap, then scales to fill the canvas — scale may exceed 1.0 for small
+  topologies.  `map.auto_size: true` sets canvas = content dimensions, scale = 1.0 always.
 - **Token-first auth**: `api_token` takes priority over `user`/`password` if both are set.
 - **Peer resolution order**: `{$AUTOMAP_PEER}` macro → `{$AUTOMAP_PEER_2}` … → `peer_inventory_field` → Internet node.
 - **Idempotent runs**: re-running updates existing maps in place, never duplicates.

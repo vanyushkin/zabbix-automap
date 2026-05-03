@@ -266,9 +266,12 @@ class ZabbixSysmapRenderer:
         shapes: list[dict[str, Any]] = []
         node_to_elem_id: dict[str, str] = {}
 
-        local_scale = min(
-            self._map_cfg.width / node.width, self._map_cfg.height / node.height
-        )
+        if self._map_cfg.auto_size:
+            eff_w, eff_h = node.width, node.height
+            local_scale = 1.0
+        else:
+            eff_w, eff_h = self._map_cfg.width, self._map_cfg.height
+            local_scale = min(eff_w / node.width, eff_h / node.height)
         ox, oy = node.x, node.y
         cell_px = (result.host_size + self._layout_cfg.padding) * local_scale
         icon_size = best_icon_size(cell_px)
@@ -329,8 +332,8 @@ class ZabbixSysmapRenderer:
 
         payload: dict[str, Any] = {
             "name": name,
-            "width": self._map_cfg.width,
-            "height": self._map_cfg.height,
+            "width": eff_w,
+            "height": eff_h,
             "selements": elements,
             "links": link_payloads,
             "shapes": shapes,

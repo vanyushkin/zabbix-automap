@@ -197,3 +197,28 @@ def test_map_auto_size_defaults_false() -> None:
 def test_map_auto_size_true_accepted() -> None:
     cfg = AppConfig.model_validate(_base({"map": {"auto_size": True}}))
     assert cfg.map.auto_size is True
+
+
+def test_map_width_zero_raises() -> None:
+    with pytest.raises(ValidationError):
+        AppConfig.model_validate(_base({"map": {"width": 0, "height": 1080}}))
+
+
+def test_map_height_negative_raises() -> None:
+    with pytest.raises(ValidationError):
+        AppConfig.model_validate(_base({"map": {"width": 1920, "height": -1}}))
+
+
+def test_layout_max_columns_zero_raises() -> None:
+    with pytest.raises(ValidationError):
+        AppConfig.model_validate(_base({"layout": {"max_columns": 0}}))
+
+
+def test_layout_host_size_zero_raises() -> None:
+    with pytest.raises(ValidationError):
+        AppConfig.model_validate(_base({"layout": {"host_size": 0}}))
+
+
+def test_layout_padding_zero_accepted() -> None:
+    cfg = AppConfig.model_validate(_base({"layout": {"padding": 0}}))
+    assert cfg.layout.padding == 0

@@ -245,11 +245,13 @@ class MetricsPusher:
                 if vtype == _VTYPE_TEXT:
                     if os == "snmp":
                         if key == "system.descr[sysDescr.0]":
-                            payloads.append({
-                                "itemid": iid,
-                                "value": "MikroTik RouterOS 7.15.3 (stable) on CCR2004-16G-2S+",
-                                "clock": str(now),
-                            })
+                            payloads.append(
+                                {
+                                    "itemid": iid,
+                                    "value": "MikroTik RouterOS 7.15.3 (stable) on CCR2004-16G-2S+",
+                                    "clock": str(now),
+                                }
+                            )
                         elif key == "system.sw.os[mtxrLicVersion.0]":
                             payloads.append({"itemid": iid, "value": "7.15.3", "clock": str(now)})
                     else:

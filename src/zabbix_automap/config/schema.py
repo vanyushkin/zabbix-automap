@@ -45,8 +45,8 @@ class ConnectivityConfig(BaseModel):
 class MapConfig(BaseModel):
     root_name: str = "Network Overview"
     name_prefix: str = "automap"
-    width: int = 1920
-    height: int = 1080
+    width: int = Field(default=1920, gt=0)
+    height: int = Field(default=1080, gt=0)
     auto_size: bool = False
     update_existing: bool = True
     generate_global: bool = True
@@ -54,11 +54,11 @@ class MapConfig(BaseModel):
 
 
 class LayoutConfig(BaseModel):
-    padding: int = 40
-    host_size: int = 48
-    min_container_width: int = 200
-    min_container_height: int = 150
-    max_columns: int = 6
+    padding: int = Field(default=40, ge=0)
+    host_size: int = Field(default=48, gt=0)
+    min_container_width: int = Field(default=200, ge=0)
+    min_container_height: int = Field(default=150, ge=0)
+    max_columns: int = Field(default=6, gt=0)
 
 
 # ── Generator topology block models ──────────────────────────────────────────

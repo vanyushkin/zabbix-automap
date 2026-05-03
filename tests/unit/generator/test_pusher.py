@@ -133,12 +133,13 @@ class TestMetricsPusherSnmp:
         zapi = _make_zapi(hosts=[_SNMP_HOST], items=items)
         pusher = MetricsPusher(zapi, seed=0, tag_prefix="test")
         from zabbix_automap.generator.metrics.scenario import Scenario
+
         pusher._engine.scenario_for = (  # type: ignore[method-assign]
             lambda hostname, os_type="linux": Scenario(type="link_down", affected_index=0)
         )
         pusher.push_snapshot()
         pushed = {p["itemid"]: int(p["value"]) for p in zapi.history.push.call_args.args[0]}
-        assert pushed["200"] == 2          # link status = down
+        assert pushed["200"] == 2  # link status = down
         assert pushed["201"] < 5_000_000  # < 0.5% of 1 Gbps
 
     def test_net_saturated_snmp_drives_high_traffic(self) -> None:
@@ -148,6 +149,7 @@ class TestMetricsPusherSnmp:
         zapi = _make_zapi(hosts=[_SNMP_HOST], items=items)
         pusher = MetricsPusher(zapi, seed=0, tag_prefix="test")
         from zabbix_automap.generator.metrics.scenario import Scenario
+
         pusher._engine.scenario_for = (  # type: ignore[method-assign]
             lambda hostname, os_type="linux": Scenario(type="net_saturated", affected_index=0)
         )

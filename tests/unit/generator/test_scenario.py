@@ -7,6 +7,7 @@ from zabbix_automap.generator.metrics.scenario import ScenarioEngine
 
 def test_snmp_interfaces_defined() -> None:
     from zabbix_automap.generator.metrics.schema import INTERFACES
+
     assert INTERFACES.get("snmp") == ["ether1", "ether2"]
 
 

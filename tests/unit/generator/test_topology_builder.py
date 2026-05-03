@@ -159,6 +159,7 @@ def test_snmp_router_inventory_os_is_network_device(monkeypatch: pytest.MonkeyPa
     ]
     factory = _factory()
     from zabbix_automap.generator.metrics import template_manager as tm_mod
+
     monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
     TopologyBuilder(factory, _gen(), topology).generate("tag")
     call: Any = next(
@@ -177,6 +178,7 @@ def test_linux_router_inventory_os_is_linux(monkeypatch: pytest.MonkeyPatch) -> 
     ]
     factory = _factory()
     from zabbix_automap.generator.metrics import template_manager as tm_mod
+
     monkeypatch.setattr(tm_mod.TemplateManager, "ensure_templates", lambda self: {})
     TopologyBuilder(factory, _gen(), topology).generate("tag")
     call: Any = next(
@@ -195,6 +197,7 @@ def test_snmp_router_uses_snmp_template_id(monkeypatch: pytest.MonkeyPatch) -> N
     ]
     factory = _factory()
     from zabbix_automap.generator.metrics import template_manager as tm_mod
+
     monkeypatch.setattr(
         tm_mod.TemplateManager,
         "ensure_templates",
