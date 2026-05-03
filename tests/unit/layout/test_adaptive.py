@@ -1,49 +1,12 @@
 from __future__ import annotations
 
-import logging
-
 import pytest
 
-from tests.conftest import make_host
-from zabbix_automap.builder.graph import build_tree
-from zabbix_automap.config.schema import (
-    ConnectivityConfig,
-    GroupingConfig,
-    GroupingLevel,
-    LayoutConfig,
-    MapConfig,
-)
 from zabbix_automap.layout.adaptive import (
     ICON_SIZES,
-    AdaptiveLayoutEngine,
     AdaptiveResult,
     best_icon_size,
 )
-from zabbix_automap.models import HierarchyTree
-
-
-# ── Helpers ────────────────────────────────────────────────────────────────────
-
-
-def _grouping() -> GroupingConfig:
-    return GroupingConfig(
-        strategy="inventory",
-        levels=[GroupingLevel(inventory_field="location")],
-        fallback_label="Unknown",
-    )
-
-
-def _conn() -> ConnectivityConfig:
-    return ConnectivityConfig(internet_node=False)
-
-
-def _make_tree(host_count: int = 5) -> HierarchyTree:
-    hosts = [
-        make_host(str(i), f"host-{i:02d}", inventory={"location": "Russia"})
-        for i in range(host_count)
-    ]
-    return build_tree(hosts, _grouping(), _conn())
-
 
 # ── best_icon_size ──────────────────────────────────────────────────────────────
 
@@ -71,7 +34,7 @@ def test_best_icon_size(cell_px: float, expected: int) -> None:
 
 
 def test_icon_sizes_ascending() -> None:
-    assert ICON_SIZES == sorted(ICON_SIZES)
+    assert sorted(ICON_SIZES) == ICON_SIZES
 
 
 def test_adaptive_result_safe_dim_defaults() -> None:

@@ -3,10 +3,6 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 
-from zabbix_automap.config.schema import LayoutConfig, MapConfig
-from zabbix_automap.layout.engine import compute_layout
-from zabbix_automap.models import HierarchyTree
-
 logger = logging.getLogger(__name__)
 
 ICON_SIZES: list[int] = [24, 48, 64, 96, 128]
