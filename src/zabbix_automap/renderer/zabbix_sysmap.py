@@ -167,6 +167,7 @@ class ZabbixSysmapRenderer:
                         "width": self._sw(node.width, scale),
                         "height": self._sw(node.height, scale),
                         "text": node.label,
+                        "text_valign": 1,
                         "border_type": 1,
                         "background_color": "EAF4FF",
                         "border_color": "5A8AC6",

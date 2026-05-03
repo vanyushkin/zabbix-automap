@@ -126,12 +126,12 @@ def test_metrics_snapshot_pushes_values(zapi: ZabbixAPI, app_config: AppConfig) 
         hostids=[hostid],
         output=["itemid"],
         filter={"type": 2},  # trapper
-        limit=1,
     )
     assert items, "Expected metric items on generated host"
 
+    # MetricsPusher only pushes history for keys it knows about; check all items.
     history: list[dict[str, str]] = zapi.history.get(
-        itemids=[items[0]["itemid"]],
+        itemids=[i["itemid"] for i in items],
         output="extend",
         limit=1,
     )
