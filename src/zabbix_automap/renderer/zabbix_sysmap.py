@@ -6,7 +6,7 @@ from typing import Any, cast
 from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.config.schema import LayoutConfig, MapConfig
-from zabbix_automap.layout.engine import compute_layout
+from zabbix_automap.layout.adaptive import AdaptiveResult, best_icon_size
 from zabbix_automap.models import HierarchyNode, HierarchyTree, RawHost, TopologyLink
 
 logger = logging.getLogger(__name__)
@@ -84,12 +84,6 @@ class ZabbixSysmapRenderer:
             return ""
         return f"↑{{?last(,{link.in_item_id},)}} ↓{{?last(,{link.out_item_id},)}}"
 
-    def _fit_scale(self, content_w: int, content_h: int) -> float:
-        """Scale factor to fit content within map bounds. Never exceeds 1.0."""
-        if content_w <= 0 or content_h <= 0:
-            return 1.0
-        return min(self._map_cfg.width / content_w, self._map_cfg.height / content_h, 1.0)
-
     def _sx(self, val: int, origin: int, scale: float) -> int:
         return int((val - origin) * scale)
 
@@ -150,16 +144,16 @@ class ZabbixSysmapRenderer:
         return result
 
     def _build_global_elements(
-        self, tree: HierarchyTree
+        self, tree: HierarchyTree, result: AdaptiveResult
     ) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[dict[str, Any]]]:
-        """Return (elements, links, shapes) for global map, scaled to fit map bounds."""
+        """Return (elements, links, shapes) for global map."""
         self._elem_counter = 0
         elements: list[dict[str, Any]] = []
         shapes: list[dict[str, Any]] = []
         node_to_elem_id: dict[str, str] = {}
 
-        scale = self._fit_scale(tree.root.width, tree.root.height)
-        ox, oy = tree.root.x, tree.root.y  # both 0 after compute_layout
+        scale = result.scale
+        ox, oy = tree.root.x, tree.root.y
 
         all_nodes = self._collect_all_nodes(tree.root)
 
@@ -185,11 +179,11 @@ class ZabbixSysmapRenderer:
             if node.node_type in ("host", "gateway"):
                 elem_id = self._next_elem_id()
                 node_to_elem_id[node.id] = elem_id
-                elements.append(self._host_elem(elem_id, node, ox, oy, scale, 48))
+                elements.append(self._host_elem(elem_id, node, ox, oy, scale, result.host_size))
             elif node.node_type == "internet":
                 elem_id = self._next_elem_id()
                 node_to_elem_id[node.id] = elem_id
-                elements.append(self._internet_elem(elem_id, node, ox, oy, scale, 48))
+                elements.append(self._internet_elem(elem_id, node, ox, oy, scale, result.host_size))
 
         link_payloads: list[dict[str, Any]] = []
         for link in tree.links:
@@ -206,13 +200,12 @@ class ZabbixSysmapRenderer:
 
         return elements, link_payloads, shapes
 
-    def render_global(self, tree: HierarchyTree) -> None:
-        _compute_layout_if_needed(tree, self._layout_cfg)
-        elements, links, shapes = self._build_global_elements(tree)
+    def render_global(self, tree: HierarchyTree, result: AdaptiveResult) -> None:
+        elements, links, shapes = self._build_global_elements(tree, result)
         payload: dict[str, Any] = {
             "name": self._map_cfg.global_map_name,
-            "width": self._map_cfg.width,
-            "height": self._map_cfg.height,
+            "width": result.map_width,
+            "height": result.map_height,
             "selements": elements,
             "links": links,
             "shapes": shapes,
@@ -226,32 +219,35 @@ class ZabbixSysmapRenderer:
 
     # ------------------------------------------------------------------ hierarchical maps
 
-    def render_hierarchical(self, tree: HierarchyTree) -> None:
-        _compute_layout_if_needed(tree, self._layout_cfg)
-        child_sysmapids = self._render_node_recursive(tree.root, tree)
+    def render_hierarchical(self, tree: HierarchyTree, result: AdaptiveResult) -> None:
+        child_sysmapids = self._render_node_recursive(tree.root, tree, result)
         self._render_level_map(
             name=self._map_cfg.root_name,
             node=tree.root,
             links=tree.links,
             child_sysmapids=child_sysmapids,
+            result=result,
         )
 
-    def _render_node_recursive(self, node: HierarchyNode, tree: HierarchyTree) -> dict[str, str]:
+    def _render_node_recursive(
+        self, node: HierarchyNode, tree: HierarchyTree, result: AdaptiveResult
+    ) -> dict[str, str]:
         """Recursively create sub-maps. Returns {node_id: sysmapid}."""
-        result: dict[str, str] = {}
+        node_map: dict[str, str] = {}
         for child in node.children:
             if child.node_type == "container":
-                child_ids = self._render_node_recursive(child, tree)
-                result.update(child_ids)
+                child_ids = self._render_node_recursive(child, tree, result)
+                node_map.update(child_ids)
                 map_name = self._sub_map_name(child)
                 sysmapid = self._render_level_map(
                     name=map_name,
                     node=child,
                     links=tree.links,
-                    child_sysmapids=result,
+                    child_sysmapids=node_map,
+                    result=result,
                 )
-                result[child.id] = sysmapid
-        return result
+                node_map[child.id] = sysmapid
+        return node_map
 
     def _sub_map_name(self, node: HierarchyNode) -> str:
         parts = node.id.removeprefix("root/").split("/")
@@ -263,15 +259,19 @@ class ZabbixSysmapRenderer:
         node: HierarchyNode,
         links: list[TopologyLink],
         child_sysmapids: dict[str, str],
+        result: AdaptiveResult,
     ) -> str:
         self._elem_counter = 0
         elements: list[dict[str, Any]] = []
         shapes: list[dict[str, Any]] = []
         node_to_elem_id: dict[str, str] = {}
 
-        # Translate children to node-relative coords and scale to fit map bounds.
-        scale = self._fit_scale(node.width, node.height)
+        local_scale = min(
+            self._map_cfg.width / node.width, self._map_cfg.height / node.height
+        )
         ox, oy = node.x, node.y
+        cell_px = (result.host_size + self._layout_cfg.padding) * local_scale
+        icon_size = best_icon_size(cell_px)
 
         for child in node.children:
             elem_id = self._next_elem_id()
@@ -283,11 +283,11 @@ class ZabbixSysmapRenderer:
                     {
                         "selementid": elem_id,
                         "elementtype": SELEM_MAP,
-                        "iconid_off": self._icon_id("host", 48),
-                        "x": self._sx(child.x, ox, scale),
-                        "y": self._sx(child.y, oy, scale),
-                        "width": self._sw(child.width, scale),
-                        "height": self._sw(child.height, scale),
+                        "iconid_off": self._icon_id("host", icon_size),
+                        "x": self._sx(child.x, ox, local_scale),
+                        "y": self._sx(child.y, oy, local_scale),
+                        "width": self._sw(child.width, local_scale),
+                        "height": self._sw(child.height, local_scale),
                         "label": child.label,
                         "elements": [{"sysmapid": sysmapid}] if sysmapid else [],
                     }
@@ -295,10 +295,10 @@ class ZabbixSysmapRenderer:
                 shapes.append(
                     {
                         "type": SHAPE_RECT,
-                        "x": self._sx(child.x, ox, scale),
-                        "y": self._sx(child.y, oy, scale),
-                        "width": self._sw(child.width, scale),
-                        "height": self._sw(child.height, scale),
+                        "x": self._sx(child.x, ox, local_scale),
+                        "y": self._sx(child.y, oy, local_scale),
+                        "width": self._sw(child.width, local_scale),
+                        "height": self._sw(child.height, local_scale),
                         "text": "",
                         "border_type": 1,
                         "background_color": "EAF4FF",
@@ -308,9 +308,9 @@ class ZabbixSysmapRenderer:
                     }
                 )
             elif child.node_type in ("host", "gateway"):
-                elements.append(self._host_elem(elem_id, child, ox, oy, scale, 48))
+                elements.append(self._host_elem(elem_id, child, ox, oy, local_scale, icon_size))
             elif child.node_type == "internet":
-                elements.append(self._internet_elem(elem_id, child, ox, oy, scale, 48))
+                elements.append(self._internet_elem(elem_id, child, ox, oy, local_scale, icon_size))
 
         link_payloads: list[dict[str, Any]] = []
         for link in links:
@@ -338,9 +338,3 @@ class ZabbixSysmapRenderer:
         sysmapid = self._upsert_sysmap(name, payload)
         logger.info("Map %r rendered (%d elements)", name, len(elements))
         return sysmapid
-
-
-def _compute_layout_if_needed(tree: HierarchyTree, cfg: LayoutConfig) -> None:
-    """Run layout if root has no computed size yet."""
-    if tree.root.width == 0:
-        compute_layout(tree, cfg)

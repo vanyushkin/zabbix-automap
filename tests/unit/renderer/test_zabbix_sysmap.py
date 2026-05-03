@@ -11,6 +11,7 @@ from zabbix_automap.config.schema import (
     LayoutConfig,
     MapConfig,
 )
+from zabbix_automap.layout.adaptive import AdaptiveResult
 from zabbix_automap.layout.engine import compute_layout
 from zabbix_automap.models import HierarchyTree
 from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer, _icon_name
@@ -34,6 +35,20 @@ def _grouping() -> GroupingConfig:
 
 def _conn() -> ConnectivityConfig:
     return ConnectivityConfig(internet_node=False)
+
+
+def _make_result(
+    host_size: int = 48,
+    map_w: int = 1920,
+    map_h: int = 1080,
+) -> AdaptiveResult:
+    return AdaptiveResult(
+        host_size=host_size,
+        scale=1.0,
+        map_width=map_w,
+        map_height=map_h,
+        overflow=False,
+    )
 
 
 def _make_renderer(mock_zapi: MagicMock, dry_run: bool = False) -> ZabbixSysmapRenderer:
@@ -62,7 +77,7 @@ def test_global_map_create_called() -> None:
 
     renderer = _make_renderer(mock_zapi)
     tree = _make_tree()
-    renderer.render_global(tree)
+    renderer.render_global(tree, _make_result())
 
     mock_zapi.map.create.assert_called_once()
     payload = mock_zapi.map.create.call_args[0][0]
@@ -74,7 +89,7 @@ def test_dry_run_skips_api_calls() -> None:
     mock_zapi = MagicMock()
     renderer = _make_renderer(mock_zapi, dry_run=True)
     tree = _make_tree()
-    renderer.render_global(tree)
+    renderer.render_global(tree, _make_result())
 
     mock_zapi.map.create.assert_not_called()
     mock_zapi.map.update.assert_not_called()
@@ -87,7 +102,7 @@ def test_existing_map_updated_not_duplicated() -> None:
 
     renderer = _make_renderer(mock_zapi)
     tree = _make_tree()
-    renderer.render_global(tree)
+    renderer.render_global(tree, _make_result())
 
     mock_zapi.map.create.assert_not_called()
     mock_zapi.map.update.assert_called_once()
@@ -118,8 +133,23 @@ def test_host_elements_included_in_payload() -> None:
 
     renderer = _make_renderer(mock_zapi)
     tree = _make_tree(host_count=2)
-    renderer.render_global(tree)
+    renderer.render_global(tree, _make_result())
 
     payload = mock_zapi.map.create.call_args[0][0]
     host_elems = [e for e in payload["selements"] if e["elementtype"] == 0]
     assert len(host_elems) == 2
+
+
+def test_global_map_canvas_uses_result_dims() -> None:
+    """render_global uses result.map_width/height, not map_cfg.width/height."""
+    mock_zapi = MagicMock()
+    mock_zapi.map.get.return_value = []
+    mock_zapi.map.create.return_value = {"sysmapids": ["1"]}
+
+    renderer = _make_renderer(mock_zapi)
+    tree = _make_tree()
+    renderer.render_global(tree, _make_result(map_w=3840, map_h=2160))
+
+    payload = mock_zapi.map.create.call_args[0][0]
+    assert payload["width"] == 3840
+    assert payload["height"] == 2160
