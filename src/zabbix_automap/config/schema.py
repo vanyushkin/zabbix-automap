@@ -47,6 +47,7 @@ class MapConfig(BaseModel):
     name_prefix: str = "automap"
     width: int = 1920
     height: int = 1080
+    auto_size: bool = False
     update_existing: bool = True
     generate_global: bool = True
     global_map_name: str = "Network Global"

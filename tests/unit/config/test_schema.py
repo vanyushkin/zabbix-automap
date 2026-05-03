@@ -187,3 +187,13 @@ def test_router_os_type_snmp_accepted() -> None:
 def test_router_os_type_invalid_raises() -> None:
     with pytest.raises(ValidationError):
         RouterBlockConfig(os_type="windows")  # type: ignore[arg-type]
+
+
+def test_map_auto_size_defaults_false() -> None:
+    cfg = AppConfig.model_validate(_base({}))
+    assert cfg.map.auto_size is False
+
+
+def test_map_auto_size_true_accepted() -> None:
+    cfg = AppConfig.model_validate(_base({"map": {"auto_size": True}}))
+    assert cfg.map.auto_size is True
