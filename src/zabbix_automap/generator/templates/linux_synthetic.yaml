@@ -5,8 +5,8 @@ zabbix_export:
     name: 'Templates/Operating systems'
   templates:
   - uuid: f8f7908280354f2abeed07dc788c3747
-    template: 'Linux by Zabbix agent [synthetic]'
-    name: 'Linux by Zabbix agent [synthetic]'
+    template: 'Linux by Zabbix agent - Synthetic'
+    name: 'Linux by Zabbix agent - Synthetic'
     description: |
       This is an official Linux template. It requires Zabbix agent 7.2 or newer.
 
@@ -77,7 +77,7 @@ zabbix_export:
         value: system
       triggers:
       - uuid: b9bdcf42f54a409a9a9a616dbd0eaed2
-        expression: 'last(/Linux by Zabbix agent [synthetic]/kernel.maxfiles)<{$KERNEL.MAXFILES.MIN}'
+        expression: 'last(/Linux by Zabbix agent - Synthetic/kernel.maxfiles)<{$KERNEL.MAXFILES.MIN}'
         name: 'Linux: Configured max number of open filedescriptors is too low'
         event_name: 'Linux: Configured max number of open filedescriptors is too low (< {$KERNEL.MAXFILES.MIN})'
         priority: INFO
@@ -99,13 +99,13 @@ zabbix_export:
         value: system
       triggers:
       - uuid: 8cf253ca3eea4109a90443f9cb76fc5c
-        expression: 'last(/Linux by Zabbix agent [synthetic]/kernel.maxproc)<{$KERNEL.MAXPROC.MIN}'
+        expression: 'last(/Linux by Zabbix agent - Synthetic/kernel.maxproc)<{$KERNEL.MAXPROC.MIN}'
         name: 'Linux: Configured max number of processes is too low'
         event_name: 'Linux: Configured max number of processes is too low (< {$KERNEL.MAXPROC.MIN})'
         priority: INFO
         dependencies:
         - name: 'Linux: Getting closer to process limit'
-          expression: 'last(/Linux by Zabbix agent [synthetic]/proc.num)/last(/Linux by Zabbix agent [synthetic]/kernel.maxproc)*100>80'
+          expression: 'last(/Linux by Zabbix agent - Synthetic/proc.num)/last(/Linux by Zabbix agent - Synthetic/kernel.maxproc)*100>80'
         tags:
         - tag: scope
           value: performance
@@ -214,7 +214,7 @@ zabbix_export:
         value: cpu
       triggers:
       - uuid: b4e904559b694df0ad45bcce7930c3a6
-        expression: 'min(/Linux by Zabbix agent [synthetic]/system.cpu.util,5m)>{$CPU.UTIL.CRIT}'
+        expression: 'min(/Linux by Zabbix agent - Synthetic/system.cpu.util,5m)>{$CPU.UTIL.CRIT}'
         name: 'Linux: High CPU utilization'
         event_name: 'Linux: High CPU utilization (over {$CPU.UTIL.CRIT}% for 5m)'
         opdata: 'Current utilization: {ITEM.LASTVALUE1}'
@@ -223,9 +223,9 @@ zabbix_export:
         dependencies:
         - name: 'Linux: Load average is too high'
           expression: |
-            min(/Linux by Zabbix agent [synthetic]/system.cpu.load[all,avg1],5m)/last(/Linux by Zabbix agent [synthetic]/system.cpu.num)>{$LOAD_AVG_PER_CPU.MAX.WARN}
-            and last(/Linux by Zabbix agent [synthetic]/system.cpu.load[all,avg5])>0
-            and last(/Linux by Zabbix agent [synthetic]/system.cpu.load[all,avg15])>0
+            min(/Linux by Zabbix agent - Synthetic/system.cpu.load[all,avg1],5m)/last(/Linux by Zabbix agent - Synthetic/system.cpu.num)>{$LOAD_AVG_PER_CPU.MAX.WARN}
+            and last(/Linux by Zabbix agent - Synthetic/system.cpu.load[all,avg5])>0
+            and last(/Linux by Zabbix agent - Synthetic/system.cpu.load[all,avg15])>0
         tags:
         - tag: scope
           value: performance
@@ -346,7 +346,7 @@ zabbix_export:
         value: system
       triggers:
       - uuid: 371a12f95a26438d8da659c84364631b
-        expression: 'change(/Linux by Zabbix agent [synthetic]/system.hostname) and length(last(/Linux by Zabbix agent [synthetic]/system.hostname))>0'
+        expression: 'change(/Linux by Zabbix agent - Synthetic/system.hostname) and length(last(/Linux by Zabbix agent - Synthetic/system.hostname))>0'
         name: 'Linux: System name has changed'
         event_name: 'Linux: System name has changed (new name: {ITEM.VALUE})'
         priority: INFO
@@ -368,9 +368,9 @@ zabbix_export:
         value: system
       triggers:
       - uuid: fb77b6ac381c4b5289584bd91e7da7d5
-        expression: 'fuzzytime(/Linux by Zabbix agent [synthetic]/system.localtime,{$SYSTEM.FUZZYTIME.MAX})=0'
+        expression: 'fuzzytime(/Linux by Zabbix agent - Synthetic/system.localtime,{$SYSTEM.FUZZYTIME.MAX})=0'
         recovery_mode: RECOVERY_EXPRESSION
-        recovery_expression: 'fuzzytime(/Linux by Zabbix agent [synthetic]/system.localtime,{$SYSTEM.FUZZYTIME.MIN})=1'
+        recovery_expression: 'fuzzytime(/Linux by Zabbix agent - Synthetic/system.localtime,{$SYSTEM.FUZZYTIME.MIN})=1'
         name: 'Linux: System time is out of sync'
         event_name: 'Linux: System time is out of sync (diff with Zabbix server > {$SYSTEM.FUZZYTIME.MAX})'
         priority: WARNING
@@ -411,14 +411,14 @@ zabbix_export:
         value: os
       triggers:
       - uuid: b1998f98c06b49dd8d71e1c6df409371
-        expression: 'change(/Linux by Zabbix agent [synthetic]/system.sw.os) and length(last(/Linux by Zabbix agent [synthetic]/system.sw.os))>0'
+        expression: 'change(/Linux by Zabbix agent - Synthetic/system.sw.os) and length(last(/Linux by Zabbix agent - Synthetic/system.sw.os))>0'
         name: 'Linux: Operating system description has changed'
         priority: INFO
         description: 'The description of the operating system has changed. Possible reasons are that the system has been updated or replaced. Acknowledge to close the problem manually.'
         manual_close: 'YES'
         dependencies:
         - name: 'Linux: System name has changed'
-          expression: 'change(/Linux by Zabbix agent [synthetic]/system.hostname) and length(last(/Linux by Zabbix agent [synthetic]/system.hostname))>0'
+          expression: 'change(/Linux by Zabbix agent - Synthetic/system.hostname) and length(last(/Linux by Zabbix agent - Synthetic/system.hostname))>0'
         tags:
         - tag: scope
           value: notice
@@ -439,7 +439,7 @@ zabbix_export:
         value: os
       triggers:
       - uuid: b950c306394f4b3c902060a8273cbcde
-        expression: 'change(/Linux by Zabbix agent [synthetic]/system.sw.packages.get)<>0'
+        expression: 'change(/Linux by Zabbix agent - Synthetic/system.sw.packages.get)<>0'
         name: 'Linux: Number of installed packages has been changed'
         priority: WARNING
         manual_close: 'YES'
@@ -507,7 +507,7 @@ zabbix_export:
         value: system
       triggers:
       - uuid: 1dbab80d7b6847e5b5a676cffba0fd1d
-        expression: 'last(/Linux by Zabbix agent [synthetic]/system.uptime)<10m'
+        expression: 'last(/Linux by Zabbix agent - Synthetic/system.uptime)<10m'
         name: 'Linux: {HOST.NAME} has been restarted'
         event_name: 'Linux: {HOST.NAME} has been restarted (uptime < 10m)'
         priority: WARNING
@@ -539,15 +539,15 @@ zabbix_export:
         value: security
       triggers:
       - uuid: 3a764881727b4e7eb01e137ccfc968a2
-        expression: 'last(/Linux by Zabbix agent [synthetic]/vfs.file.cksum[/etc/passwd,sha256],#1)<>last(/Linux by Zabbix agent [synthetic]/vfs.file.cksum[/etc/passwd,sha256],#2)'
+        expression: 'last(/Linux by Zabbix agent - Synthetic/vfs.file.cksum[/etc/passwd,sha256],#1)<>last(/Linux by Zabbix agent - Synthetic/vfs.file.cksum[/etc/passwd,sha256],#2)'
         name: 'Linux: /etc/passwd has been changed'
         priority: INFO
         manual_close: 'YES'
         dependencies:
         - name: 'Linux: Operating system description has changed'
-          expression: 'change(/Linux by Zabbix agent [synthetic]/system.sw.os) and length(last(/Linux by Zabbix agent [synthetic]/system.sw.os))>0'
+          expression: 'change(/Linux by Zabbix agent - Synthetic/system.sw.os) and length(last(/Linux by Zabbix agent - Synthetic/system.sw.os))>0'
         - name: 'Linux: System name has changed'
-          expression: 'change(/Linux by Zabbix agent [synthetic]/system.hostname) and length(last(/Linux by Zabbix agent [synthetic]/system.hostname))>0'
+          expression: 'change(/Linux by Zabbix agent - Synthetic/system.hostname) and length(last(/Linux by Zabbix agent - Synthetic/system.hostname))>0'
         tags:
         - tag: scope
           value: security
@@ -612,14 +612,14 @@ zabbix_export:
         value: memory
       triggers:
       - uuid: cfd395b1cde74ef18a5e5f840bd5142a
-        expression: 'min(/Linux by Zabbix agent [synthetic]/vm.memory.utilization,5m)>{$MEMORY.UTIL.MAX}'
+        expression: 'min(/Linux by Zabbix agent - Synthetic/vm.memory.utilization,5m)>{$MEMORY.UTIL.MAX}'
         name: 'Linux: High memory utilization'
         event_name: 'Linux: High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)'
         priority: AVERAGE
         description: 'The system is running out of free memory.'
         dependencies:
         - name: 'Linux: Lack of available memory'
-          expression: 'max(/Linux by Zabbix agent [synthetic]/vm.memory.size[available],5m)<{$MEMORY.AVAILABLE.MIN} and last(/Linux by Zabbix agent [synthetic]/vm.memory.size[total])>0'
+          expression: 'max(/Linux by Zabbix agent - Synthetic/vm.memory.size[available],5m)<{$MEMORY.AVAILABLE.MIN} and last(/Linux by Zabbix agent - Synthetic/vm.memory.size[total])>0'
         tags:
         - tag: scope
           value: capacity
@@ -637,7 +637,7 @@ zabbix_export:
         value: system
       triggers:
       - uuid: 93594214371b4dc88b41663cad8537f0
-        expression: 'max(/Linux by Zabbix agent [synthetic]/zabbix[host,agent,available],{$AGENT.TIMEOUT})=0'
+        expression: 'max(/Linux by Zabbix agent - Synthetic/zabbix[host,agent,available],{$AGENT.TIMEOUT})=0'
         name: 'Linux: Zabbix agent is not available'
         event_name: 'Linux: Zabbix agent is not available (for {$AGENT.TIMEOUT})'
         priority: AVERAGE
@@ -780,9 +780,9 @@ zabbix_export:
           value: '{#IFNAME}'
         trigger_prototypes:
         - uuid: 4d7f18ca132340b885c0692464dc429f
-          expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2 and (last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#1)<>last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#2))'
+          expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2 and (last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#1)<>last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#2))'
           recovery_mode: RECOVERY_EXPRESSION
-          recovery_expression: 'last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2 or {$IFCONTROL:"{#IFNAME}"}=0'
+          recovery_expression: 'last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2 or {$IFCONTROL:"{#IFNAME}"}=0'
           name: 'Linux: Interface {#IFNAME}: Link down'
           opdata: 'Current state: {ITEM.LASTVALUE1}'
           priority: AVERAGE
@@ -843,15 +843,15 @@ zabbix_export:
       trigger_prototypes:
       - uuid: 2ffdc1d5a318492bb497facd263843bd
         expression: |
-          change(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])<0 and last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])>0
+          change(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])<0 and last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])>0
           and
-          (last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/type"])=6 or last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/type"])=1)
+          (last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/type"])=6 or last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/type"])=1)
           and
-          (last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2)
+          (last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2)
         recovery_mode: RECOVERY_EXPRESSION
         recovery_expression: |
-          (change(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])>0 and last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"],#2)>0) or
-          (last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2)
+          (change(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])>0 and last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"],#2)>0) or
+          (last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2)
         name: 'Linux: Interface {#IFNAME}: Ethernet has changed to lower speed than it was before'
         opdata: 'Current reported speed: {ITEM.LASTVALUE1}'
         priority: INFO
@@ -859,20 +859,20 @@ zabbix_export:
         manual_close: 'YES'
         dependencies:
         - name: 'Linux: Interface {#IFNAME}: Link down'
-          expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2 and (last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#1)<>last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#2))'
-          recovery_expression: 'last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2 or {$IFCONTROL:"{#IFNAME}"}=0'
+          expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2 and (last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#1)<>last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#2))'
+          recovery_expression: 'last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2 or {$IFCONTROL:"{#IFNAME}"}=0'
         tags:
         - tag: scope
           value: performance
       - uuid: f64186d30b4e4c4281fce84349cbd646
         expression: |
-          (avg(/Linux by Zabbix agent [synthetic]/net.if.in["{#IFNAME}"],15m)>({$IF.UTIL.MAX:"{#IFNAME}"}/100)*last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"]) or
-          avg(/Linux by Zabbix agent [synthetic]/net.if.out["{#IFNAME}"],15m)>({$IF.UTIL.MAX:"{#IFNAME}"}/100)*last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])) and
-          last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])>0
+          (avg(/Linux by Zabbix agent - Synthetic/net.if.in["{#IFNAME}"],15m)>({$IF.UTIL.MAX:"{#IFNAME}"}/100)*last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"]) or
+          avg(/Linux by Zabbix agent - Synthetic/net.if.out["{#IFNAME}"],15m)>({$IF.UTIL.MAX:"{#IFNAME}"}/100)*last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])) and
+          last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])>0
         recovery_mode: RECOVERY_EXPRESSION
         recovery_expression: |
-          avg(/Linux by Zabbix agent [synthetic]/net.if.in["{#IFNAME}"],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"]) and
-          avg(/Linux by Zabbix agent [synthetic]/net.if.out["{#IFNAME}"],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])
+          avg(/Linux by Zabbix agent - Synthetic/net.if.in["{#IFNAME}"],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"]) and
+          avg(/Linux by Zabbix agent - Synthetic/net.if.out["{#IFNAME}"],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])
         name: 'Linux: Interface {#IFNAME}: High bandwidth usage'
         event_name: 'Linux: Interface {#IFNAME}: High bandwidth usage (>{$IF.UTIL.MAX:"{#IFNAME}"}%)'
         opdata: 'In: {ITEM.LASTVALUE1}, out: {ITEM.LASTVALUE3}, speed: {ITEM.LASTVALUE2}'
@@ -881,19 +881,19 @@ zabbix_export:
         manual_close: 'YES'
         dependencies:
         - name: 'Linux: Interface {#IFNAME}: Link down'
-          expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2 and (last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#1)<>last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#2))'
-          recovery_expression: 'last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2 or {$IFCONTROL:"{#IFNAME}"}=0'
+          expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2 and (last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#1)<>last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#2))'
+          recovery_expression: 'last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2 or {$IFCONTROL:"{#IFNAME}"}=0'
         tags:
         - tag: scope
           value: performance
       - uuid: ad50aecf8e7746b2a85f24507f1d511d
         expression: |
-          min(/Linux by Zabbix agent [synthetic]/net.if.in["{#IFNAME}",errors],5m)>{$IF.ERRORS.WARN:"{#IFNAME}"}
-          or min(/Linux by Zabbix agent [synthetic]/net.if.out["{#IFNAME}",errors],5m)>{$IF.ERRORS.WARN:"{#IFNAME}"}
+          min(/Linux by Zabbix agent - Synthetic/net.if.in["{#IFNAME}",errors],5m)>{$IF.ERRORS.WARN:"{#IFNAME}"}
+          or min(/Linux by Zabbix agent - Synthetic/net.if.out["{#IFNAME}",errors],5m)>{$IF.ERRORS.WARN:"{#IFNAME}"}
         recovery_mode: RECOVERY_EXPRESSION
         recovery_expression: |
-          max(/Linux by Zabbix agent [synthetic]/net.if.in["{#IFNAME}",errors],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
-          and max(/Linux by Zabbix agent [synthetic]/net.if.out["{#IFNAME}",errors],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
+          max(/Linux by Zabbix agent - Synthetic/net.if.in["{#IFNAME}",errors],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
+          and max(/Linux by Zabbix agent - Synthetic/net.if.out["{#IFNAME}",errors],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
         name: 'Linux: Interface {#IFNAME}: High error rate'
         event_name: 'Linux: Interface {#IFNAME}: High error rate (>{$IF.ERRORS.WARN:"{#IFNAME}"} for 5m)'
         opdata: 'errors in: {ITEM.LASTVALUE1}, errors out: {ITEM.LASTVALUE2}'
@@ -902,8 +902,8 @@ zabbix_export:
         manual_close: 'YES'
         dependencies:
         - name: 'Linux: Interface {#IFNAME}: Link down'
-          expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2 and (last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#1)<>last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#2))'
-          recovery_expression: 'last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2 or {$IFCONTROL:"{#IFNAME}"}=0'
+          expression: '{$IFCONTROL:"{#IFNAME}"}=1 and last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2 and (last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#1)<>last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"],#2))'
+          recovery_expression: 'last(/Linux by Zabbix agent - Synthetic/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])<>2 or {$IFCONTROL:"{#IFNAME}"}=0'
         tags:
         - tag: scope
           value: availability
@@ -1088,7 +1088,7 @@ zabbix_export:
           value: raw
       trigger_prototypes:
       - uuid: eb6230f786d04b658ce62c30a9309a34
-        expression: 'min(/Linux by Zabbix agent [synthetic]/vfs.dev.read.await[{#DEVNAME}],15m) > {$VFS.DEV.READ.AWAIT.WARN:"{#DEVNAME}"} or min(/Linux by Zabbix agent [synthetic]/vfs.dev.write.await[{#DEVNAME}],15m) > {$VFS.DEV.WRITE.AWAIT.WARN:"{#DEVNAME}"}'
+        expression: 'min(/Linux by Zabbix agent - Synthetic/vfs.dev.read.await[{#DEVNAME}],15m) > {$VFS.DEV.READ.AWAIT.WARN:"{#DEVNAME}"} or min(/Linux by Zabbix agent - Synthetic/vfs.dev.write.await[{#DEVNAME}],15m) > {$VFS.DEV.WRITE.AWAIT.WARN:"{#DEVNAME}"}'
         name: 'Linux: {#DEVNAME}: Disk read/write request responses are too high'
         event_name: 'Linux: {#DEVNAME}: Disk read/write request responses are too high (read > {$VFS.DEV.READ.AWAIT.WARN:"{#DEVNAME}"} ms for 15m or write > {$VFS.DEV.WRITE.AWAIT.WARN:"{#DEVNAME}"} ms for 15m)'
         priority: WARNING
@@ -1138,7 +1138,7 @@ zabbix_export:
           value: '{#FSTYPE}'
         trigger_prototypes:
         - uuid: 115b2d37807f476faf6d02ef406acabd
-          expression: 'min(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent.inode[{#FSNAME},pfree],5m)<{$VFS.FS.INODE.PFREE.MIN.CRIT:"{#FSNAME}"}'
+          expression: 'min(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent.inode[{#FSNAME},pfree],5m)<{$VFS.FS.INODE.PFREE.MIN.CRIT:"{#FSNAME}"}'
           name: 'Linux: FS [{#FSNAME}]: Running out of free inodes'
           event_name: 'Linux: {#FSNAME}: Running out of free inodes (free < {$VFS.FS.INODE.PFREE.MIN.CRIT:"{#FSNAME}"}%)'
           opdata: 'Free inodes: {ITEM.LASTVALUE1}'
@@ -1150,7 +1150,7 @@ zabbix_export:
           - tag: scope
             value: performance
         - uuid: ea012c7295344ffe8c66f7ea54d81042
-          expression: 'min(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent.inode[{#FSNAME},pfree],5m)<{$VFS.FS.INODE.PFREE.MIN.WARN:"{#FSNAME}"}'
+          expression: 'min(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent.inode[{#FSNAME},pfree],5m)<{$VFS.FS.INODE.PFREE.MIN.WARN:"{#FSNAME}"}'
           name: 'Linux: FS [{#FSNAME}]: Running out of free inodes'
           event_name: 'Linux: FS [{#FSNAME}]: Running out of free inodes (free < {$VFS.FS.INODE.PFREE.MIN.WARN:"{#FSNAME}"}%)'
           opdata: 'Free inodes: {ITEM.LASTVALUE1}'
@@ -1158,7 +1158,7 @@ zabbix_export:
           description: 'Disk writing may fail if index nodes are exhausted, leading to error messages like "No space left on device" or "Disk is full", despite available free space.'
           dependencies:
           - name: 'Linux: FS [{#FSNAME}]: Running out of free inodes'
-            expression: 'min(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent.inode[{#FSNAME},pfree],5m)<{$VFS.FS.INODE.PFREE.MIN.CRIT:"{#FSNAME}"}'
+            expression: 'min(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent.inode[{#FSNAME},pfree],5m)<{$VFS.FS.INODE.PFREE.MIN.CRIT:"{#FSNAME}"}'
           tags:
           - tag: scope
             value: capacity
@@ -1205,7 +1205,7 @@ zabbix_export:
           value: '{#FSTYPE}'
         trigger_prototypes:
         - uuid: 9abccdfff8be4e14967ac917ca09afe1
-          expression: 'min(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent.size[{#FSNAME},pused],5m)>{$VFS.FS.PUSED.MAX.CRIT:"{#FSNAME}"}'
+          expression: 'min(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent.size[{#FSNAME},pused],5m)>{$VFS.FS.PUSED.MAX.CRIT:"{#FSNAME}"}'
           name: 'Linux: FS [{#FSNAME}]: Space is critically low'
           event_name: 'Linux: FS [{#FSNAME}]: Space is critically low (used > {$VFS.FS.PUSED.MAX.CRIT:"{#FSNAME}"}%, total {{?last(//vfs.fs.dependent.size[{#FSNAME},total])/1024/1024/1024}.fmtnum(1)}GB)'
           opdata: 'Space used: {{ITEM.LASTVALUE1}.fmtnum(1)}%'
@@ -1221,7 +1221,7 @@ zabbix_export:
           - tag: scope
             value: capacity
         - uuid: d6d348ea500c428da6ba718816c4b048
-          expression: 'min(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent.size[{#FSNAME},pused],5m)>{$VFS.FS.PUSED.MAX.WARN:"{#FSNAME}"}'
+          expression: 'min(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent.size[{#FSNAME},pused],5m)>{$VFS.FS.PUSED.MAX.WARN:"{#FSNAME}"}'
           name: 'Linux: FS [{#FSNAME}]: Space is low'
           event_name: 'Linux: FS [{#FSNAME}]: Space is low (used > {$VFS.FS.PUSED.MAX.WARN:"{#FSNAME}"}%, total {{?last(//vfs.fs.dependent.size[{#FSNAME},total])/1024/1024/1024}.fmtnum(1)}GB)'
           opdata: 'Space used: {{ITEM.LASTVALUE1}.fmtnum(1)}%'
@@ -1233,7 +1233,7 @@ zabbix_export:
           manual_close: 'YES'
           dependencies:
           - name: 'Linux: FS [{#FSNAME}]: Space is critically low'
-            expression: 'min(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent.size[{#FSNAME},pused],5m)>{$VFS.FS.PUSED.MAX.CRIT:"{#FSNAME}"}'
+            expression: 'min(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent.size[{#FSNAME},pused],5m)>{$VFS.FS.PUSED.MAX.CRIT:"{#FSNAME}"}'
           tags:
           - tag: scope
             value: availability
@@ -1326,9 +1326,9 @@ zabbix_export:
           value: '{#FSTYPE}'
         trigger_prototypes:
         - uuid: c8e2f67378d84b3ba687467bc6daf63a
-          expression: 'last(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent[{#FSNAME},readonly],#2)=0 and last(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent[{#FSNAME},readonly])=1'
+          expression: 'last(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent[{#FSNAME},readonly],#2)=0 and last(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent[{#FSNAME},readonly])=1'
           recovery_mode: RECOVERY_EXPRESSION
-          recovery_expression: 'last(/Linux by Zabbix agent [synthetic]/vfs.fs.dependent[{#FSNAME},readonly])=0'
+          recovery_expression: 'last(/Linux by Zabbix agent - Synthetic/vfs.fs.dependent[{#FSNAME},readonly])=0'
           name: 'Linux: FS [{#FSNAME}]: Filesystem has become read-only'
           priority: AVERAGE
           description: 'The filesystem has become read-only, possibly due to an I/O error. Available only for Zabbix agents 6.4 and higher.'
@@ -1623,7 +1623,7 @@ zabbix_export:
         newvalue: Up
   triggers:
   - uuid: ae5269e17d434927bfd6edc09a9a1f4d
-    expression: 'last(/Linux by Zabbix agent [synthetic]/proc.num)/last(/Linux by Zabbix agent [synthetic]/kernel.maxproc)*100>80'
+    expression: 'last(/Linux by Zabbix agent - Synthetic/proc.num)/last(/Linux by Zabbix agent - Synthetic/kernel.maxproc)*100>80'
     name: 'Linux: Getting closer to process limit'
     event_name: 'Linux: Getting closer to process limit (over 80% used)'
     opdata: '{ITEM.LASTVALUE1} active, {ITEM.LASTVALUE2} limit.'
@@ -1632,7 +1632,7 @@ zabbix_export:
     - tag: scope
       value: performance
   - uuid: f49fc01c5ac945d59455563bdbcc6469
-    expression: 'max(/Linux by Zabbix agent [synthetic]/system.swap.size[,pfree],5m)<{$SWAP.PFREE.MIN.WARN} and last(/Linux by Zabbix agent [synthetic]/system.swap.size[,total])>0'
+    expression: 'max(/Linux by Zabbix agent - Synthetic/system.swap.size[,pfree],5m)<{$SWAP.PFREE.MIN.WARN} and last(/Linux by Zabbix agent - Synthetic/system.swap.size[,total])>0'
     name: 'Linux: High swap space usage'
     event_name: 'Linux: High swap space usage (less than {$SWAP.PFREE.MIN.WARN}% free)'
     opdata: 'Free: {ITEM.LASTVALUE1}, total: {ITEM.LASTVALUE2}'
@@ -1640,14 +1640,14 @@ zabbix_export:
     description: 'If there is no swap configured, this trigger is ignored.'
     dependencies:
     - name: 'Linux: High memory utilization'
-      expression: 'min(/Linux by Zabbix agent [synthetic]/vm.memory.utilization,5m)>{$MEMORY.UTIL.MAX}'
+      expression: 'min(/Linux by Zabbix agent - Synthetic/vm.memory.utilization,5m)>{$MEMORY.UTIL.MAX}'
     - name: 'Linux: Lack of available memory'
-      expression: 'max(/Linux by Zabbix agent [synthetic]/vm.memory.size[available],5m)<{$MEMORY.AVAILABLE.MIN} and last(/Linux by Zabbix agent [synthetic]/vm.memory.size[total])>0'
+      expression: 'max(/Linux by Zabbix agent - Synthetic/vm.memory.size[available],5m)<{$MEMORY.AVAILABLE.MIN} and last(/Linux by Zabbix agent - Synthetic/vm.memory.size[total])>0'
     tags:
     - tag: scope
       value: capacity
   - uuid: 686470cef97f48f6b017e9fc7a078afe
-    expression: 'max(/Linux by Zabbix agent [synthetic]/vm.memory.size[available],5m)<{$MEMORY.AVAILABLE.MIN} and last(/Linux by Zabbix agent [synthetic]/vm.memory.size[total])>0'
+    expression: 'max(/Linux by Zabbix agent - Synthetic/vm.memory.size[available],5m)<{$MEMORY.AVAILABLE.MIN} and last(/Linux by Zabbix agent - Synthetic/vm.memory.size[total])>0'
     name: 'Linux: Lack of available memory'
     event_name: 'Linux: Lack of available memory (<{$MEMORY.AVAILABLE.MIN} of {ITEM.VALUE2})'
     opdata: 'Available: {ITEM.LASTVALUE1}, total: {ITEM.LASTVALUE2}'
@@ -1660,9 +1660,9 @@ zabbix_export:
       value: performance
   - uuid: 695f0c352377409d95aca3fe76d1cae2
     expression: |
-      min(/Linux by Zabbix agent [synthetic]/system.cpu.load[all,avg1],5m)/last(/Linux by Zabbix agent [synthetic]/system.cpu.num)>{$LOAD_AVG_PER_CPU.MAX.WARN}
-      and last(/Linux by Zabbix agent [synthetic]/system.cpu.load[all,avg5])>0
-      and last(/Linux by Zabbix agent [synthetic]/system.cpu.load[all,avg15])>0
+      min(/Linux by Zabbix agent - Synthetic/system.cpu.load[all,avg1],5m)/last(/Linux by Zabbix agent - Synthetic/system.cpu.num)>{$LOAD_AVG_PER_CPU.MAX.WARN}
+      and last(/Linux by Zabbix agent - Synthetic/system.cpu.load[all,avg5])>0
+      and last(/Linux by Zabbix agent - Synthetic/system.cpu.load[all,avg15])>0
     name: 'Linux: Load average is too high'
     event_name: 'Linux: Load average is too high (per CPU load over {$LOAD_AVG_PER_CPU.MAX.WARN} for 5m)'
     opdata: 'Load averages(1m 5m 15m): ({ITEM.LASTVALUE1} {ITEM.LASTVALUE3} {ITEM.LASTVALUE4}), # of CPUs: {ITEM.LASTVALUE2}'

@@ -12,7 +12,7 @@ Usage:
 Transformation applied:
   - Items/discovery rules whose type is ZABBIX_ACTIVE, ZABBIX_PASSIVE,
     ZABBIX_AGENT, or absent (implicit passive agent) are converted to TRAP.
-  - Template name gets " [synthetic]" appended so it doesn't clash with the
+  - Template name gets " - Synthetic" appended so it doesn't clash with the
     built-in original.
 """
 # pylint: disable=duplicate-code  # standalone script; login pattern mirrors main.py by design
@@ -96,7 +96,7 @@ def _transform(yaml_text: str, source_name: str) -> str:
     result = _inject_trap_if_missing(result, "            ")
 
     # Step 3: rename template to avoid clashing with the built-in original.
-    result = result.replace(source_name, f"{source_name} [synthetic]")
+    result = result.replace(source_name, f"{source_name} - Synthetic")
     return result
 
 

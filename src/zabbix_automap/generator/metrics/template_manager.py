@@ -11,15 +11,15 @@ _TEMPLATE_DIR = Path(__file__).parent.parent / "templates"
 
 _TEMPLATES: dict[str, tuple[str, Path]] = {
     "linux": (
-        "Linux by Zabbix agent [synthetic]",
+        "Linux by Zabbix agent - Synthetic",
         _TEMPLATE_DIR / "linux_synthetic.yaml",
     ),
     "windows": (
-        "Windows by Zabbix agent [synthetic]",
+        "Windows by Zabbix agent - Synthetic",
         _TEMPLATE_DIR / "windows_synthetic.yaml",
     ),
     "snmp": (
-        "MikroTik by SNMP [synthetic]",
+        "MikroTik by SNMP - Synthetic",
         _TEMPLATE_DIR / "snmp_synthetic.yaml",
     ),
 }

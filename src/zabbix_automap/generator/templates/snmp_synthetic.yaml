@@ -5,13 +5,13 @@ zabbix_export:
     name: 'Templates/Network devices'
   templates:
   - uuid: b2c3d4e5f6a74b8c9d0e1f2a3b4c5d6e
-    template: 'MikroTik by SNMP [synthetic]'
-    name: 'MikroTik by SNMP [synthetic]'
+    template: 'MikroTik by SNMP - Synthetic'
+    name: 'MikroTik by SNMP - Synthetic'
     description: 'Synthetic MikroTik SNMP template for zabbix-automap test data generation.'
     groups:
     - name: 'Templates/Network devices'
     items:
-    - uuid: c3d4e5f6a7b84c9d0e1f2a3b4c5d6e7f
+    - uuid: 378619d013354a1d9948a13073acfb84
       name: 'System description'
       type: TRAP
       key: 'system.descr[sysDescr.0]'
@@ -20,7 +20,7 @@ zabbix_export:
       tags:
       - tag: component
         value: system
-    - uuid: d4e5f6a7b8c94d0e1f2a3b4c5d6e7f8a
+    - uuid: 584335f0b1ec4e448994d189cbdbdc21
       name: 'System uptime'
       type: TRAP
       key: 'system.net.uptime[sysUpTime.0]'
@@ -29,7 +29,7 @@ zabbix_export:
       tags:
       - tag: component
         value: system
-    - uuid: e5f6a7b8c9d04e1f2a3b4c5d6e7f8a9b
+    - uuid: 97bbe5cd1d78453a828fda43227d5430
       name: 'RouterOS version'
       type: TRAP
       key: 'system.sw.os[mtxrLicVersion.0]'
@@ -38,7 +38,7 @@ zabbix_export:
       tags:
       - tag: component
         value: system
-    - uuid: f6a7b8c9d0e14f2a3b4c5d6e7f8a9b0c
+    - uuid: ea8975380b404fbc89f09acff3d87eb4
       name: 'Memory utilization'
       type: TRAP
       key: 'vm.memory.util[memoryUsedPercentage.Memory]'
@@ -48,14 +48,14 @@ zabbix_export:
       - tag: component
         value: memory
       triggers:
-      - uuid: a7b8c9d0e1f24a3b4c5d6e7f8a9b0c1d
-        expression: 'last(/MikroTik by SNMP [synthetic]/vm.memory.util[memoryUsedPercentage.Memory])>90'
+      - uuid: c02807d21d724065bd3b1555f01319ab
+        expression: 'last(/MikroTik by SNMP - Synthetic/vm.memory.util[memoryUsedPercentage.Memory])>90'
         name: 'High memory utilization on {HOST.NAME}'
         priority: AVERAGE
         tags:
         - tag: scope
           value: performance
-    - uuid: b8c9d0e1f2a34b4c5d6e7f8a9b0c1d2e
+    - uuid: caab65713f4b4f36a3e95d29b99b3960
       name: 'CPU utilization'
       type: TRAP
       key: 'system.cpu.util[hrProcessorLoad.0]'
@@ -65,14 +65,14 @@ zabbix_export:
       - tag: component
         value: cpu
       triggers:
-      - uuid: c9d0e1f2a3b44c5d6e7f8a9b0c1d2e3f
-        expression: 'last(/MikroTik by SNMP [synthetic]/system.cpu.util[hrProcessorLoad.0])>85'
+      - uuid: 64aa7ec8cd7c402a945e2c9f5bc76593
+        expression: 'last(/MikroTik by SNMP - Synthetic/system.cpu.util[hrProcessorLoad.0])>85'
         name: 'High CPU utilization on {HOST.NAME}'
         priority: AVERAGE
         tags:
         - tag: scope
           value: performance
-    - uuid: d0e1f2a3b4c54d6e7f8a9b0c1d2e3f4a
+    - uuid: 79a8a7203fc7435d9b6489c4408c9cad
       name: 'ether1 inbound traffic'
       type: TRAP
       key: 'net.if.in[ether1]'
@@ -99,14 +99,14 @@ zabbix_export:
       - tag: component
         value: network
       triggers:
-      - uuid: a3b4c5d6e7f84a9b0c1d2e3f4a5b6c7d
-        expression: 'last(/MikroTik by SNMP [synthetic]/net.if.status[ether1])=2'
+      - uuid: 70fc89702d964a35aafdc24125a17b77
+        expression: 'last(/MikroTik by SNMP - Synthetic/net.if.status[ether1])=2'
         name: 'ether1 link down on {HOST.NAME}'
         priority: HIGH
         tags:
         - tag: scope
           value: availability
-    - uuid: b4c5d6e7f8a94b0c1d2e3f4a5b6c7d8e
+    - uuid: 890c1deaa4014ec595829b6fad10b897
       name: 'ether2 inbound traffic'
       type: TRAP
       key: 'net.if.in[ether2]'
@@ -115,7 +115,7 @@ zabbix_export:
       tags:
       - tag: component
         value: network
-    - uuid: c5d6e7f8a9b04c1d2e3f4a5b6c7d8e9f
+    - uuid: 7e15ab95c8904685bfdcd8913b93ae22
       name: 'ether2 outbound traffic'
       type: TRAP
       key: 'net.if.out[ether2]'
@@ -124,7 +124,7 @@ zabbix_export:
       tags:
       - tag: component
         value: network
-    - uuid: d6e7f8a9b0c14d2e3f4a5b6c7d8e9f0a
+    - uuid: a2dd1fe05b6e4cdf8a9c0aef4bf686e0
       name: 'ether2 link status'
       type: TRAP
       key: 'net.if.status[ether2]'
@@ -133,8 +133,8 @@ zabbix_export:
       - tag: component
         value: network
       triggers:
-      - uuid: e7f8a9b0c1d24e3f4a5b6c7d8e9f0a1b
-        expression: 'last(/MikroTik by SNMP [synthetic]/net.if.status[ether2])=2'
+      - uuid: dcde0b8e105e4e73a7ad37653ae00358
+        expression: 'last(/MikroTik by SNMP - Synthetic/net.if.status[ether2])=2'
         name: 'ether2 link down on {HOST.NAME}'
         priority: HIGH
         tags:
