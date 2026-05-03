@@ -16,7 +16,7 @@ from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.presets.topology import TopologyBuilder
-from zabbix_automap.layout.engine import compute_layout
+from zabbix_automap.layout.adaptive import AdaptiveLayoutEngine
 from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
 
 app = typer.Typer(help="Auto-generate Zabbix network maps from host metadata.")
@@ -62,7 +62,7 @@ def build_map(
     typer.echo(f"  {len(hosts)} hosts collected.")
 
     tree = build_tree(hosts, cfg.grouping, cfg.connectivity)
-    compute_layout(tree, cfg.layout)
+    result = AdaptiveLayoutEngine().compute(tree, cfg.layout, cfg.map)
 
     zapi = _connect(cfg)
     try:
@@ -71,9 +71,9 @@ def build_map(
         )
         if cfg.map.generate_global:
             typer.echo("Rendering global map...")
-            renderer.render_global(tree)
+            renderer.render_global(tree, result)
         typer.echo("Rendering hierarchical maps...")
-        renderer.render_hierarchical(tree)
+        renderer.render_hierarchical(tree, result)
         typer.echo("Done.")
     finally:
         zapi.logout()
