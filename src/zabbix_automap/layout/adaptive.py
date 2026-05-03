@@ -56,4 +56,40 @@ class AdaptiveLayoutEngine:
         layout_cfg: LayoutConfig,
         map_cfg: MapConfig,
     ) -> AdaptiveResult:
-        raise NotImplementedError
+        map_w, map_h = map_cfg.width, map_cfg.height
+        padding = layout_cfg.padding
+
+        for icon_size in reversed(ICON_SIZES):
+            sized_cfg = layout_cfg.model_copy(update={"host_size": icon_size})
+            compute_layout(tree, sized_cfg)
+            scale = min(map_w / tree.root.width, map_h / tree.root.height)
+            threshold = icon_size / (icon_size + padding)
+            if scale >= threshold:
+                return AdaptiveResult(
+                    host_size=icon_size,
+                    scale=scale,
+                    map_width=map_w,
+                    map_height=map_h,
+                    overflow=False,
+                )
+
+        # Overflow: last loop iteration left tree laid out at 24px.
+        min_w, min_h = tree.root.width, tree.root.height
+        scale_at_24 = min(map_w / min_w, map_h / min_h)
+        logger.warning(
+            "Map overflow: scale=%.2f with 24px icons — icons will overlap. "
+            "Min safe canvas: %dx%d. Set map.auto_size: true or increase "
+            "map.width/map.height.",
+            scale_at_24,
+            min_w,
+            min_h,
+        )
+        return AdaptiveResult(
+            host_size=24,
+            scale=scale_at_24,
+            map_width=map_w,
+            map_height=map_h,
+            overflow=True,
+            min_safe_width=min_w,
+            min_safe_height=min_h,
+        )

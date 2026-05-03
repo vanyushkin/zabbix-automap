@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 import pytest
 
 from tests.conftest import make_host
@@ -108,3 +110,117 @@ def test_mode_b_host_size_matches_layout_config() -> None:
     tree = _make_tree(host_count=5)
     result = engine.compute(tree, LayoutConfig(padding=40, host_size=96), MapConfig(auto_size=True))
     assert result.host_size == 96
+
+
+# ── Mode A — fixed canvas ───────────────────────────────────────────────────────
+#
+# Geometry reference (default LayoutConfig: padding=40, max_columns=6,
+#   min_container_width=200, min_container_height=150):
+#
+#   For N hosts (all Russia), icon_size px:
+#     cols = min(N, 6), rows = ceil(N/6)
+#     Russia.width  = cols*(icon_size+40) + 80
+#     Russia.height = rows*(icon_size+40) + 80
+#     root.width    = Russia.width  + 80
+#     root.height   = Russia.height + 80
+#
+#   scale = min(map_w / root.width, map_h / root.height)
+#   threshold(icon) = icon / (icon + 40)
+
+
+def test_mode_a_small_topology_big_canvas_uses_large_icon() -> None:
+    """5 hosts on 1920×1080 → icon=128, scale > 1.0.
+    root.width=1000, root.height=328; scale=min(1.92,3.29)=1.92 > threshold=0.762."""
+    engine = AdaptiveLayoutEngine()
+    tree = _make_tree(host_count=5)
+    result = engine.compute(
+        tree,
+        LayoutConfig(padding=40, host_size=48),
+        MapConfig(auto_size=False, width=1920, height=1080),
+    )
+    assert result.host_size == 128
+    assert result.scale > 1.0
+    assert result.overflow is False
+
+
+def test_mode_a_scale_satisfies_no_overlap_threshold() -> None:
+    """For any non-overflow result: scale >= icon / (icon + padding)."""
+    engine = AdaptiveLayoutEngine()
+    tree = _make_tree(host_count=10)
+    result = engine.compute(
+        tree,
+        LayoutConfig(padding=40, host_size=48),
+        MapConfig(auto_size=False, width=1920, height=1080),
+    )
+    if not result.overflow:
+        threshold = result.host_size / (result.host_size + 40)
+        assert result.scale >= threshold
+
+
+def test_mode_a_large_topology_small_canvas_uses_24px() -> None:
+    """60 hosts on 400×315 → icon=24, no overlap (scale=0.375 == threshold=0.375).
+    root.width=584, root.height=840; scale=min(0.685,0.375)=0.375."""
+    engine = AdaptiveLayoutEngine()
+    tree = _make_tree(host_count=60)
+    result = engine.compute(
+        tree,
+        LayoutConfig(padding=40, host_size=48),
+        MapConfig(auto_size=False, width=400, height=315),
+    )
+    assert result.host_size == 24
+    assert result.overflow is False
+
+
+def test_mode_a_overflow_sets_flag_and_min_safe_dims() -> None:
+    """200 hosts on 200×150 → overflow (scale≈0.064, threshold=0.375).
+    min_safe_width=544, min_safe_height=2416."""
+    engine = AdaptiveLayoutEngine()
+    tree = _make_tree(host_count=200)
+    result = engine.compute(
+        tree,
+        LayoutConfig(padding=40, host_size=48),
+        MapConfig(auto_size=False, width=200, height=150),
+    )
+    assert result.overflow is True
+    assert result.host_size == 24
+    assert result.min_safe_width > 200
+    assert result.min_safe_height > 150
+
+
+def test_mode_a_overflow_min_safe_zero_when_no_overflow() -> None:
+    engine = AdaptiveLayoutEngine()
+    tree = _make_tree(host_count=5)
+    result = engine.compute(
+        tree,
+        LayoutConfig(padding=40, host_size=48),
+        MapConfig(auto_size=False, width=1920, height=1080),
+    )
+    assert result.overflow is False
+    assert result.min_safe_width == 0
+    assert result.min_safe_height == 0
+
+
+def test_mode_a_overflow_logs_warning(caplog: pytest.LogCaptureFixture) -> None:
+    engine = AdaptiveLayoutEngine()
+    tree = _make_tree(host_count=200)
+    with caplog.at_level(logging.WARNING, logger="zabbix_automap.layout.adaptive"):
+        result = engine.compute(
+            tree,
+            LayoutConfig(padding=40, host_size=48),
+            MapConfig(auto_size=False, width=200, height=150),
+        )
+    assert result.overflow is True
+    assert "overflow" in caplog.text.lower()
+
+
+def test_mode_a_uses_map_cfg_dims_not_result_dims() -> None:
+    """Mode A result.map_width/height match map_cfg, not tree dims."""
+    engine = AdaptiveLayoutEngine()
+    tree = _make_tree(host_count=5)
+    result = engine.compute(
+        tree,
+        LayoutConfig(padding=40, host_size=48),
+        MapConfig(auto_size=False, width=800, height=600),
+    )
+    assert result.map_width == 800
+    assert result.map_height == 600
