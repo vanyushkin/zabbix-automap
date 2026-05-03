@@ -21,7 +21,7 @@ from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
 from zabbix_automap.generator.presets.topology import TopologyBuilder
-from zabbix_automap.layout.engine import compute_layout
+from zabbix_automap.layout.adaptive import AdaptiveLayoutEngine
 from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
 
 _ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8080")
@@ -69,11 +69,11 @@ def generated_maps(zapi: ZabbixAPI, app_config: AppConfig) -> Generator[dict[str
 
     hosts = collect_hosts(app_config.zabbix, app_config.connectivity)
     tree = build_tree(hosts, app_config.grouping, app_config.connectivity)
-    compute_layout(tree, app_config.layout)
+    result = AdaptiveLayoutEngine().compute(tree, app_config.layout, app_config.map)
 
     renderer = ZabbixSysmapRenderer(zapi=zapi, map_cfg=app_config.map, layout_cfg=app_config.layout)
-    renderer.render_global(tree)
-    renderer.render_hierarchical(tree)
+    renderer.render_global(tree, result)
+    renderer.render_hierarchical(tree, result)
 
     all_maps: list[dict[str, str]] = zapi.map.get(output=["sysmapid", "name"])
     prefix = app_config.map.name_prefix

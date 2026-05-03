@@ -9,6 +9,7 @@ map:
   name_prefix: "automap"
   width: 1920
   height: 1080
+  auto_size: false   # true: compute canvas from topology (scale=1.0, no overflow possible)
   update_existing: true
   generate_global: true
   global_map_name: "Network Global"
