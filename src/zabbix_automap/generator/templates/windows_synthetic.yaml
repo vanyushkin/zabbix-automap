@@ -802,45 +802,6 @@ zabbix_export:
               tags:
                 - tag: scope
                   value: availability
-          graph_prototypes:
-            - uuid: 5cbfad75590746718cf4eabbeeea43f3
-              name: 'Interface {#IFNAME}({#IFALIAS}): Network traffic'
-              graph_items:
-                - drawtype: GRADIENT_LINE
-                  color: 199C0D
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'net.if.in["{#IFGUID}"]'
-                - sortorder: '1'
-                  drawtype: BOLD_LINE
-                  color: F63100
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'net.if.out["{#IFGUID}"]'
-                - sortorder: '2'
-                  color: 00611C
-                  yaxisside: RIGHT
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'net.if.out["{#IFGUID}",errors]'
-                - sortorder: '3'
-                  color: F7941D
-                  yaxisside: RIGHT
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'net.if.in["{#IFGUID}",errors]'
-                - sortorder: '4'
-                  color: FC6EA3
-                  yaxisside: RIGHT
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'net.if.out["{#IFGUID}",dropped]'
-                - sortorder: '5'
-                  color: 6C59DC
-                  yaxisside: RIGHT
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'net.if.in["{#IFGUID}",dropped]'
           master_item:
             key: 'wmi.getall[root\cimv2,"select Name,Description,NetConnectionID,Speed,AdapterTypeId,NetConnectionStatus,GUID from win32_networkadapter where PhysicalAdapter=True and NetConnectionStatus>0"]'
           preprocessing:
@@ -1000,59 +961,6 @@ zabbix_export:
                   value: storage
                 - tag: disk
                   value: '{#DEVNAME}'
-          graph_prototypes:
-            - uuid: 6d37f811023b4f65a071b1deb9b1b8ec
-              name: '{#DEVNAME}: Disk average queue length'
-              graph_items:
-                - color: 199C0D
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk Read Queue Length",60]'
-                - sortorder: '1'
-                  color: F63100
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk Write Queue Length",60]'
-            - uuid: f54bdfb7e0c7471f80b8ca599bc4f904
-              name: '{#DEVNAME}: Disk average waiting time'
-              graph_items:
-                - color: 199C0D
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk sec/Read",60]'
-                - sortorder: '1'
-                  drawtype: GRADIENT_LINE
-                  color: F63100
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk sec/Write",60]'
-            - uuid: 339a20ba0d3f4ba4a05aee0611124819
-              name: '{#DEVNAME}: Disk read/write rates'
-              graph_items:
-                - color: 199C0D
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Disk Reads/sec",60]'
-                - sortorder: '1'
-                  drawtype: GRADIENT_LINE
-                  color: F63100
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Disk Writes/sec",60]'
-            - uuid: bc71dc24634742028a5c8384dcaa0f32
-              name: '{#DEVNAME}: Disk utilization and queue'
-              graph_items:
-                - color: 199C0D
-                  yaxisside: RIGHT
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Current Disk Queue Length",60]'
-                - sortorder: '1'
-                  drawtype: GRADIENT_LINE
-                  color: F63100
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\% Idle Time",60]'
           preprocessing:
             - type: STR_REPLACE
               parameters:
@@ -1259,45 +1167,6 @@ zabbix_export:
                   value: '{#FSNAME}'
                 - tag: fstype
                   value: '{#FSTYPE}'
-          graph_prototypes:
-            - uuid: b948d7a79a974b2b9f5d32c4a19d7410
-              name: 'FS [{#FSLABEL}({#FSNAME})]: Space usage graph, in %'
-              width: '600'
-              height: '340'
-              ymin_type_1: FIXED
-              ymax_type_1: FIXED
-              graph_items:
-                - drawtype: FILLED_REGION
-                  color: F63100
-                  calc_fnc: ALL
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'vfs.fs.dependent.size[{#FSNAME},pused]'
-            - uuid: f80e47b8d4db4c378f25056c02b72382
-              name: 'FS [{#FSLABEL}({#FSNAME})]: Space utilization chart'
-              width: '600'
-              height: '340'
-              type: PIE
-              show_3d: 'YES'
-              graph_items:
-                - color: '787878'
-                  calc_fnc: LAST
-                  type: GRAPH_SUM
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'vfs.fs.dependent.size[{#FSNAME},total]'
-                - sortorder: '1'
-                  color: F63100
-                  calc_fnc: LAST
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'vfs.fs.dependent.size[{#FSNAME},used]'
-                - sortorder: '2'
-                  color: 199C09
-                  calc_fnc: LAST
-                  item:
-                    host: 'Windows by Zabbix agent [synthetic]'
-                    key: 'vfs.fs.dependent.size[{#FSNAME},free]'
           master_item:
             key: vfs.fs.get
           lld_macro_paths:
@@ -1445,189 +1314,10 @@ zabbix_export:
         - macro: '{$VFS.FS.PUSED.MAX.WARN}'
           value: '80'
           description: 'The warning threshold of the filesystem utilization.'
-      dashboards:
-        - uuid: 4959d0164ef44866a529ba390a997666
-          name: Filesystems
-          pages:
-            - name: Overview
-              widgets:
-                - type: graphprototype
-                  width: '72'
-                  height: '5'
-                  fields:
-                    - type: INTEGER
-                      name: columns
-                      value: '3'
-                    - type: GRAPH_PROTOTYPE
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: 'FS [{#FSLABEL}({#FSNAME})]: Space utilization chart'
-                    - type: STRING
-                      name: reference
-                      value: AAAEB
-                - type: graphprototype
-                  'y': '5'
-                  width: '72'
-                  height: '5'
-                  fields:
-                    - type: INTEGER
-                      name: columns
-                      value: '1'
-                    - type: GRAPH_PROTOTYPE
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: 'FS [{#FSLABEL}({#FSNAME})]: Space usage graph, in %'
-                    - type: STRING
-                      name: reference
-                      value: AAAEC
-        - uuid: 49212562a208434d9766aa82240230fd
-          name: 'Network interfaces'
-          pages:
-            - name: Overview
-              widgets:
-                - type: graphprototype
-                  width: '72'
-                  height: '5'
-                  fields:
-                    - type: INTEGER
-                      name: columns
-                      value: '1'
-                    - type: GRAPH_PROTOTYPE
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: 'Interface {#IFNAME}({#IFALIAS}): Network traffic'
-                    - type: STRING
-                      name: reference
-                      value: AAAAI
-        - uuid: 5f494fac9dc94bf3827b67ea212240f2
-          name: 'System performance'
-          pages:
-            - widgets:
-                - type: graph
-                  width: '36'
-                  height: '5'
-                  fields:
-                    - type: GRAPH
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: 'Windows: CPU usage'
-                    - type: STRING
-                      name: reference
-                      value: AAAAA
-                - type: graph
-                  'y': '5'
-                  width: '36'
-                  height: '5'
-                  fields:
-                    - type: GRAPH
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: 'Windows: Memory utilization'
-                    - type: STRING
-                      name: reference
-                      value: AAAAC
-                - type: graphprototype
-                  'y': '10'
-                  width: '72'
-                  height: '5'
-                  fields:
-                    - type: INTEGER
-                      name: columns
-                      value: '3'
-                    - type: GRAPH_PROTOTYPE
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: 'FS [{#FSLABEL}({#FSNAME})]: Space utilization chart'
-                    - type: STRING
-                      name: reference
-                      value: AAAEA
-                - type: graphprototype
-                  'y': '15'
-                  width: '72'
-                  height: '5'
-                  fields:
-                    - type: INTEGER
-                      name: columns
-                      value: '1'
-                    - type: GRAPH_PROTOTYPE
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: '{#DEVNAME}: Disk read/write rates'
-                    - type: STRING
-                      name: reference
-                      value: AAAAF
-                - type: graphprototype
-                  'y': '20'
-                  width: '72'
-                  height: '5'
-                  fields:
-                    - type: INTEGER
-                      name: columns
-                      value: '1'
-                    - type: GRAPH_PROTOTYPE
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: '{#DEVNAME}: Disk utilization and queue'
-                    - type: STRING
-                      name: reference
-                      value: AAAAG
-                - type: graphprototype
-                  'y': '25'
-                  width: '72'
-                  height: '5'
-                  fields:
-                    - type: INTEGER
-                      name: columns
-                      value: '1'
-                    - type: GRAPH_PROTOTYPE
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: 'Interface {#IFNAME}({#IFALIAS}): Network traffic'
-                    - type: STRING
-                      name: reference
-                      value: AAAAH
-                - type: graph
-                  x: '36'
-                  width: '36'
-                  height: '5'
-                  fields:
-                    - type: ITEM
-                      name: itemid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        key: 'perf_counter_en["\System\Processor Queue Length"]'
-                    - type: STRING
-                      name: reference
-                      value: AAAAB
-                    - type: INTEGER
-                      name: source_type
-                      value: '1'
-                - type: graph
-                  x: '36'
-                  'y': '5'
-                  width: '36'
-                  height: '5'
-                  fields:
-                    - type: GRAPH
-                      name: graphid.0
-                      value:
-                        host: 'Windows by Zabbix agent [synthetic]'
-                        name: 'Windows: Swap usage'
-                    - type: STRING
-                      name: reference
-                      value: AAAAD
       valuemaps:
         - uuid: 9b087b9bfa09434ea0d0b5c32577abcc
           name: 'Win32_NetworkAdapter::AdapterTypeId'
+          type: TRAP
           mappings:
             - value: '0'
               newvalue: 'Ethernet 802.3'
@@ -1659,6 +1349,7 @@ zabbix_export:
               newvalue: '1394'
         - uuid: 7e549195e83446228db8bf1101bea83d
           name: 'Win32_NetworkAdapter::NetConnectionStatus'
+          type: TRAP
           mappings:
             - value: '0'
               newvalue: Disconnected
@@ -1688,6 +1379,7 @@ zabbix_export:
               newvalue: 'Credentials Required'
         - uuid: 3f685167f97c492598ad445fc938560f
           name: 'Windows service state'
+          type: TRAP
           mappings:
             - value: '0'
               newvalue: Running
@@ -1709,6 +1401,7 @@ zabbix_export:
               newvalue: 'No such service'
         - uuid: c80233756c9d43769f334d632da07b8c
           name: zabbix.host.available
+          type: TRAP
           mappings:
             - value: '0'
               newvalue: 'not available'
@@ -1718,6 +1411,7 @@ zabbix_export:
               newvalue: unknown
         - uuid: 5d3e53f3090448c7aaf081eb32b28ced
           name: 'Zabbix agent ping status'
+          type: TRAP
           mappings:
             - value: '1'
               newvalue: Up
@@ -1747,63 +1441,3 @@ zabbix_export:
       tags:
         - tag: scope
           value: performance
-  graphs:
-    - uuid: 02ec085b49614b30a45287a7e88a8da1
-      name: 'Windows: CPU jumps'
-      graph_items:
-        - color: 199C0D
-          item:
-            host: 'Windows by Zabbix agent [synthetic]'
-            key: 'perf_counter_en["\System\Context Switches/sec"]'
-        - sortorder: '1'
-          color: F63100
-          item:
-            host: 'Windows by Zabbix agent [synthetic]'
-            key: 'perf_counter_en["\Processor Information(_total)\% Interrupt Time"]'
-    - uuid: 0c2db401fe574282ab0beb6955049330
-      name: 'Windows: CPU usage'
-      type: STACKED
-      ymin_type_1: FIXED
-      ymax_type_1: FIXED
-      graph_items:
-        - color: 199C0D
-          item:
-            host: 'Windows by Zabbix agent [synthetic]'
-            key: 'perf_counter_en["\Processor Information(_total)\% User Time"]'
-        - sortorder: '1'
-          color: F63100
-          item:
-            host: 'Windows by Zabbix agent [synthetic]'
-            key: 'perf_counter_en["\Processor Information(_total)\% Privileged Time"]'
-    - uuid: 5de711b16f3845659289483f6deb4761
-      name: 'Windows: CPU utilization'
-      ymin_type_1: FIXED
-      ymax_type_1: FIXED
-      graph_items:
-        - drawtype: GRADIENT_LINE
-          color: 199C0D
-          item:
-            host: 'Windows by Zabbix agent [synthetic]'
-            key: system.cpu.util
-    - uuid: 1b86c8f6fe3343e6838c5d02f4f64b2b
-      name: 'Windows: Memory utilization'
-      ymin_type_1: FIXED
-      ymax_type_1: FIXED
-      graph_items:
-        - drawtype: GRADIENT_LINE
-          color: 199C0D
-          item:
-            host: 'Windows by Zabbix agent [synthetic]'
-            key: vm.memory.util
-    - uuid: 518f6bcdcefc4cf493244798ccd09ec1
-      name: 'Windows: Swap usage'
-      graph_items:
-        - color: 199C0D
-          item:
-            host: 'Windows by Zabbix agent [synthetic]'
-            key: system.swap.free
-        - sortorder: '1'
-          color: F63100
-          item:
-            host: 'Windows by Zabbix agent [synthetic]'
-            key: 'system.swap.size[,total]'
