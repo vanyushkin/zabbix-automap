@@ -1580,7 +1580,6 @@ zabbix_export:
       dashboards:
         - uuid: c689ad3115fd46a4b927d1f70ee2e5a4
           name: Filesystems
-          type: TRAP
           pages:
             - name: Overview
               widgets:
@@ -1617,7 +1616,6 @@ zabbix_export:
                       value: AAAEC
         - uuid: 14aa11c326a54ec390d4c209d30cc741
           name: 'Network interfaces'
-          type: TRAP
           pages:
             - name: Overview
               widgets:
@@ -1638,7 +1636,6 @@ zabbix_export:
                       value: AAAAJ
         - uuid: e9ca2f8e715f428b8edc0129aa0c79de
           name: 'System performance'
-          type: TRAP
           pages:
             - widgets:
                 - type: graph
@@ -1776,7 +1773,6 @@ zabbix_export:
       valuemaps:
         - uuid: 8c048c6cca8248f2860c208e8db0f59e
           name: ifOperStatus
-          type: TRAP
           mappings:
             - value: '0'
               newvalue: unknown
@@ -1794,7 +1790,6 @@ zabbix_export:
               newvalue: up
         - uuid: 044df261808442a8af9e5cda0acaa6a5
           name: 'Linux::Interface protocol types'
-          type: TRAP
           mappings:
             - value: '0'
               newvalue: 'from KA9Q: NET/ROM pseudo'
@@ -1926,7 +1921,6 @@ zabbix_export:
               newvalue: 'Vsock monitor header'
         - uuid: 5488e5d78d704b78aee60c60414ce0c3
           name: zabbix.host.available
-          type: TRAP
           mappings:
             - value: '0'
               newvalue: 'not available'
@@ -1936,7 +1930,6 @@ zabbix_export:
               newvalue: unknown
         - uuid: 64faba3a883241a88da8833970ac3ab0
           name: 'Zabbix agent ping status'
-          type: TRAP
           mappings:
             - value: '1'
               newvalue: Up

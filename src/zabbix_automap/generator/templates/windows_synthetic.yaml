@@ -1448,7 +1448,6 @@ zabbix_export:
       dashboards:
         - uuid: 4959d0164ef44866a529ba390a997666
           name: Filesystems
-          type: TRAP
           pages:
             - name: Overview
               widgets:
@@ -1485,7 +1484,6 @@ zabbix_export:
                       value: AAAEC
         - uuid: 49212562a208434d9766aa82240230fd
           name: 'Network interfaces'
-          type: TRAP
           pages:
             - name: Overview
               widgets:
@@ -1506,7 +1504,6 @@ zabbix_export:
                       value: AAAAI
         - uuid: 5f494fac9dc94bf3827b67ea212240f2
           name: 'System performance'
-          type: TRAP
           pages:
             - widgets:
                 - type: graph
@@ -1631,7 +1628,6 @@ zabbix_export:
       valuemaps:
         - uuid: 9b087b9bfa09434ea0d0b5c32577abcc
           name: 'Win32_NetworkAdapter::AdapterTypeId'
-          type: TRAP
           mappings:
             - value: '0'
               newvalue: 'Ethernet 802.3'
@@ -1663,7 +1659,6 @@ zabbix_export:
               newvalue: '1394'
         - uuid: 7e549195e83446228db8bf1101bea83d
           name: 'Win32_NetworkAdapter::NetConnectionStatus'
-          type: TRAP
           mappings:
             - value: '0'
               newvalue: Disconnected
@@ -1693,7 +1688,6 @@ zabbix_export:
               newvalue: 'Credentials Required'
         - uuid: 3f685167f97c492598ad445fc938560f
           name: 'Windows service state'
-          type: TRAP
           mappings:
             - value: '0'
               newvalue: Running
@@ -1715,7 +1709,6 @@ zabbix_export:
               newvalue: 'No such service'
         - uuid: c80233756c9d43769f334d632da07b8c
           name: zabbix.host.available
-          type: TRAP
           mappings:
             - value: '0'
               newvalue: 'not available'
@@ -1725,7 +1718,6 @@ zabbix_export:
               newvalue: unknown
         - uuid: 5d3e53f3090448c7aaf081eb32b28ced
           name: 'Zabbix agent ping status'
-          type: TRAP
           mappings:
             - value: '1'
               newvalue: Up
