@@ -13,7 +13,7 @@ from zabbix_automap.config.schema import (
 )
 from zabbix_automap.layout.engine import compute_layout
 from zabbix_automap.models import HierarchyTree
-from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
+from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer, _icon_name
 
 
 def _map_cfg(**kw: Any) -> MapConfig:
@@ -93,6 +93,22 @@ def test_existing_map_updated_not_duplicated() -> None:
     mock_zapi.map.update.assert_called_once()
     payload = mock_zapi.map.update.call_args[0][0]
     assert payload["sysmapid"] == "42"
+
+
+def test_icon_name_host_48() -> None:
+    assert _icon_name("host", 48) == "Server_(48)"
+
+
+def test_icon_name_gateway_96() -> None:
+    assert _icon_name("gateway", 96) == "Router_(96)"
+
+
+def test_icon_name_internet_24() -> None:
+    assert _icon_name("internet", 24) == "Cloud_(24)"
+
+
+def test_icon_name_host_128() -> None:
+    assert _icon_name("host", 128) == "Server_(128)"
 
 
 def test_host_elements_included_in_payload() -> None:

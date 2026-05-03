@@ -18,13 +18,17 @@ SELEM_IMAGE = 4  # standalone icon/image element (was 3 in older Zabbix)
 
 SHAPE_RECT = 0
 
-# Default icon names from the standard Zabbix image library
-_ICON_BY_ROLE: dict[str, str] = {
-    "host": "Server_(48)",
-    "gateway": "Router_(48)",
-    "internet": "Cloud_(48)",
+# Default icon name bases from the standard Zabbix image library
+_ICON_BASES: dict[str, str] = {
+    "host": "Server",
+    "gateway": "Router",
+    "internet": "Cloud",
 }
 _ICON_FALLBACK = "149"  # Server_(48) hardcoded ID as last resort
+
+
+def _icon_name(role: str, size: int) -> str:
+    return f"{_ICON_BASES[role]}_({size})"
 
 
 class ZabbixSysmapRenderer:
@@ -40,7 +44,7 @@ class ZabbixSysmapRenderer:
         self._layout_cfg = layout_cfg
         self._dry_run = dry_run
         self._elem_counter = 0
-        self._icon_cache: dict[str, str] = {}
+        self._icon_cache: dict[tuple[str, int], str] = {}
 
     # ------------------------------------------------------------------ helpers
 
@@ -48,17 +52,17 @@ class ZabbixSysmapRenderer:
         self._elem_counter += 1
         return str(self._elem_counter)
 
-    def _icon_id(self, role: str) -> str:
-        """Return Zabbix imageid for the given node role. Cached after first call."""
+    def _icon_id(self, role: str, size: int) -> str:
+        """Return Zabbix imageid for the given role and icon size. Cached after first call."""
         if self._dry_run:
             return "0"
-        if role not in self._icon_cache:
-            icon_name = _ICON_BY_ROLE.get(role, "Server_(48)")
+        key = (role, size)
+        if key not in self._icon_cache:
             images: list[dict[str, Any]] = self._zapi.image.get(
-                filter={"name": icon_name, "imagetype": 1}, output=["imageid"]
+                filter={"name": _icon_name(role, size), "imagetype": 1}, output=["imageid"]
             )
-            self._icon_cache[role] = str(images[0]["imageid"]) if images else _ICON_FALLBACK
-        return self._icon_cache[role]
+            self._icon_cache[key] = str(images[0]["imageid"]) if images else _ICON_FALLBACK
+        return self._icon_cache[key]
 
     def _upsert_sysmap(self, name: str, payload: dict[str, Any]) -> str:
         """Create or update sysmap by name. Returns sysmapid."""
@@ -99,13 +103,14 @@ class ZabbixSysmapRenderer:
         ox: int,
         oy: int,
         scale: float,
+        icon_size: int,
     ) -> dict[str, Any]:
         raw_host = cast(RawHost | None, node.metadata.get("raw_host"))
         role = "gateway" if node.node_type == "gateway" else "host"
         elem: dict[str, Any] = {
             "selementid": elem_id,
             "elementtype": SELEM_HOST,
-            "iconid_off": self._icon_id(role),
+            "iconid_off": self._icon_id(role, icon_size),
             "x": self._sx(node.x, ox, scale),
             "y": self._sx(node.y, oy, scale),
             "label": node.label,
@@ -122,11 +127,12 @@ class ZabbixSysmapRenderer:
         ox: int,
         oy: int,
         scale: float,
+        icon_size: int,
     ) -> dict[str, Any]:
         return {
             "selementid": elem_id,
             "elementtype": SELEM_IMAGE,
-            "iconid_off": self._icon_id("internet"),
+            "iconid_off": self._icon_id("internet", icon_size),
             "x": self._sx(node.x, ox, scale),
             "y": self._sx(node.y, oy, scale),
             "label": "Internet",
@@ -179,11 +185,11 @@ class ZabbixSysmapRenderer:
             if node.node_type in ("host", "gateway"):
                 elem_id = self._next_elem_id()
                 node_to_elem_id[node.id] = elem_id
-                elements.append(self._host_elem(elem_id, node, ox, oy, scale))
+                elements.append(self._host_elem(elem_id, node, ox, oy, scale, 48))
             elif node.node_type == "internet":
                 elem_id = self._next_elem_id()
                 node_to_elem_id[node.id] = elem_id
-                elements.append(self._internet_elem(elem_id, node, ox, oy, scale))
+                elements.append(self._internet_elem(elem_id, node, ox, oy, scale, 48))
 
         link_payloads: list[dict[str, Any]] = []
         for link in tree.links:
@@ -277,7 +283,7 @@ class ZabbixSysmapRenderer:
                     {
                         "selementid": elem_id,
                         "elementtype": SELEM_MAP,
-                        "iconid_off": self._icon_id("host"),
+                        "iconid_off": self._icon_id("host", 48),
                         "x": self._sx(child.x, ox, scale),
                         "y": self._sx(child.y, oy, scale),
                         "width": self._sw(child.width, scale),
@@ -302,9 +308,9 @@ class ZabbixSysmapRenderer:
                     }
                 )
             elif child.node_type in ("host", "gateway"):
-                elements.append(self._host_elem(elem_id, child, ox, oy, scale))
+                elements.append(self._host_elem(elem_id, child, ox, oy, scale, 48))
             elif child.node_type == "internet":
-                elements.append(self._internet_elem(elem_id, child, ox, oy, scale))
+                elements.append(self._internet_elem(elem_id, child, ox, oy, scale, 48))
 
         link_payloads: list[dict[str, Any]] = []
         for link in links:
