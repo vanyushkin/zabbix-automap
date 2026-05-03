@@ -76,7 +76,6 @@ zabbix_export:
             - uuid: e3118e2e6109460f80cc2d56795ed42f
               expression: 'max(/Windows by Zabbix agent [synthetic]/perf_counter_en["\Memory\Free System Page Table Entries"],5m)<{$MEM.PAGE_TABLE_CRIT.MIN}'
               name: 'Windows: Number of free system page table entries is too low'
-              type: TRAP
               event_name: 'Windows: Number of free system page table entries is too low (less {$MEM.PAGE_TABLE_CRIT.MIN} for 5m)'
               priority: WARNING
               description: '`Memory\Free System Page Table Entries` has been less than `{$MEM.PAGE_TABLE_CRIT.MIN}` for 5 minutes. If the number is less than 5,000, there may be a memory leak.'
@@ -110,7 +109,6 @@ zabbix_export:
             - uuid: ab4c9a66d16f42e6a32f6144f4d2a3ca
               expression: 'min(/Windows by Zabbix agent [synthetic]/perf_counter_en["\Memory\Pages/sec"],5m)>{$MEM.PAGE_SEC.CRIT.MAX}'
               name: 'Windows: The Memory Pages/sec is too high'
-              type: TRAP
               event_name: 'Windows: The Memory Pages/sec is too high (over {$MEM.PAGE_SEC.CRIT.MAX} for 5m)'
               priority: WARNING
               description: 'The Memory Pages/sec in the last 5 minutes exceeds `{$MEM.PAGE_SEC.CRIT.MAX}`. If the value is greater than 1,000, as a result of excessive paging, there may be a memory leak.'
@@ -167,7 +165,6 @@ zabbix_export:
             - uuid: f67bedcb282349b2aac052baf4963480
               expression: 'min(/Windows by Zabbix agent [synthetic]/perf_counter_en["\Processor Information(_total)\% Interrupt Time"],5m)>{$CPU.INTERRUPT.CRIT.MAX}'
               name: 'Windows: CPU interrupt time is too high'
-              type: TRAP
               event_name: 'Windows: CPU interrupt time is too high (over {$CPU.INTERRUPT.CRIT.MAX}% for 5m)'
               priority: WARNING
               description: 'The CPU Interrupt Time in the last 5 minutes exceeds `{$CPU.INTERRUPT.CRIT.MAX}`%.'
@@ -191,7 +188,6 @@ zabbix_export:
             - uuid: 4d099256b3ba42f1b90143e2014900dd
               expression: 'min(/Windows by Zabbix agent [synthetic]/perf_counter_en["\Processor Information(_total)\% Privileged Time"],5m)>{$CPU.PRIV.CRIT.MAX}'
               name: 'Windows: CPU privileged time is too high'
-              type: TRAP
               event_name: 'Windows: CPU privileged time is too high (over {$CPU.PRIV.CRIT.MAX}% for 5m)'
               priority: WARNING
               description: 'The CPU privileged time in the last 5 minutes exceeds {$CPU.PRIV.CRIT.MAX}%.'
@@ -265,7 +261,6 @@ zabbix_export:
             - uuid: 806aa232f56640ab98aacc79491fc4d7
               expression: 'min(/Windows by Zabbix agent [synthetic]/system.cpu.util,5m)>{$CPU.UTIL.CRIT}'
               name: 'Windows: High CPU utilization'
-              type: TRAP
               event_name: 'Windows: High CPU utilization (over {$CPU.UTIL.CRIT}% for 5m)'
               opdata: 'Current utilization: {ITEM.LASTVALUE1}'
               priority: WARNING
@@ -292,7 +287,6 @@ zabbix_export:
             - uuid: 6b50d36a4e29468a9546e880f3004399
               expression: 'change(/Windows by Zabbix agent [synthetic]/system.hostname) and length(last(/Windows by Zabbix agent [synthetic]/system.hostname))>0'
               name: 'Windows: System name has changed'
-              type: TRAP
               event_name: 'Windows: System name has changed (new name: {ITEM.VALUE})'
               priority: INFO
               description: 'The name of the system has changed. Acknowledge to close the problem manually.'
@@ -315,7 +309,6 @@ zabbix_export:
               recovery_mode: RECOVERY_EXPRESSION
               recovery_expression: 'fuzzytime(/Windows by Zabbix agent [synthetic]/system.localtime,{$SYSTEM.FUZZYTIME.MIN})=1'
               name: 'Windows: System time is out of sync'
-              type: TRAP
               event_name: 'Windows: System time is out of sync (diff with Zabbix server > {$SYSTEM.FUZZYTIME.MAX})'
               priority: WARNING
               description: 'The host''s system time is different from Zabbix server time.'
@@ -355,7 +348,6 @@ zabbix_export:
             - uuid: 9d5648eb580b41fca95d750113287567
               expression: 'change(/Windows by Zabbix agent [synthetic]/system.sw.os) and length(last(/Windows by Zabbix agent [synthetic]/system.sw.os))>0'
               name: 'Windows: Operating system description has changed'
-              type: TRAP
               priority: INFO
               description: 'The description of the operating system has changed. Possible reasons are that the system has been updated or replaced. Acknowledge to close the problem manually.'
               manual_close: 'YES'
@@ -435,7 +427,6 @@ zabbix_export:
             - uuid: d27b9eab4034439f91dff41fe6f043ab
               expression: 'last(/Windows by Zabbix agent [synthetic]/system.uptime)<10m'
               name: 'Windows: Host has been restarted'
-              type: TRAP
               event_name: 'Windows: Host has been restarted (uptime < 10m)'
               priority: WARNING
               description: 'The device uptime is less than 10 minutes.'
@@ -486,7 +477,6 @@ zabbix_export:
             - uuid: b442993bb2a6404a8ebcb7be39d16ce6
               expression: 'min(/Windows by Zabbix agent [synthetic]/vm.memory.util,5m)>{$MEMORY.UTIL.MAX}'
               name: 'Windows: High memory utilization'
-              type: TRAP
               event_name: 'Windows: High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)'
               priority: AVERAGE
               description: 'The system is running out of free memory.'
@@ -531,7 +521,6 @@ zabbix_export:
             - uuid: 05beb4500cae480892fad0739f99807d
               expression: 'max(/Windows by Zabbix agent [synthetic]/zabbix[host,agent,available],{$AGENT.TIMEOUT})=0'
               name: 'Windows: Zabbix agent is not available'
-              type: TRAP
               event_name: 'Windows: Zabbix agent is not available (for {$AGENT.TIMEOUT})'
               priority: AVERAGE
               description: 'For passive agents only, host availability is used with `{$AGENT.TIMEOUT}` as a time threshold.'
@@ -566,7 +555,6 @@ zabbix_export:
           item_prototypes:
             - uuid: 8a7bb1e8afd24d32a65fa2116ba439ce
               name: 'Interface {#IFNAME}({#IFALIAS}): Inbound packets discarded'
-              type: TRAP
               key: 'net.if.in["{#IFGUID}",dropped]'
               delay: 3m
               description: 'The number of incoming packets dropped on the network interface.'
@@ -581,7 +569,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: 6e1f3dfb91024095a20870ee94d01822
               name: 'Interface {#IFNAME}({#IFALIAS}): Inbound packets with errors'
-              type: TRAP
               key: 'net.if.in["{#IFGUID}",errors]'
               delay: 3m
               description: 'The number of incoming packets with errors on the network interface.'
@@ -596,7 +583,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: 82accc942f5747a2b399484466625051
               name: 'Interface {#IFNAME}({#IFALIAS}): Bits received'
-              type: TRAP
               key: 'net.if.in["{#IFGUID}"]'
               delay: 3m
               units: bps
@@ -615,7 +601,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: 9ddb9aaf863a45c0affbd90e4a6fa393
               name: 'Interface {#IFNAME}({#IFALIAS}): Outbound packets discarded'
-              type: TRAP
               key: 'net.if.out["{#IFGUID}",dropped]'
               delay: 3m
               description: 'The number of outgoing packets dropped on the network interface.'
@@ -630,7 +615,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: 38c8a1aa95b343e39e23e7b508521dad
               name: 'Interface {#IFNAME}({#IFALIAS}): Outbound packets with errors'
-              type: TRAP
               key: 'net.if.out["{#IFGUID}",errors]'
               delay: 3m
               description: 'The number of outgoing packets with errors on the network interface.'
@@ -645,7 +629,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: 3b090da19af842189bb6fa56d49ceec3
               name: 'Interface {#IFNAME}({#IFALIAS}): Bits sent'
-              type: TRAP
               key: 'net.if.out["{#IFGUID}"]'
               delay: 3m
               units: bps
@@ -765,7 +748,6 @@ zabbix_export:
                 last(/Windows by Zabbix agent [synthetic]/net.if.speed["{#IFGUID}"])>0 and
                 last(/Windows by Zabbix agent [synthetic]/net.if.status["{#IFGUID}"])=2
               name: 'Windows: Interface {#IFNAME}({#IFALIAS}): Ethernet has changed to lower speed than it was before'
-              type: TRAP
               opdata: 'Current reported speed: {ITEM.LASTVALUE1}'
               priority: INFO
               description: 'This Ethernet connection has transitioned down from its known maximum speed. This might be a sign of autonegotiation issues. Acknowledge to close the problem manually.'
@@ -787,7 +769,6 @@ zabbix_export:
                 avg(/Windows by Zabbix agent [synthetic]/net.if.in["{#IFGUID}"],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Windows by Zabbix agent [synthetic]/net.if.speed["{#IFGUID}"]) and
                 avg(/Windows by Zabbix agent [synthetic]/net.if.out["{#IFGUID}"],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Windows by Zabbix agent [synthetic]/net.if.speed["{#IFGUID}"])
               name: 'Windows: Interface {#IFNAME}({#IFALIAS}): High bandwidth usage'
-              type: TRAP
               event_name: 'Windows: Interface {#IFNAME}({#IFALIAS}): High bandwidth usage (>{$IF.UTIL.MAX:"{#IFNAME}"}%)'
               opdata: 'In: {ITEM.LASTVALUE1}, out: {ITEM.LASTVALUE3}, speed: {ITEM.LASTVALUE2}'
               priority: WARNING
@@ -809,7 +790,6 @@ zabbix_export:
                 max(/Windows by Zabbix agent [synthetic]/net.if.in["{#IFGUID}",errors],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
                 and max(/Windows by Zabbix agent [synthetic]/net.if.out["{#IFGUID}",errors],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
               name: 'Windows: Interface {#IFNAME}({#IFALIAS}): High error rate'
-              type: TRAP
               event_name: 'Windows: Interface {#IFNAME}({#IFALIAS}): High error rate (>{$IF.ERRORS.WARN:"{#IFNAME}"} for 5m)'
               opdata: 'errors in: {ITEM.LASTVALUE1}, errors out: {ITEM.LASTVALUE2}'
               priority: WARNING
@@ -825,7 +805,6 @@ zabbix_export:
           graph_prototypes:
             - uuid: 5cbfad75590746718cf4eabbeeea43f3
               name: 'Interface {#IFNAME}({#IFALIAS}): Network traffic'
-              type: TRAP
               graph_items:
                 - drawtype: GRADIENT_LINE
                   color: 199C0D
@@ -896,7 +875,6 @@ zabbix_export:
           item_prototypes:
             - uuid: 821f46bbf9d7432e9ea0d5f93a868269
               name: '{#DEVNAME}: Disk utilization by idle time'
-              type: TRAP
               key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\% Idle Time",60]'
               value_type: FLOAT
               units: '%'
@@ -928,7 +906,6 @@ zabbix_export:
                       value: performance
             - uuid: 77e33448596a498ba211d23a1977e9ca
               name: '{#DEVNAME}: Average disk read queue length'
-              type: TRAP
               key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk Read Queue Length",60]'
               value_type: FLOAT
               description: 'Average disk read queue, the number of requests outstanding on the disk at the time the performance data is collected.'
@@ -939,7 +916,6 @@ zabbix_export:
                   value: '{#DEVNAME}'
             - uuid: 7d91ed70bc3b4ef2a7991b3a5ba3bde4
               name: '{#DEVNAME}: Disk read request avg waiting time'
-              type: TRAP
               key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk sec/Read",60]'
               value_type: FLOAT
               units: s
@@ -962,7 +938,6 @@ zabbix_export:
                       value: performance
             - uuid: 898784d050664f8eaf197ebebc16077e
               name: '{#DEVNAME}: Disk write request avg waiting time'
-              type: TRAP
               key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk sec/Write",60]'
               value_type: FLOAT
               units: s
@@ -985,7 +960,6 @@ zabbix_export:
                       value: performance
             - uuid: 71a2c065efaa437fb7296972f516bd82
               name: '{#DEVNAME}: Average disk write queue length'
-              type: TRAP
               key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk Write Queue Length",60]'
               value_type: FLOAT
               description: 'Average disk write queue, the number of requests outstanding on the disk at the time the performance data is collected.'
@@ -996,7 +970,6 @@ zabbix_export:
                   value: '{#DEVNAME}'
             - uuid: b49884669dbf43cc95ea3d27fb23698c
               name: '{#DEVNAME}: Disk average queue size (avgqu-sz)'
-              type: TRAP
               key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Current Disk Queue Length",60]'
               value_type: FLOAT
               description: 'The current average disk queue; the number of requests outstanding on the disk while the performance data is being collected.'
@@ -1007,7 +980,6 @@ zabbix_export:
                   value: '{#DEVNAME}'
             - uuid: 390c6e4f2c134ae2939810892eefd6f7
               name: '{#DEVNAME}: Disk read rate'
-              type: TRAP
               key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Disk Reads/sec",60]'
               value_type: FLOAT
               units: '!r/s'
@@ -1019,7 +991,6 @@ zabbix_export:
                   value: '{#DEVNAME}'
             - uuid: 6353d621a9c4415c94247208fc996075
               name: '{#DEVNAME}: Disk write rate'
-              type: TRAP
               key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Disk Writes/sec",60]'
               value_type: FLOAT
               units: '!w/s'
@@ -1032,7 +1003,6 @@ zabbix_export:
           graph_prototypes:
             - uuid: 6d37f811023b4f65a071b1deb9b1b8ec
               name: '{#DEVNAME}: Disk average queue length'
-              type: TRAP
               graph_items:
                 - color: 199C0D
                   item:
@@ -1045,7 +1015,6 @@ zabbix_export:
                     key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk Write Queue Length",60]'
             - uuid: f54bdfb7e0c7471f80b8ca599bc4f904
               name: '{#DEVNAME}: Disk average waiting time'
-              type: TRAP
               graph_items:
                 - color: 199C0D
                   item:
@@ -1059,7 +1028,6 @@ zabbix_export:
                     key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Avg. Disk sec/Write",60]'
             - uuid: 339a20ba0d3f4ba4a05aee0611124819
               name: '{#DEVNAME}: Disk read/write rates'
-              type: TRAP
               graph_items:
                 - color: 199C0D
                   item:
@@ -1073,7 +1041,6 @@ zabbix_export:
                     key: 'perf_counter_en["\PhysicalDisk({#DEVNAME})\Disk Writes/sec",60]'
             - uuid: bc71dc24634742028a5c8384dcaa0f32
               name: '{#DEVNAME}: Disk utilization and queue'
-              type: TRAP
               graph_items:
                 - color: 199C0D
                   yaxisside: RIGHT
@@ -1113,7 +1080,6 @@ zabbix_export:
           item_prototypes:
             - uuid: dd5a027d75fc4ff1a3bb6e69c0d8d592
               name: 'State of service "{#SERVICE.NAME}" ({#SERVICE.DISPLAYNAME})'
-              type: TRAP
               key: 'service.info["{#SERVICE.NAME}",state]'
               valuemap:
                 name: 'Windows service state'
@@ -1296,7 +1262,6 @@ zabbix_export:
           graph_prototypes:
             - uuid: b948d7a79a974b2b9f5d32c4a19d7410
               name: 'FS [{#FSLABEL}({#FSNAME})]: Space usage graph, in %'
-              type: TRAP
               width: '600'
               height: '340'
               ymin_type_1: FIXED

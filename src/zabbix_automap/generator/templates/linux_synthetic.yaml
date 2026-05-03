@@ -79,7 +79,6 @@ zabbix_export:
             - uuid: b9bdcf42f54a409a9a9a616dbd0eaed2
               expression: 'last(/Linux by Zabbix agent [synthetic]/kernel.maxfiles)<{$KERNEL.MAXFILES.MIN}'
               name: 'Linux: Configured max number of open filedescriptors is too low'
-              type: TRAP
               event_name: 'Linux: Configured max number of open filedescriptors is too low (< {$KERNEL.MAXFILES.MIN})'
               priority: INFO
               tags:
@@ -102,7 +101,6 @@ zabbix_export:
             - uuid: 8cf253ca3eea4109a90443f9cb76fc5c
               expression: 'last(/Linux by Zabbix agent [synthetic]/kernel.maxproc)<{$KERNEL.MAXPROC.MIN}'
               name: 'Linux: Configured max number of processes is too low'
-              type: TRAP
               event_name: 'Linux: Configured max number of processes is too low (< {$KERNEL.MAXPROC.MIN})'
               priority: INFO
               dependencies:
@@ -218,7 +216,6 @@ zabbix_export:
             - uuid: b4e904559b694df0ad45bcce7930c3a6
               expression: 'min(/Linux by Zabbix agent [synthetic]/system.cpu.util,5m)>{$CPU.UTIL.CRIT}'
               name: 'Linux: High CPU utilization'
-              type: TRAP
               event_name: 'Linux: High CPU utilization (over {$CPU.UTIL.CRIT}% for 5m)'
               opdata: 'Current utilization: {ITEM.LASTVALUE1}'
               priority: WARNING
@@ -351,7 +348,6 @@ zabbix_export:
             - uuid: 371a12f95a26438d8da659c84364631b
               expression: 'change(/Linux by Zabbix agent [synthetic]/system.hostname) and length(last(/Linux by Zabbix agent [synthetic]/system.hostname))>0'
               name: 'Linux: System name has changed'
-              type: TRAP
               event_name: 'Linux: System name has changed (new name: {ITEM.VALUE})'
               priority: INFO
               description: 'The name of the system has changed. Acknowledge to close the problem manually.'
@@ -376,7 +372,6 @@ zabbix_export:
               recovery_mode: RECOVERY_EXPRESSION
               recovery_expression: 'fuzzytime(/Linux by Zabbix agent [synthetic]/system.localtime,{$SYSTEM.FUZZYTIME.MIN})=1'
               name: 'Linux: System time is out of sync'
-              type: TRAP
               event_name: 'Linux: System time is out of sync (diff with Zabbix server > {$SYSTEM.FUZZYTIME.MAX})'
               priority: WARNING
               description: 'The host''s system time is different from Zabbix server time.'
@@ -418,7 +413,6 @@ zabbix_export:
             - uuid: b1998f98c06b49dd8d71e1c6df409371
               expression: 'change(/Linux by Zabbix agent [synthetic]/system.sw.os) and length(last(/Linux by Zabbix agent [synthetic]/system.sw.os))>0'
               name: 'Linux: Operating system description has changed'
-              type: TRAP
               priority: INFO
               description: 'The description of the operating system has changed. Possible reasons are that the system has been updated or replaced. Acknowledge to close the problem manually.'
               manual_close: 'YES'
@@ -447,7 +441,6 @@ zabbix_export:
             - uuid: b950c306394f4b3c902060a8273cbcde
               expression: 'change(/Linux by Zabbix agent [synthetic]/system.sw.packages.get)<>0'
               name: 'Linux: Number of installed packages has been changed'
-              type: TRAP
               priority: WARNING
               manual_close: 'YES'
               tags:
@@ -516,7 +509,6 @@ zabbix_export:
             - uuid: 1dbab80d7b6847e5b5a676cffba0fd1d
               expression: 'last(/Linux by Zabbix agent [synthetic]/system.uptime)<10m'
               name: 'Linux: {HOST.NAME} has been restarted'
-              type: TRAP
               event_name: 'Linux: {HOST.NAME} has been restarted (uptime < 10m)'
               priority: WARNING
               description: 'The host uptime is less than 10 minutes.'
@@ -549,7 +541,6 @@ zabbix_export:
             - uuid: 3a764881727b4e7eb01e137ccfc968a2
               expression: 'last(/Linux by Zabbix agent [synthetic]/vfs.file.cksum[/etc/passwd,sha256],#1)<>last(/Linux by Zabbix agent [synthetic]/vfs.file.cksum[/etc/passwd,sha256],#2)'
               name: 'Linux: /etc/passwd has been changed'
-              type: TRAP
               priority: INFO
               manual_close: 'YES'
               dependencies:
@@ -623,7 +614,6 @@ zabbix_export:
             - uuid: cfd395b1cde74ef18a5e5f840bd5142a
               expression: 'min(/Linux by Zabbix agent [synthetic]/vm.memory.utilization,5m)>{$MEMORY.UTIL.MAX}'
               name: 'Linux: High memory utilization'
-              type: TRAP
               event_name: 'Linux: High memory utilization (>{$MEMORY.UTIL.MAX}% for 5m)'
               priority: AVERAGE
               description: 'The system is running out of free memory.'
@@ -649,7 +639,6 @@ zabbix_export:
             - uuid: 93594214371b4dc88b41663cad8537f0
               expression: 'max(/Linux by Zabbix agent [synthetic]/zabbix[host,agent,available],{$AGENT.TIMEOUT})=0'
               name: 'Linux: Zabbix agent is not available'
-              type: TRAP
               event_name: 'Linux: Zabbix agent is not available (for {$AGENT.TIMEOUT})'
               priority: AVERAGE
               description: 'For passive agents only, host availability is used with `{$AGENT.TIMEOUT}` as a time threshold.'
@@ -675,7 +664,6 @@ zabbix_export:
           item_prototypes:
             - uuid: 4d66608e190e4be7a438ea5d0d26e353
               name: 'Interface {#IFNAME}: Inbound packets discarded'
-              type: TRAP
               key: 'net.if.in["{#IFNAME}",dropped]'
               delay: 3m
               preprocessing:
@@ -687,7 +675,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: ed79960ca91f4e2ca45fed014a02c50b
               name: 'Interface {#IFNAME}: Inbound packets with errors'
-              type: TRAP
               key: 'net.if.in["{#IFNAME}",errors]'
               delay: 3m
               preprocessing:
@@ -699,7 +686,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: c9941a1f8d904309b581cae5ccc1660c
               name: 'Interface {#IFNAME}: Bits received'
-              type: TRAP
               key: 'net.if.in["{#IFNAME}"]'
               delay: 3m
               units: bps
@@ -715,7 +701,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: 0795a375a41d46a2b5c89547061cec8e
               name: 'Interface {#IFNAME}: Outbound packets discarded'
-              type: TRAP
               key: 'net.if.out["{#IFNAME}",dropped]'
               delay: 3m
               preprocessing:
@@ -727,7 +712,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: f8e8bbc069414e928a5da9817f4599a5
               name: 'Interface {#IFNAME}: Outbound packets with errors'
-              type: TRAP
               key: 'net.if.out["{#IFNAME}",errors]'
               delay: 3m
               preprocessing:
@@ -739,7 +723,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: 82897d99b0114c67b0f5b449c768c8e7
               name: 'Interface {#IFNAME}: Bits sent'
-              type: TRAP
               key: 'net.if.out["{#IFNAME}"]'
               delay: 3m
               units: bps
@@ -755,7 +738,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: 3efd24ad36b04eb995cfeab82721c2fe
               name: 'Interface {#IFNAME}: Operational status'
-              type: TRAP
               key: 'vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"]'
               trends: '0'
               description: 'Reference: https://www.kernel.org/doc/Documentation/networking/operstates.txt'
@@ -817,7 +799,6 @@ zabbix_export:
                       value: availability
             - uuid: f4c456e1f9ef4adbbd11f1ee17fa4d76
               name: 'Interface {#IFNAME}: Speed'
-              type: TRAP
               key: 'vfs.file.contents["/sys/class/net/{#IFNAME}/speed"]'
               delay: 5m
               trends: '0'
@@ -841,7 +822,6 @@ zabbix_export:
                   value: '{#IFNAME}'
             - uuid: d537e74070c74e4385ad241e8514dd3a
               name: 'Interface {#IFNAME}: Interface type'
-              type: TRAP
               key: 'vfs.file.contents["/sys/class/net/{#IFNAME}/type"]'
               delay: 1h
               trends: '0'
@@ -873,7 +853,6 @@ zabbix_export:
                 (change(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])>0 and last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"],#2)>0) or
                 (last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/operstate"])=2)
               name: 'Linux: Interface {#IFNAME}: Ethernet has changed to lower speed than it was before'
-              type: TRAP
               opdata: 'Current reported speed: {ITEM.LASTVALUE1}'
               priority: INFO
               description: 'This Ethernet connection has transitioned down from its known maximum speed. This might be a sign of autonegotiation issues. Acknowledge to close the problem manually.'
@@ -895,7 +874,6 @@ zabbix_export:
                 avg(/Linux by Zabbix agent [synthetic]/net.if.in["{#IFNAME}"],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"]) and
                 avg(/Linux by Zabbix agent [synthetic]/net.if.out["{#IFNAME}"],15m)<(({$IF.UTIL.MAX:"{#IFNAME}"}-3)/100)*last(/Linux by Zabbix agent [synthetic]/vfs.file.contents["/sys/class/net/{#IFNAME}/speed"])
               name: 'Linux: Interface {#IFNAME}: High bandwidth usage'
-              type: TRAP
               event_name: 'Linux: Interface {#IFNAME}: High bandwidth usage (>{$IF.UTIL.MAX:"{#IFNAME}"}%)'
               opdata: 'In: {ITEM.LASTVALUE1}, out: {ITEM.LASTVALUE3}, speed: {ITEM.LASTVALUE2}'
               priority: WARNING
@@ -917,7 +895,6 @@ zabbix_export:
                 max(/Linux by Zabbix agent [synthetic]/net.if.in["{#IFNAME}",errors],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
                 and max(/Linux by Zabbix agent [synthetic]/net.if.out["{#IFNAME}",errors],5m)<{$IF.ERRORS.WARN:"{#IFNAME}"}*0.8
               name: 'Linux: Interface {#IFNAME}: High error rate'
-              type: TRAP
               event_name: 'Linux: Interface {#IFNAME}: High error rate (>{$IF.ERRORS.WARN:"{#IFNAME}"} for 5m)'
               opdata: 'errors in: {ITEM.LASTVALUE1}, errors out: {ITEM.LASTVALUE2}'
               priority: WARNING
@@ -935,7 +912,6 @@ zabbix_export:
           graph_prototypes:
             - uuid: 50ced0f22d9d478eb4b639ef64e242ab
               name: 'Interface {#IFNAME}: Network traffic'
-              type: TRAP
               graph_items:
                 - drawtype: GRADIENT_LINE
                   color: 199C0D
@@ -1138,7 +1114,6 @@ zabbix_export:
                   value: '{#DEVNAME}'
             - uuid: 8309fd01a5864ad68866717d0fe67080
               name: '{#DEVNAME}: Get stats'
-              type: TRAP
               key: 'vfs.file.contents[/sys/block/{#DEVNAME}/stat]'
               history: '0'
               value_type: TEXT
@@ -1154,7 +1129,6 @@ zabbix_export:
             - uuid: eb6230f786d04b658ce62c30a9309a34
               expression: 'min(/Linux by Zabbix agent [synthetic]/vfs.dev.read.await[{#DEVNAME}],15m) > {$VFS.DEV.READ.AWAIT.WARN:"{#DEVNAME}"} or min(/Linux by Zabbix agent [synthetic]/vfs.dev.write.await[{#DEVNAME}],15m) > {$VFS.DEV.WRITE.AWAIT.WARN:"{#DEVNAME}"}'
               name: 'Linux: {#DEVNAME}: Disk read/write request responses are too high'
-              type: TRAP
               event_name: 'Linux: {#DEVNAME}: Disk read/write request responses are too high (read > {$VFS.DEV.READ.AWAIT.WARN:"{#DEVNAME}"} ms for 15m or write > {$VFS.DEV.WRITE.AWAIT.WARN:"{#DEVNAME}"} ms for 15m)'
               priority: WARNING
               description: 'This trigger might indicate the disk `{#DEVNAME}` saturation.'
@@ -1165,7 +1139,6 @@ zabbix_export:
           graph_prototypes:
             - uuid: 5e9b35b27b90489390d397758fbfdf64
               name: '{#DEVNAME}: Disk average waiting time'
-              type: TRAP
               graph_items:
                 - color: 199C0D
                   item:
@@ -1179,7 +1152,6 @@ zabbix_export:
                     key: 'vfs.dev.write.await[{#DEVNAME}]'
             - uuid: d436d6d5456c44f0a534bf1f681d5039
               name: '{#DEVNAME}: Disk read/write rates'
-              type: TRAP
               graph_items:
                 - color: 199C0D
                   item:
@@ -1193,7 +1165,6 @@ zabbix_export:
                     key: 'vfs.dev.write.rate[{#DEVNAME}]'
             - uuid: c42e4045e0974e89a306c57fb188c4fa
               name: '{#DEVNAME}: Disk utilization and queue'
-              type: TRAP
               graph_items:
                 - color: 199C0D
                   yaxisside: RIGHT
@@ -1450,7 +1421,6 @@ zabbix_export:
           graph_prototypes:
             - uuid: c2a31e9370b342b1942cc5308fd63a2c
               name: 'FS [{#FSTYPE}({#FSNAME})]: Space usage graph, in % (relative to max available)'
-              type: TRAP
               width: '600'
               height: '340'
               ymin_type_1: FIXED
