@@ -70,6 +70,14 @@ def _get_or_create_ref(
     return ref
 
 
+def _vm_raw_host(child: HierarchyNode) -> RawHost | None:
+    """Return the RawHost if child is a VM host node, else None."""
+    raw = child.metadata.get("raw_host")
+    if isinstance(raw, RawHost) and raw.host_type == "vm":
+        return raw
+    return None
+
+
 def _iter_containers(node: HierarchyNode) -> list[HierarchyNode]:
     result: list[HierarchyNode] = []
     for child in node.children:
@@ -184,16 +192,16 @@ def build_tree(
 
     # Pass 3: Localnet + router ref inside hypervisor containers
     for container in _iter_containers(root):
-        vm_children = [
-            c
+        vm_pairs: list[tuple[HierarchyNode, RawHost]] = [
+            (c, raw)
             for c in container.children
             if c.node_type in ("host", "gateway")
-            and isinstance(c.metadata.get("raw_host"), RawHost)
-            and c.metadata["raw_host"].host_type == "vm"  # type: ignore[union-attr]
+            for raw in (_vm_raw_host(c),)
+            if raw is not None
         ]
-        if not vm_children:
+        if not vm_pairs:
             continue
-        first_vm_host: RawHost = vm_children[0].metadata["raw_host"]  # type: ignore[assignment]
+        first_vm_host = vm_pairs[0][1]
         if not first_vm_host.host_networks:
             continue
         subnet = first_vm_host.host_networks[0]
@@ -217,8 +225,7 @@ def build_tree(
                 lca_node_id=container.id,
             )
         )
-        for vm_child in vm_children:
-            vm_host: RawHost = vm_child.metadata["raw_host"]  # type: ignore[assignment]
+        for vm_child, vm_host in vm_pairs:
             links.append(
                 TopologyLink(
                     source_id=vm_child.id,
