@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal
 
-NodeType = Literal["container", "host", "gateway", "internet"]
+NodeType = Literal["container", "host", "gateway", "internet", "localnet"]
 
 
 @dataclass
@@ -18,6 +18,12 @@ class RawHost:
     ip: str  # primary interface IP, empty string when unavailable
     link_in_item_id: str  # empty string if not found
     link_out_item_id: str  # empty string if not found
+    # new fields — all have defaults for backward compat
+    host_type: str = ""
+    host_networks: list[str] = field(default_factory=list)
+    is_hypervisor: bool = False
+    lan_in_item_id: str = ""
+    lan_out_item_id: str = ""
 
 
 @dataclass
