@@ -33,6 +33,7 @@ def collect_hosts(cfg: ZabbixConfig, conn: ConnectivityConfig) -> list[RawHost]:
             selectInventory="extend",
             selectHostGroups=["name"],
             selectMacros=["macro", "value"],
+            selectInterfaces=["ip", "main", "type"],
             output=["hostid", "host", "name"],
         )
 
@@ -42,6 +43,10 @@ def collect_hosts(cfg: ZabbixConfig, conn: ConnectivityConfig) -> list[RawHost]:
             is_gateway = conn.gateway_group in groups
             macros = {m["macro"]: m["value"] for m in h.get("macros", [])}
             inventory: dict[str, str] = {k: v for k, v in (h.get("inventory") or {}).items() if v}
+
+            ifaces: list[dict[str, str]] = h.get("interfaces", [])
+            main_iface = next((i for i in ifaces if i.get("main") == "1"), None)
+            ip = main_iface["ip"] if main_iface else ""
 
             in_item_id = ""
             out_item_id = ""
@@ -58,6 +63,7 @@ def collect_hosts(cfg: ZabbixConfig, conn: ConnectivityConfig) -> list[RawHost]:
                     groups=groups,
                     macros=macros,
                     is_gateway=is_gateway,
+                    ip=ip,
                     link_in_item_id=in_item_id,
                     link_out_item_id=out_item_id,
                 )

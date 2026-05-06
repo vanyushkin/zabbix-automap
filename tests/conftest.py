@@ -20,6 +20,7 @@ def make_host(
         groups=groups or [],
         macros=macros or {},
         is_gateway=is_gateway,
+        ip="",
         link_in_item_id=link_in_item_id,
         link_out_item_id=link_out_item_id,
     )

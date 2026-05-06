@@ -21,6 +21,7 @@ def _make_api_host(
     groups: list[dict[str, str]] | None = None,
     macros: list[dict[str, str]] | None = None,
     inventory: dict[str, str] | None = None,
+    ip: str = "10.0.0.1",
 ) -> dict[str, object]:
     return {
         "hostid": host_id,
@@ -29,6 +30,7 @@ def _make_api_host(
         "hostgroups": groups or [{"name": "Linux servers"}],
         "macros": macros or [],
         "inventory": inventory or {},
+        "interfaces": [{"ip": ip, "main": "1", "type": "1"}],
     }
 
 

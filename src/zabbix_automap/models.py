@@ -15,6 +15,7 @@ class RawHost:
     groups: list[str]
     macros: dict[str, str]  # e.g. {"{$AUTOMAP_PEER}": "router-fra"}
     is_gateway: bool
+    ip: str  # primary interface IP, empty string when unavailable
     link_in_item_id: str  # empty string if not found
     link_out_item_id: str  # empty string if not found
 

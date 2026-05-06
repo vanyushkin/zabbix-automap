@@ -16,6 +16,7 @@ def test_raw_host_fields() -> None:
         groups=["Servers"],
         macros={"{$AUTOMAP_PEER}": "router-msk"},
         is_gateway=False,
+        ip="10.0.0.1",
         link_in_item_id="",
         link_out_item_id="",
     )
