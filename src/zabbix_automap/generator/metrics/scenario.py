@@ -13,12 +13,13 @@ ScenarioType = Literal[
     "net_saturated",
     "service_down",
     "link_down",
+    "host_down",
 ]
 
 _TROUBLED_BY_OS: dict[str, list[ScenarioType]] = {
-    "linux": ["disk_warning", "disk_critical", "net_saturated", "service_down"],
-    "windows": ["disk_warning", "disk_critical", "net_saturated", "service_down"],
-    "snmp": ["net_saturated", "link_down"],
+    "linux": ["disk_warning", "disk_critical", "net_saturated", "service_down", "host_down"],
+    "windows": ["disk_warning", "disk_critical", "net_saturated", "service_down", "host_down"],
+    "snmp": ["net_saturated", "link_down", "host_down"],
 }
 
 

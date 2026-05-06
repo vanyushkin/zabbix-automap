@@ -100,6 +100,7 @@ class MetricsPusher:
             hostname = host["host"]
             os = self._os_type(host)
             existing = existing_by_host.get(hid, set())
+            all_to_create.extend(self._availability_items(hid, existing))
             if os == "snmp":
                 all_to_create.extend(self._net_items(hid, "snmp", existing))
                 all_to_create.extend(self._snmp_status_items(hid, existing))
@@ -116,6 +117,14 @@ class MetricsPusher:
         if all_to_create:
             self._zapi.item.create(all_to_create)
             logger.info("Created %d metric items across %d hosts", len(all_to_create), len(hosts))
+
+    def _availability_items(self, hid: str, existing: set[str]) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        if "synthetic.availability" not in existing:
+            result.append(self._item_def(hid, "synthetic.availability", _VTYPE_UINT, ""))
+        if "agent.ping" not in existing:
+            result.append(self._item_def(hid, "agent.ping", _VTYPE_UINT, ""))
+        return result
 
     def _disk_items(self, hid: str, parts: list[str], existing: set[str]) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []
@@ -185,7 +194,8 @@ class MetricsPusher:
     @staticmethod
     def _is_known_numeric_key(key: str) -> bool:
         return (
-            ",total]" in key
+            key in ("synthetic.availability", "agent.ping")
+            or ",total]" in key
             or ",used]" in key
             or "vfs.fs.inode" in key
             or "vfs.dev." in key
@@ -241,6 +251,12 @@ class MetricsPusher:
                 if not iid:
                     continue
                 vtype = int(item["value_type"])
+
+                if key in ("synthetic.availability", "agent.ping"):
+                    down = key == "synthetic.availability" and scenario.type == "host_down"
+                    val = "0" if down else "1"
+                    payloads.append({"itemid": iid, "value": val, "clock": str(now)})
+                    continue
 
                 if vtype == _VTYPE_TEXT:
                     if os == "snmp":

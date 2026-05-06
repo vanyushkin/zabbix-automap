@@ -517,14 +517,20 @@ zabbix_export:
       tags:
       - tag: component
         value: system
+    - uuid: fc7c17de851c43f68a1aad85496fdd17
+      name: 'Synthetic host availability'
+      type: TRAP
+      key: synthetic.availability
+      value_type: UNSIGNED
+      description: 'Simulated availability signal pushed by the test data generator. Value 1 = host up, 0 = host data stream stopped.'
+      tags:
+      - tag: component
+        value: availability
       triggers:
-      - uuid: 05beb4500cae480892fad0739f99807d
-        expression: 'max(/Windows by Zabbix agent - Synthetic/zabbix[host,agent,available],{$AGENT.TIMEOUT})=0'
-        name: 'Windows: Zabbix agent is not available'
-        event_name: 'Windows: Zabbix agent is not available (for {$AGENT.TIMEOUT})'
-        priority: AVERAGE
-        description: 'For passive agents only, host availability is used with `{$AGENT.TIMEOUT}` as a time threshold.'
-        manual_close: 'YES'
+      - uuid: 0f6b2faac87b4937ae0dca9e7dceb9d5
+        expression: 'last(/Windows by Zabbix agent - Synthetic/synthetic.availability)=0'
+        name: 'Windows: Synthetic host data stream stopped'
+        priority: HIGH
         tags:
         - tag: scope
           value: availability

@@ -140,3 +140,20 @@ zabbix_export:
         tags:
         - tag: scope
           value: availability
+    - uuid: f659895d1d9b4f26be9940b953bd54f4
+      name: 'Synthetic host availability'
+      type: TRAP
+      key: synthetic.availability
+      value_type: UNSIGNED
+      description: 'Simulated availability signal pushed by the test data generator. Value 1 = host up, 0 = host data stream stopped.'
+      tags:
+      - tag: component
+        value: availability
+      triggers:
+      - uuid: 815d4779e3424800b35d9613b5a3b863
+        expression: 'last(/MikroTik by SNMP - Synthetic/synthetic.availability)=0'
+        name: 'SNMP: Synthetic host data stream stopped'
+        priority: HIGH
+        tags:
+        - tag: scope
+          value: availability
