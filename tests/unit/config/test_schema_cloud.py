@@ -1,4 +1,3 @@
-import pytest
 from zabbix_automap.config.schema import ConnectivityConfig, RouterBlockConfig
 
 
