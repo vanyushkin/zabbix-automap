@@ -11,13 +11,7 @@ from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.builder.graph import build_tree
 from zabbix_automap.collector.zabbix import collect_hosts
-from zabbix_automap.config.schema import (
-    AppConfig,
-    CityConfig,
-    HypervisorBlockConfig,
-    RouterBlockConfig,
-    ServerGroupConfig,
-)
+from zabbix_automap.config.schema import AppConfig
 from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.factory import ZabbixFactory
 from zabbix_automap.generator.metadata import HostMetadataGenerator
@@ -31,42 +25,13 @@ _ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 
 _SCREENSHOTS = Path(__file__).parent / "screenshots"
 _TAG = "test-visual-generated"
-_SEED = 42
-
-_TOPOLOGY = [
-    CityConfig(
-        location="Russia",
-        city="Moscow",
-        blocks=[
-            RouterBlockConfig(peer_cities=["Frankfurt"]),
-            HypervisorBlockConfig(mode="large", vms_per_subnet=3),
-        ],
-    ),
-    CityConfig(
-        location="Russia",
-        city="SPb",
-        blocks=[
-            RouterBlockConfig(peer_cities=["Frankfurt"]),
-            ServerGroupConfig(count=5),
-        ],
-    ),
-    CityConfig(
-        location="Germany",
-        city="Frankfurt",
-        blocks=[
-            RouterBlockConfig(peer_cities=["Moscow", "SPb"]),
-            HypervisorBlockConfig(mode="small", vms_per_subnet=3),
-            ServerGroupConfig(count=3),
-        ],
-    ),
-]
 
 
 @pytest.fixture(scope="session")
 def generated_maps(zapi: ZabbixAPI, app_config: AppConfig) -> Generator[dict[str, str], None, None]:
     factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=_SEED)
-    TopologyBuilder(factory, gen, _TOPOLOGY).generate(_TAG)
+    gen = HostMetadataGenerator(seed=app_config.generator.seed)
+    TopologyBuilder(factory, gen, app_config.generator.topology).generate(_TAG)
 
     # Filter to generated hosts only; Zabbix default hosts (e.g. "Zabbix server")
     # have no inventory fields and produce spurious "Unknown" containers that
@@ -127,8 +92,18 @@ _JS_GEOMETRY = """() => {
         const r = el.getBoundingClientRect();
         return {x: r.left - svgR.left, y: r.top - svgR.top, w: r.width, h: r.height};
     };
+    // Only capture images whose immediate parent has few <text> siblings — this
+    // targets actual host-icon <image> elements and excludes Zabbix status-overlay
+    // icons that are siblings of every label in the same flat map <g> container.
     const images = [...svg.querySelectorAll('image')]
-        .map(rel).filter(r => r.w > 8 && r.h > 8);
+        .filter(img => {
+            const r = img.getBoundingClientRect();
+            if (r.width <= 8 || r.height <= 8) return false;
+            const parent = img.parentElement;
+            const sibTextCount = parent ? parent.querySelectorAll('text').length : 0;
+            return sibTextCount <= 3;
+        })
+        .map(rel);
     const texts = [...svg.querySelectorAll('text')]
         .filter(el => el.textContent.trim().length > 0)
         .map(el => ({...rel(el), text: el.textContent.trim().slice(0, 80)}))
@@ -167,13 +142,9 @@ def _check_layout_integrity(page: Page, name: str) -> None:
 
     1. Host icons do not overlap each other.
     2. All text labels are fully within the SVG viewport.
-    3. No text label is significantly covered by a host icon — ensures link-line
+    3. No two text labels overlap each other.
+    4. No text label is significantly covered by a host icon — ensures link-line
        indicator values (throughput, status) remain visible.
-
-    Note: label-vs-label overlaps are NOT checked. In dense maps Zabbix renders
-    labels at full font size regardless of zoom level, so long hostnames will
-    always overlap adjacent icons' labels when the map is packed.  Icon-level
-    spacing (check 1) is the meaningful density metric.
     """
     raw: Any = page.evaluate(_JS_GEOMETRY)
     assert raw is not None, f"Map '{name}': SVG not found"
@@ -208,11 +179,16 @@ def _check_layout_integrity(page: Page, name: str) -> None:
         assert t["y"] >= -EDGE_TOP, f"Map '{name}': {lbl!r} clipped on top"
         assert t["y"] + t["h"] <= svgH + EDGE, f"Map '{name}': {lbl!r} clipped on bottom"
 
-    # ── 3. No label may be significantly covered by a host icon ──────────────
+    # ── 3. No two text labels should overlap each other ──────────────────────
+    for i in range(len(texts)):
+        for j in range(i + 1, len(texts)):
+            assert not _overlaps(texts[i], texts[j]), (
+                f"Map '{name}': labels overlap — {labels[i]!r} overlaps {labels[j]!r}"
+            )
+
+    # ── 4. No label may be significantly covered by a host icon ──────────────
     # Primary target: link-line indicator values (throughput, status) rendered along
-    # connectivity lines should remain legible. Host-name labels may be partially
-    # obscured by an adjacent icon due to label width vs icon spacing at the test's
-    # 50% zoom, so the threshold is intentionally lenient.
+    # connectivity lines should remain legible.
     COVER_MAX = 0.55
     for ti, t in enumerate(texts):
         for img in images:
@@ -225,9 +201,19 @@ def _check_layout_integrity(page: Page, name: str) -> None:
 def _screenshot(page: Page, name: str) -> None:
     _SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     safe = name.replace("/", "_").replace(" ", "_")
-    svg = page.locator("svg").first
-    svg.wait_for(state="visible")
-    svg.screenshot(path=str(_SCREENSHOTS / f"{safe}.png"))
+    page.locator("svg").first.wait_for(state="visible")
+    # Expand viewport to fit the full SVG, then restore so geometry checks are unaffected.
+    svg_size: Any = page.evaluate("""() => {
+        const s = document.querySelector('svg');
+        return s ? {w: s.width.baseVal.value, h: s.height.baseVal.value} : null;
+    }""")
+    if svg_size:
+        page.set_viewport_size({
+            "width": max(1280, int(svg_size["w"]) + 200),
+            "height": max(720, int(svg_size["h"]) + 100),
+        })
+    page.screenshot(path=str(_SCREENSHOTS / f"{safe}.png"))
+    page.set_viewport_size({"width": 1280, "height": 720})
 
 
 def test_global_map(

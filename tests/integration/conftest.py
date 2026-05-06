@@ -14,10 +14,15 @@ from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.config.schema import (
     AppConfig,
+    CityConfig,
     ConnectivityConfig,
+    GeneratorConfig,
     GroupingConfig,
     GroupingLevel,
+    HypervisorBlockConfig,
     MapConfig,
+    RouterBlockConfig,
+    ServerGroupConfig,
     ZabbixConfig,
 )
 
@@ -97,5 +102,35 @@ def app_config() -> AppConfig:
             name_prefix="test-automap",
             root_name="Test Overview",
             global_map_name="Test Global",
+        ),
+        generator=GeneratorConfig(
+            seed=42,
+            topology=[
+                CityConfig(
+                    location="Russia",
+                    city="Moscow",
+                    blocks=[
+                        RouterBlockConfig(peer_cities=["Frankfurt"], os_type="snmp"),
+                        HypervisorBlockConfig(mode="large", vms_per_subnet=3),
+                    ],
+                ),
+                CityConfig(
+                    location="Russia",
+                    city="SPb",
+                    blocks=[
+                        RouterBlockConfig(peer_cities=["Frankfurt"]),
+                        ServerGroupConfig(count=5),
+                    ],
+                ),
+                CityConfig(
+                    location="Germany",
+                    city="Frankfurt",
+                    blocks=[
+                        RouterBlockConfig(peer_cities=["Moscow", "SPb"]),
+                        HypervisorBlockConfig(mode="small", vms_per_subnet=3),
+                        ServerGroupConfig(count=3),
+                    ],
+                ),
+            ],
         ),
     )
