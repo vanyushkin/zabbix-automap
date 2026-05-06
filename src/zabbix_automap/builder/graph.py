@@ -82,9 +82,10 @@ def build_tree(
         container = root
         for segment in path:
             container = _get_or_create_container(container, segment)
+        label = f"{host.display_name}\n{host.ip}" if host.ip else host.display_name
         node = HierarchyNode(
             id=f"host:{host.host_id}",
-            label=host.display_name,
+            label=label,
             node_type="gateway" if host.is_gateway else "host",
             metadata={"raw_host": host},
         )
