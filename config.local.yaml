@@ -38,9 +38,36 @@ layout:
 
 generator:
   tag_prefix: "automap-generated"
-  preset: "datacenter"
-  host_count: 50
   seed: 42
+  topology:
+    - location: Russia
+      city: Moscow
+      blocks:
+        - type: router
+          peer_cities: [Frankfurt]
+          os_type: snmp
+        - type: hypervisor_cluster
+          mode: large
+          vms_per_subnet: 3
+
+    - location: Russia
+      city: SPb
+      blocks:
+        - type: router
+          peer_cities: [Frankfurt]
+        - type: server_group
+          count: 5
+
+    - location: Germany
+      city: Frankfurt
+      blocks:
+        - type: router
+          peer_cities: [Moscow, SPb]
+        - type: hypervisor_cluster
+          mode: small
+          vms_per_subnet: 3
+        - type: server_group
+          count: 3
 
 dry_run: false
 log_level: "INFO"

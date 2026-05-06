@@ -60,7 +60,7 @@ max-args = 9
 max-positional-arguments = 9
 max-locals = 25
 max-branches = 15
-max-attributes = 9
+max-attributes = 10
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
