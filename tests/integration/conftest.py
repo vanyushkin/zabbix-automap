@@ -110,7 +110,7 @@ def app_config() -> AppConfig:
                     location="Russia",
                     city="Moscow",
                     blocks=[
-                        RouterBlockConfig(peer_cities=["Frankfurt"], os_type="snmp"),
+                        RouterBlockConfig(peer_cities=["Paris"], os_type="snmp"),
                         HypervisorBlockConfig(mode="large", vms_per_subnet=3),
                     ],
                 ),
@@ -118,7 +118,7 @@ def app_config() -> AppConfig:
                     location="Russia",
                     city="SPb",
                     blocks=[
-                        RouterBlockConfig(peer_cities=["Frankfurt"]),
+                        RouterBlockConfig(peer_cities=["Paris"]),
                         ServerGroupConfig(count=5),
                     ],
                 ),
@@ -126,9 +126,17 @@ def app_config() -> AppConfig:
                     location="Germany",
                     city="Frankfurt",
                     blocks=[
-                        RouterBlockConfig(peer_cities=["Moscow", "SPb"]),
+                        RouterBlockConfig(peer_cities=["Paris"]),
                         HypervisorBlockConfig(mode="small", vms_per_subnet=3),
                         ServerGroupConfig(count=3),
+                    ],
+                ),
+                CityConfig(
+                    location="France",
+                    city="Paris",
+                    blocks=[
+                        RouterBlockConfig(peer_cities=["Moscow", "SPb", "Frankfurt"]),
+                        ServerGroupConfig(count=2),
                     ],
                 ),
             ],

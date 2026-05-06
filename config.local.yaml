@@ -44,7 +44,7 @@ generator:
       city: Moscow
       blocks:
         - type: router
-          peer_cities: [Frankfurt]
+          peer_cities: [Paris]
           os_type: snmp
         - type: hypervisor_cluster
           mode: large
@@ -54,7 +54,7 @@ generator:
       city: SPb
       blocks:
         - type: router
-          peer_cities: [Frankfurt]
+          peer_cities: [Paris]
         - type: server_group
           count: 5
 
@@ -62,12 +62,20 @@ generator:
       city: Frankfurt
       blocks:
         - type: router
-          peer_cities: [Moscow, SPb]
+          peer_cities: [Paris]
         - type: hypervisor_cluster
           mode: small
           vms_per_subnet: 3
         - type: server_group
           count: 3
+
+    - location: France
+      city: Paris
+      blocks:
+        - type: router
+          peer_cities: [Moscow, SPb, Frankfurt]
+        - type: server_group
+          count: 2
 
 dry_run: false
 log_level: "INFO"
