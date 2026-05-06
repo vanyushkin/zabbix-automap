@@ -59,6 +59,7 @@ class LayoutConfig(BaseModel):
     min_container_width: int = Field(default=200, ge=0)
     min_container_height: int = Field(default=150, ge=0)
     max_columns: int = Field(default=6, gt=0)
+    root_max_columns: int | None = Field(default=None, gt=0)
 
 
 # ── Generator topology block models ──────────────────────────────────────────

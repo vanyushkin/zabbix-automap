@@ -59,21 +59,31 @@ class AdaptiveLayoutEngine:
         map_w, map_h = map_cfg.width, map_cfg.height
         padding = layout_cfg.padding
 
-        for icon_size in reversed(ICON_SIZES):
-            sized_cfg = layout_cfg.model_copy(update={"host_size": icon_size})
-            compute_layout(tree, sized_cfg)
-            scale = min(map_w / tree.root.width, map_h / tree.root.height)
-            threshold = icon_size / (icon_size + padding)
-            if scale >= threshold:
-                return AdaptiveResult(
-                    host_size=icon_size,
-                    scale=scale,
-                    map_width=map_w,
-                    map_height=map_h,
-                    overflow=False,
-                )
+        # Determine how many root-level columns are possible (excludes gateways).
+        root_regular = [c for c in tree.root.children if c.node_type != "gateway"]
+        max_root_cols = min(len(root_regular), layout_cfg.max_columns) if root_regular else 1
 
-        # Overflow: last loop iteration left tree laid out at 24px.
+        for icon_size in reversed(ICON_SIZES):
+            # Try reducing root-level columns (wide → tall) until the layout fits.
+            # This allows a topology with many location containers to stack
+            # vertically when it would otherwise overflow horizontally.
+            for root_cols in range(max_root_cols, 0, -1):
+                sized_cfg = layout_cfg.model_copy(
+                    update={"host_size": icon_size, "root_max_columns": root_cols}
+                )
+                compute_layout(tree, sized_cfg)
+                scale = min(map_w / tree.root.width, map_h / tree.root.height)
+                threshold = icon_size / (icon_size + padding)
+                if scale >= threshold:
+                    return AdaptiveResult(
+                        host_size=icon_size,
+                        scale=scale,
+                        map_width=map_w,
+                        map_height=map_h,
+                        overflow=False,
+                    )
+
+        # Overflow: last loop iteration left tree laid out at 24px, root_cols=1.
         min_w, min_h = tree.root.width, tree.root.height
         scale_at_24 = min(map_w / min_w, map_h / min_h)
         logger.warning(

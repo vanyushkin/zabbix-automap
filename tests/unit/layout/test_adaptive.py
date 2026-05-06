@@ -117,11 +117,14 @@ def test_mode_b_host_size_matches_layout_config() -> None:
 # Geometry reference (default LayoutConfig: padding=40, max_columns=6,
 #   min_container_width=200, min_container_height=150):
 #
+#   Hosts are named "host-XX" (7 chars).
+#   cell_w(icon) = max(icon, 7*7+30) = max(icon, 79)
+#
 #   For N hosts (all Russia), icon_size px:
 #     cols = min(N, 6), rows = ceil(N/6)
-#     Russia.width  = cols*(icon_size+40) + 80
+#     Russia.width  = cols*(cell_w+40) + 80
 #     Russia.height = rows*(icon_size+40) + 80
-#     root.width    = Russia.width  + 80
+#     root.width    = Russia.width  + 80   (1 root col)
 #     root.height   = Russia.height + 80
 #
 #   scale = min(map_w / root.width, map_h / root.height)
@@ -130,7 +133,8 @@ def test_mode_b_host_size_matches_layout_config() -> None:
 
 def test_mode_a_small_topology_big_canvas_uses_large_icon() -> None:
     """5 hosts on 1920×1080 → icon=128, scale > 1.0.
-    root.width=1000, root.height=328; scale=min(1.92,3.29)=1.92 > threshold=0.762."""
+    cell_w=max(128,79)=128; Russia.width=5*(128+40)+80=920; root.width=1040, root.height=368;
+    scale=min(1920/1040,1080/368)=1.846 > threshold(128)=0.762."""
     engine = AdaptiveLayoutEngine()
     tree = _make_tree(host_count=5)
     result = engine.compute(
@@ -159,7 +163,8 @@ def test_mode_a_scale_satisfies_no_overlap_threshold() -> None:
 
 def test_mode_a_large_topology_small_canvas_uses_24px() -> None:
     """60 hosts on 400×315 → icon=24, no overlap (scale=0.375 == threshold=0.375).
-    root.width=584, root.height=840; scale=min(0.685,0.375)=0.375."""
+    cell_w=max(24,79)=79; Russia.width=6*(79+40)+80=794; root.width=914, root.height=840;
+    scale=min(400/914,315/840)=min(0.437,0.375)=0.375."""
     engine = AdaptiveLayoutEngine()
     tree = _make_tree(host_count=60)
     result = engine.compute(
@@ -172,8 +177,8 @@ def test_mode_a_large_topology_small_canvas_uses_24px() -> None:
 
 
 def test_mode_a_overflow_sets_flag_and_min_safe_dims() -> None:
-    """200 hosts on 200×150 → overflow (scale≈0.064, threshold=0.375).
-    min_safe_width=544, min_safe_height=2416."""
+    """200 hosts on 200×150 → overflow (scale≈0.063, threshold=0.375).
+    cell_w=79; Russia.width=794; root.width≈914, root.height≈2376."""
     engine = AdaptiveLayoutEngine()
     tree = _make_tree(host_count=200)
     result = engine.compute(
