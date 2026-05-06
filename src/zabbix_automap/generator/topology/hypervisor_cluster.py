@@ -36,7 +36,7 @@ class HypervisorCluster:
         tmpl_id = ctx.template_ids.get(os)
         return ctx.factory.create_host(
             hostname=hostname,
-            visible_name=f"Hypervisor {ctx.city} {idx:02d}",
+            visible_name=hostname,
             group_ids=[hyp_group_id],
             inventory={
                 "location": ctx.location,
@@ -108,8 +108,7 @@ class HypervisorCluster:
         hostids: list[str] = []
         hyp_hostnames: list[str] = []
         for hyp_idx in range(2):
-            hostname = f"hyp-{city_prefix}-{hyp_idx:02d}"
-            hyp_hostnames.append(hostname)
+            hyp_hostnames.append(f"hyp-{city_prefix}-{hyp_idx:02d}")
             hyp_id = self._create_hypervisor(ctx, hyp_idx, subnet)
             hostids.append(hyp_id)
         lucky = rng.randrange(self.vms_per_subnet) if self.vms_per_subnet > 0 else -1

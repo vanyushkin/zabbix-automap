@@ -119,11 +119,11 @@ class TestRouterNode:
         _, kwargs = factory.create_host.call_args
         assert kwargs["tag_prefix"] == "my-tag"
 
-    def test_visible_name_index_nonzero(self) -> None:
+    def test_visible_name_equals_hostname(self) -> None:
         factory = _make_factory()
         RouterNode(index=1).generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
-        assert kwargs["visible_name"] == "Router Moscow 01"
+        assert kwargs["visible_name"] == kwargs["hostname"]
 
 
 class TestServerGroup:
@@ -171,7 +171,7 @@ class TestServerGroup:
         networks = {ipaddress.IPv4Network(f"{ip}/24", strict=False) for ip in ips}
         assert len(networks) == 1
 
-    def test_hostname_prefix_contains_city(self) -> None:
+    def test_hostname_contains_city_prefix(self) -> None:
         factory = _make_factory()
         ServerGroup(count=1).generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args

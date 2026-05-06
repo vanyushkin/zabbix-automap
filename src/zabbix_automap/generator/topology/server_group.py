@@ -18,7 +18,7 @@ class ServerGroup:
             tmpl_id = ctx.template_ids.get(os)
             hostid = ctx.factory.create_host(
                 hostname=hostname,
-                visible_name=f"Server {ctx.city} {i:02d}",
+                visible_name=hostname,
                 group_ids=[server_group_id],
                 inventory={
                     "location": ctx.location,
