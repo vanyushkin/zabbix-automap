@@ -40,6 +40,10 @@ class ConnectivityConfig(BaseModel):
     peer_inventory_field: str = "notes"
     link_in_item: str = "net.if.in[{$LINK_IF}]"
     link_out_item: str = "net.if.out[{$LINK_IF}]"
+    localnet_node: bool = True
+    lan_in_item: str = "net.if.in[{$LINK_LAN_IF}]"
+    lan_out_item: str = "net.if.out[{$LINK_LAN_IF}]"
+    hypervisor_group: str = "Hypervisors"
 
 
 class MapConfig(BaseModel):
@@ -70,6 +74,7 @@ class RouterBlockConfig(BaseModel):
     index: int = 0
     peer_cities: list[str] = Field(default_factory=list)
     os_type: Literal["linux", "snmp"] = "linux"
+    host_networks: list[str] = Field(default_factory=list)
 
     @model_validator(mode="before")
     @classmethod
