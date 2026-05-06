@@ -41,6 +41,7 @@ def collect_hosts(cfg: ZabbixConfig, conn: ConnectivityConfig) -> list[RawHost]:
         for h in raw:
             groups = [g["name"] for g in h.get("hostgroups", [])]
             is_gateway = conn.gateway_group in groups
+            is_hypervisor = conn.hypervisor_group in groups
             macros = {m["macro"]: m["value"] for m in h.get("macros", [])}
             inventory: dict[str, str] = {k: v for k, v in (h.get("inventory") or {}).items() if v}
 
@@ -48,9 +49,21 @@ def collect_hosts(cfg: ZabbixConfig, conn: ConnectivityConfig) -> list[RawHost]:
             main_iface = next((i for i in ifaces if i.get("main") == "1"), None)
             ip = main_iface["ip"] if main_iface else ""
 
+            raw_networks = inventory.get("host_networks", "")
+            host_networks = [s.strip() for s in raw_networks.split(",") if s.strip()]
+            host_type = inventory.get("type", "")
+
             in_item_id = ""
             out_item_id = ""
+            lan_in_item_id = ""
+            lan_out_item_id = ""
+
             if is_gateway:
+                in_item_id = _resolve_item_id(zapi, h["hostid"], conn.link_in_item)
+                out_item_id = _resolve_item_id(zapi, h["hostid"], conn.link_out_item)
+                lan_in_item_id = _resolve_item_id(zapi, h["hostid"], conn.lan_in_item)
+                lan_out_item_id = _resolve_item_id(zapi, h["hostid"], conn.lan_out_item)
+            elif is_hypervisor or host_type == "vm":
                 in_item_id = _resolve_item_id(zapi, h["hostid"], conn.link_in_item)
                 out_item_id = _resolve_item_id(zapi, h["hostid"], conn.link_out_item)
 
@@ -63,9 +76,14 @@ def collect_hosts(cfg: ZabbixConfig, conn: ConnectivityConfig) -> list[RawHost]:
                     groups=groups,
                     macros=macros,
                     is_gateway=is_gateway,
+                    is_hypervisor=is_hypervisor,
+                    host_type=host_type,
+                    host_networks=host_networks,
                     ip=ip,
                     link_in_item_id=in_item_id,
                     link_out_item_id=out_item_id,
+                    lan_in_item_id=lan_in_item_id,
+                    lan_out_item_id=lan_out_item_id,
                 )
             )
         return hosts
