@@ -338,3 +338,57 @@ class TestTemplateIdsPropagation:
         HypervisorCluster(mode="small", vms_per_subnet=2).generate(_ctx(factory))
         for call in factory.create_host.call_args_list:
             assert call.kwargs["inventory"]["os"] in ("Linux", "Windows")
+
+
+class TestRouterNodeMacros:
+    def test_link_if_macro_set_for_snmp(self) -> None:
+        factory = _make_factory()
+        RouterNode(os_type="snmp").generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["macros"]["{$LINK_IF}"] == "ether1"
+
+    def test_link_if_macro_set_for_linux(self) -> None:
+        factory = _make_factory()
+        RouterNode(os_type="linux").generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["macros"]["{$LINK_IF}"] == "eth0"
+
+    def test_link_lan_if_macro_set_for_snmp(self) -> None:
+        factory = _make_factory()
+        RouterNode(os_type="snmp").generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["macros"]["{$LINK_LAN_IF}"] == "ether2"
+
+    def test_link_lan_if_macro_set_for_linux(self) -> None:
+        factory = _make_factory()
+        RouterNode(os_type="linux").generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["macros"]["{$LINK_LAN_IF}"] == "eth1"
+
+    def test_host_networks_written_to_inventory(self) -> None:
+        factory = _make_factory()
+        RouterNode(host_networks=["10.0.1.0/24", "10.0.2.0/24"]).generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["inventory"]["host_networks"] == "10.0.1.0/24,10.0.2.0/24"
+
+    def test_host_networks_empty_by_default(self) -> None:
+        factory = _make_factory()
+        RouterNode().generate(_ctx(factory))
+        _, kwargs = factory.create_host.call_args
+        assert kwargs["inventory"]["host_networks"] == ""
+
+
+class TestHypervisorClusterMacros:
+    def test_hypervisor_has_link_if_macro(self) -> None:
+        factory = _make_factory()
+        HypervisorCluster(mode="small", vms_per_subnet=1).generate(_ctx(factory))
+        calls = factory.create_host.call_args_list
+        hyp_call = next(c for c in calls if "hyp-" in c[1]["hostname"])
+        assert hyp_call[1]["macros"]["{$LINK_IF}"] == "eth0"
+
+    def test_vm_has_link_if_macro(self) -> None:
+        factory = _make_factory()
+        HypervisorCluster(mode="small", vms_per_subnet=1).generate(_ctx(factory))
+        calls = factory.create_host.call_args_list
+        vm_call = next(c for c in calls if "vm-" in c[1]["hostname"])
+        assert vm_call[1]["macros"]["{$LINK_IF}"] == "eth0"

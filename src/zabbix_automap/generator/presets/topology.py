@@ -56,7 +56,12 @@ class TopologyBuilder:
     def _make_block(cfg: BlockConfig, city_lookup: dict[str, str]) -> TopologyBlock:
         if isinstance(cfg, RouterBlockConfig):
             peer_names = [city_lookup[c] for c in cfg.peer_cities]
-            return RouterNode(peer_names=peer_names, index=cfg.index, os_type=cfg.os_type)
+            return RouterNode(
+                peer_names=peer_names,
+                index=cfg.index,
+                os_type=cfg.os_type,
+                host_networks=cfg.host_networks,
+            )
         if isinstance(cfg, HypervisorBlockConfig):
             return HypervisorCluster(
                 mode=cfg.mode,

@@ -79,7 +79,7 @@ def test_transit_router_has_no_peer_macro(monkeypatch: pytest.MonkeyPatch) -> No
     fra_router_call: Any = next(
         c for c in factory.create_host.call_args_list if c.kwargs["hostname"] == "router-fra-00"
     )
-    assert fra_router_call.kwargs["macros"] == {}
+    assert "{$AUTOMAP_PEER}" not in fra_router_call.kwargs["macros"]
 
 
 def test_multi_uplink_router_gets_two_macros(monkeypatch: pytest.MonkeyPatch) -> None:
