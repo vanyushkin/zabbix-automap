@@ -184,7 +184,7 @@ class ZabbixSysmapRenderer:
                         "y": self._sx(node.y, oy, scale),
                         "width": self._sw(node.width, scale),
                         "height": self._sw(node.height, scale),
-                        "text": node.label if node.id.count("/") == 1 else "",
+                        "text": node.label if node.id.count("/") != 2 else "",
                         "text_valign": 1,
                         "border_type": 1,
                         "background_color": "EAF4FF",
@@ -195,6 +195,8 @@ class ZabbixSysmapRenderer:
                 )
 
         for node in all_nodes:
+            if node.metadata.get("is_ref"):
+                continue
             if node.node_type in ("host", "gateway"):
                 elem_id = self._next_elem_id()
                 node_to_elem_id[node.id] = elem_id

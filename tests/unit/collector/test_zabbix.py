@@ -52,10 +52,10 @@ def test_gateway_detection_by_group(mock_api_cls: MagicMock) -> None:
     mock_api = mock_api_cls.return_value
     mock_api.host.get.return_value = [_make_api_host(groups=[{"name": "Routers"}])]
     mock_api.item.get.side_effect = [
-        [{"itemid": "55001", "key_": "net.if.in[eth0]"}],   # link_in
+        [{"itemid": "55001", "key_": "net.if.in[eth0]"}],  # link_in
         [{"itemid": "55002", "key_": "net.if.out[eth0]"}],  # link_out
-        [],                                                   # lan_in — not found
-        [],                                                   # lan_out — not found
+        [],  # lan_in — not found
+        [],  # lan_out — not found
     ]
 
     hosts = collect_hosts(_zabbix_cfg(), _conn())
@@ -142,9 +142,7 @@ def test_gateway_resolves_four_items(mock_api_cls: MagicMock) -> None:
 def test_hypervisor_resolves_link_items(mock_api_cls: MagicMock) -> None:
     """Hypervisor resolves link_in/out but not lan items."""
     mock_api = mock_api_cls.return_value
-    mock_api.host.get.return_value = [
-        _make_api_host(groups=[{"name": "Hypervisors"}])
-    ]
+    mock_api.host.get.return_value = [_make_api_host(groups=[{"name": "Hypervisors"}])]
     mock_api.item.get.side_effect = [
         [{"itemid": "201", "key_": "net.if.in[eth0]"}],
         [{"itemid": "202", "key_": "net.if.out[eth0]"}],
@@ -163,9 +161,7 @@ def test_hypervisor_resolves_link_items(mock_api_cls: MagicMock) -> None:
 def test_vm_resolves_link_items(mock_api_cls: MagicMock) -> None:
     """VM resolves link_in/out for localnet cloud link."""
     mock_api = mock_api_cls.return_value
-    mock_api.host.get.return_value = [
-        _make_api_host(inventory={"type": "vm"})
-    ]
+    mock_api.host.get.return_value = [_make_api_host(inventory={"type": "vm"})]
     mock_api.item.get.side_effect = [
         [{"itemid": "301", "key_": "net.if.in[eth0]"}],
         [{"itemid": "302", "key_": "net.if.out[eth0]"}],

@@ -212,6 +212,7 @@ def test_internet_link_lca_is_parent_container() -> None:
 
 
 def test_localnet_cloud_at_city_level() -> None:
+    # Two hyp containers share the same subnet → outer router → localnet stays at city level.
     hosts = [
         make_host(
             "1",
@@ -226,17 +227,18 @@ def test_localnet_cloud_at_city_level() -> None:
             "2",
             "vm-msk-00-00",
             host_type="vm",
-            inventory={
-                "location": "Russia",
-                "site_city": "Moscow",
-                "tag": "hyp-mos-00",
-            },
+            inventory={"location": "Russia", "site_city": "Moscow", "tag": "hyp-mos-00"},
+            host_networks=["10.0.1.0/24"],
+        ),
+        make_host(
+            "3",
+            "vm-msk-01-00",
+            host_type="vm",
+            inventory={"location": "Russia", "site_city": "Moscow", "tag": "hyp-mos-01"},
             host_networks=["10.0.1.0/24"],
         ),
     ]
-    grouping = _grouping_with_fallback(
-        ("location", False), ("site_city", False), ("tag", True)
-    )
+    grouping = _grouping_with_fallback(("location", False), ("site_city", False), ("tag", True))
     tree = build_tree(hosts, grouping, _conn())
     russia = next(n for n in tree.root.children if n.label == "Russia")
     moscow = next(n for n in russia.children if n.label == "Moscow")
@@ -257,9 +259,7 @@ def test_localnet_link_from_router_at_city_level() -> None:
             lan_out_item_id="202",
         ),
     ]
-    grouping = _grouping_with_fallback(
-        ("location", False), ("site_city", False), ("tag", True)
-    )
+    grouping = _grouping_with_fallback(("location", False), ("site_city", False), ("tag", True))
     tree = build_tree(hosts, grouping, _conn())
     localnet_links = [lnk for lnk in tree.links if "localnet" in lnk.target_id]
     assert len(localnet_links) == 1
@@ -267,7 +267,8 @@ def test_localnet_link_from_router_at_city_level() -> None:
     assert localnet_links[0].out_item_id == "202"
 
 
-def test_router_ref_created_in_hypervisor_container() -> None:
+def test_inner_router_moved_into_single_hyp_container() -> None:
+    # Single subnet, single hyp container → router moves inside the hyp block (no ref).
     hosts = [
         make_host(
             "1",
@@ -295,18 +296,69 @@ def test_router_ref_created_in_hypervisor_container() -> None:
             link_out_item_id="302",
         ),
     ]
-    grouping = _grouping_with_fallback(
-        ("location", False), ("site_city", False), ("tag", True)
-    )
+    grouping = _grouping_with_fallback(("location", False), ("site_city", False), ("tag", True))
     tree = build_tree(hosts, grouping, _conn())
     russia = next(n for n in tree.root.children if n.label == "Russia")
     moscow = next(n for n in russia.children if n.label == "Moscow")
     hyp_container = next(
         n for n in moscow.children if n.node_type == "container" and n.label == "hyp-mos-00"
     )
+    # Real router inside hyp, no ref
+    gateway_nodes = [n for n in hyp_container.children if n.node_type == "gateway"]
+    assert len(gateway_nodes) == 1
+    assert not gateway_nodes[0].metadata.get("is_ref")
+    # Router label includes LAN IP
+    assert "10.0.1.1" in gateway_nodes[0].label
+    # No router_ref in hyp container
     ref_nodes = [n for n in hyp_container.children if n.metadata.get("is_ref")]
-    assert len(ref_nodes) == 1
-    assert ref_nodes[0].node_type == "gateway"
+    assert len(ref_nodes) == 0
+
+
+def test_router_ref_created_for_multi_hyp_container() -> None:
+    # Same subnet, two hyp containers → outer router stays at city level, ref in each hyp.
+    hosts = [
+        make_host(
+            "1",
+            "router-msk",
+            is_gateway=True,
+            inventory={"location": "Russia", "site_city": "Moscow"},
+            host_networks=["10.0.1.0/24"],
+            lan_in_item_id="201",
+            lan_out_item_id="202",
+        ),
+        make_host(
+            "3",
+            "vm-msk-00-00",
+            host_type="vm",
+            inventory={"location": "Russia", "site_city": "Moscow", "tag": "hyp-mos-00"},
+            host_networks=["10.0.1.0/24"],
+            link_in_item_id="301",
+            link_out_item_id="302",
+        ),
+        make_host(
+            "4",
+            "vm-msk-01-00",
+            host_type="vm",
+            inventory={"location": "Russia", "site_city": "Moscow", "tag": "hyp-mos-01"},
+            host_networks=["10.0.1.0/24"],
+            link_in_item_id="401",
+            link_out_item_id="402",
+        ),
+    ]
+    grouping = _grouping_with_fallback(("location", False), ("site_city", False), ("tag", True))
+    tree = build_tree(hosts, grouping, _conn())
+    russia = next(n for n in tree.root.children if n.label == "Russia")
+    moscow = next(n for n in russia.children if n.label == "Moscow")
+
+    def _hyp(label: str) -> HierarchyNode:
+        return next(n for n in moscow.children if n.node_type == "container" and n.label == label)
+
+    hyp00 = _hyp("hyp-mos-00")
+    hyp01 = _hyp("hyp-mos-01")
+    ref00 = [n for n in hyp00.children if n.metadata.get("is_ref")]
+    ref01 = [n for n in hyp01.children if n.metadata.get("is_ref")]
+    assert len(ref00) == 1 and ref00[0].node_type == "gateway"
+    assert len(ref01) == 1 and ref01[0].node_type == "gateway"
 
 
 def test_vm_linked_to_localnet_in_hypervisor_container() -> None:
@@ -330,14 +382,10 @@ def test_vm_linked_to_localnet_in_hypervisor_container() -> None:
             link_out_item_id="302",
         ),
     ]
-    grouping = _grouping_with_fallback(
-        ("location", False), ("site_city", False), ("tag", True)
-    )
+    grouping = _grouping_with_fallback(("location", False), ("site_city", False), ("tag", True))
     tree = build_tree(hosts, grouping, _conn())
     vm_links = [
-        lnk
-        for lnk in tree.links
-        if lnk.source_id == "host:3" and "localnet" in lnk.target_id
+        lnk for lnk in tree.links if lnk.source_id == "host:3" and "localnet" in lnk.target_id
     ]
     assert len(vm_links) == 1
     assert vm_links[0].in_item_id == "301"
