@@ -8,12 +8,14 @@ from zabbix_automap.generator.factories.base import (
     GeneratorContext,
     PrimitiveFactory,
 )
+from zabbix_automap.generator.factories.hypervisor_cluster import HypervisorClusterFactory
 from zabbix_automap.generator.factories.router import RouterFactory
 from zabbix_automap.generator.factories.server_group import ServerGroupFactory
 
 FACTORIES: dict[str, type[PrimitiveFactory]] = {
     "router": RouterFactory,
     "server_group": ServerGroupFactory,
+    "hypervisor_cluster": HypervisorClusterFactory,
 }
 
 __all__ = [
@@ -23,4 +25,5 @@ __all__ = [
     "FACTORIES",
     "RouterFactory",
     "ServerGroupFactory",
+    "HypervisorClusterFactory",
 ]
