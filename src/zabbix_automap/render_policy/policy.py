@@ -1,0 +1,181 @@
+"""RenderPolicy — translates LayoutResult to RenderPlan via configured rules.
+
+Pure data transformation: NO API calls, NO side effects. Given a
+``RenderPolicyConfig`` and a ``LayoutResult``, the policy produces a
+``RenderPlan`` of element/link visuals that downstream renderers can
+execute against any concrete monitoring backend.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+from zabbix_automap.config.render_policy import (
+    ElementRule,
+    LinkRule,
+    RenderPolicyConfig,
+)
+from zabbix_automap.contracts import (
+    ElementVisual,
+    HierarchyNode,
+    LayoutResult,
+    LinkVisual,
+    MapDescriptor,
+    NodeType,
+    RendererCapabilities,
+    RenderPlan,
+    TopologyLink,
+)
+from zabbix_automap.render_policy.matchers import ElementMatcher, LinkMatcher
+from zabbix_automap.render_policy.templating import render_label
+
+
+class RenderPolicy:
+    """Builds a RenderPlan from a LayoutResult per the configured policy."""
+
+    def __init__(self, config: RenderPolicyConfig, capabilities: RendererCapabilities) -> None:
+        self._config = config
+        self._caps = capabilities
+
+    def build_plan(self, layout: LayoutResult, map_name: str) -> RenderPlan:
+        nodes = list(self._walk(layout.tree.root))
+        node_index: dict[str, HierarchyNode] = {n.id: n for n in nodes}
+
+        elements: dict[str, ElementVisual] = {}
+        for node in nodes:
+            if node.node_type == NodeType.CONTAINER and node.id == "root":
+                continue
+            elements[node.id] = self._element_visual(node)
+
+        links: dict[tuple[str, str], LinkVisual] = {}
+        for link in layout.tree.links:
+            source = node_index.get(link.source_id)
+            target = node_index.get(link.target_id)
+            if source is None or target is None:
+                continue
+            links[(link.source_id, link.target_id)] = self._link_visual(link, source, target)
+
+        return RenderPlan(
+            descriptor=MapDescriptor(
+                name=map_name,
+                dimensions=layout.canvas,
+                automap_marker=self._config.automap_marker,
+            ),
+            layout=layout,
+            element_visuals=elements,
+            link_visuals=links,
+        )
+
+    # ------------------------------------------------------------------
+    # Internal helpers
+    # ------------------------------------------------------------------
+
+    def _walk(self, node: HierarchyNode) -> Iterator[HierarchyNode]:
+        yield node
+        for child in node.children:
+            yield from self._walk(child)
+
+    def _element_visual(self, node: HierarchyNode) -> ElementVisual:
+        rule = self._find_element_rule(node)
+        ctx = self._element_context(node)
+
+        if rule is not None:
+            label = render_label(rule.visual.label_template, ctx)
+            icon_id = rule.visual.icon_id or self._icon_id(node)
+            return ElementVisual(
+                icon_id=icon_id,
+                label_text=label,
+                background_color=rule.visual.background_color,
+                border_color=rule.visual.border_color,
+            )
+
+        return ElementVisual(
+            icon_id=self._icon_id(node),
+            label_text=render_label(self._config.default_label_template, ctx),
+        )
+
+    def _element_context(self, node: HierarchyNode) -> dict[str, str]:
+        ctx: dict[str, str] = {"label": node.label}
+        host = node.metadata.host
+        if host is not None:
+            ctx["name"] = host.raw.display_name
+            iface = next((i for i in host.raw.interfaces if i.is_main), None)
+            if iface is not None:
+                ctx["ip"] = iface.ip
+        if node.node_type == NodeType.LOCALNET:
+            parts = node.label.split("\n")
+            if len(parts) > 1:
+                ctx["subnet"] = parts[1]
+        return ctx
+
+    def _link_visual(
+        self,
+        link: TopologyLink,
+        source: HierarchyNode,
+        target: HierarchyNode,
+    ) -> LinkVisual:
+        rule = self._find_link_rule(link, source, target)
+        ctx = self._link_context(link, source, target)
+
+        if rule is not None:
+            return LinkVisual(
+                label_text=render_label(rule.visual.label_template, ctx),
+                style=rule.visual.style,
+            )
+        return LinkVisual(label_text="", style="solid")
+
+    def _link_context(
+        self,
+        link: TopologyLink,
+        source: HierarchyNode,
+        target: HierarchyNode,
+    ) -> dict[str, str]:
+        speed = ""
+        if link.in_metric is not None and link.out_metric is not None:
+            in_ref = f"{{?last(/{link.in_metric.technical_host}/{link.in_metric.key})}}"
+            out_ref = f"{{?last(/{link.out_metric.technical_host}/{link.out_metric.key})}}"
+            speed = f"↑{in_ref} ↓{out_ref}"
+        return {
+            "speed": speed,
+            "source_label": source.label,
+            "target_label": target.label,
+        }
+
+    def _find_element_rule(self, node: HierarchyNode) -> ElementRule | None:
+        for rule in self._config.element_rules:
+            matcher = ElementMatcher(
+                node_type=rule.match_node_type,
+                role=rule.match_role,
+                tag_key=rule.match_tag_key,
+                tag_value=rule.match_tag_value,
+            )
+            if matcher.matches(node):
+                return rule
+        return None
+
+    def _find_link_rule(
+        self,
+        link: TopologyLink,
+        source: HierarchyNode,
+        target: HierarchyNode,
+    ) -> LinkRule | None:
+        for rule in self._config.link_rules:
+            matcher = LinkMatcher(
+                label_placement=rule.match_label_placement,
+                source_node_type=rule.match_source_node_type,
+                target_node_type=rule.match_target_node_type,
+            )
+            if matcher.matches(link, source, target):
+                return rule
+        return None
+
+    def _icon_id(self, node: HierarchyNode) -> str:
+        host = node.metadata.host
+        if host is not None and host.role is not None:
+            role_icon = self._config.icons.by_role.get(host.role.value)
+            if role_icon is not None:
+                return role_icon
+        type_icon = self._config.icons.by_node_type.get(node.node_type)
+        if type_icon is not None:
+            return type_icon
+        return self._config.icons.fallback
