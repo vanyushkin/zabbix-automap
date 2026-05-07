@@ -185,7 +185,8 @@ class ZabbixSysmapRenderer:
                         "width": self._sw(node.width, scale),
                         "height": self._sw(node.height, scale),
                         "text": node.label,
-                        "text_valign": 0,
+                        "text_valign": 1,  # 1=top in Zabbix 7 (0=middle default)
+                        "text_halign": 1,  # 1=left
                         "border_type": 1,
                         "background_color": "EAF4FF",
                         "border_color": "5A8AC6",
@@ -324,7 +325,7 @@ class ZabbixSysmapRenderer:
                         "y": self._sx(child.y, oy, local_scale),
                         "width": self._sw(child.width, local_scale),
                         "height": self._sw(child.height, local_scale),
-                        "label": child.label,
+                        "label": "",
                         "elements": [{"sysmapid": sysmapid}] if sysmapid else [],
                     }
                 )
@@ -335,7 +336,9 @@ class ZabbixSysmapRenderer:
                         "y": self._sx(child.y, oy, local_scale),
                         "width": self._sw(child.width, local_scale),
                         "height": self._sw(child.height, local_scale),
-                        "text": "",
+                        "text": child.label,
+                        "text_valign": 1,  # 1=top in Zabbix 7
+                        "text_halign": 1,  # 1=left
                         "border_type": 1,
                         "background_color": "EAF4FF",
                         "border_color": "5A8AC6",
