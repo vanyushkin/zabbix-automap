@@ -96,6 +96,7 @@ def app_config() -> AppConfig:
                 GroupingLevel(inventory_field="location"),
                 GroupingLevel(inventory_field="site_city"),
                 GroupingLevel(inventory_field="tag", fallback_to_parent=True),
+                GroupingLevel(inventory_field="alias", fallback_to_parent=True),
             ],
         ),
         connectivity=ConnectivityConfig(internet_node=True, gateway_group="Routers"),

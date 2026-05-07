@@ -98,19 +98,24 @@ class ZabbixSysmapRenderer:
                 self._item_ref_cache[item_id] = ("", "")
         return self._item_ref_cache[item_id]
 
-    def _link_label(self, link: TopologyLink) -> str:
-        if not link.in_item_id or not link.out_item_id:
+    def _speed_label(self, in_id: str, out_id: str) -> str:
+        """Return a speed expression line for embedding in a host element label."""
+        if not in_id or not out_id or self._dry_run:
             return ""
-        if self._dry_run:
+        in_host, in_key = self._item_ref(in_id)
+        out_host, out_key = self._item_ref(out_id)
+        if not in_host or not out_host:
+            return ""
+        return f"↑{{?last(/{in_host}/{in_key})}} ↓{{?last(/{out_host}/{out_key})}}"
+
+    def _link_label(self, link: TopologyLink) -> str:
+        if not link.label_on_link or not link.in_item_id or not link.out_item_id or self._dry_run:
             return ""
         in_host, in_key = self._item_ref(link.in_item_id)
         out_host, out_key = self._item_ref(link.out_item_id)
         if not in_host or not out_host:
             return ""
-        return (
-            f"↑{{?last(/{in_host}/{in_key})}}"
-            f" ↓{{?last(/{out_host}/{out_key})}}"
-        )
+        return f"↑{{?last(/{in_host}/{in_key})}} ↓{{?last(/{out_host}/{out_key})}}"
 
     def _sx(self, val: int, origin: int, scale: float) -> int:
         return int((val - origin) * scale)
@@ -129,13 +134,18 @@ class ZabbixSysmapRenderer:
     ) -> dict[str, Any]:
         raw_host = cast(RawHost | None, node.metadata.get("raw_host"))
         role = "gateway" if node.node_type == "gateway" else "host"
+        label = node.label
+        if raw_host is not None and not raw_host.is_gateway:
+            speed = self._speed_label(raw_host.link_in_item_id, raw_host.link_out_item_id)
+            if speed:
+                label = f"{label}\n{speed}"
         elem: dict[str, Any] = {
             "selementid": elem_id,
             "elementtype": SELEM_HOST,
             "iconid_off": self._icon_id(role, icon_size),
             "x": self._sx(node.x, ox, scale),
             "y": self._sx(node.y, oy, scale),
-            "label": node.label,
+            "label": label,
             "elements": [],
         }
         if raw_host is not None:

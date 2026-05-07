@@ -182,10 +182,16 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                 host_node.label += f"\n{lan_ip}"
 
     # ── Pass 1: Internet clouds ────────────────────────────────────────────────
+    # Gateways and hypervisors always get internet clouds.
+    # VMs with inventory["deployment_status"] == "internet_facing" also get internet clouds
+    # (dual-homed servers with both a LAN and a public IP).
+    # label_on_link=True only for gateways — their WAN speed shows on the link
+    # line; VMs/hypervisors show speed in their own element label instead.
     host_to_internet_cloud: dict[str, HierarchyNode] = {}
     if connectivity.internet_node:
         for host in hosts:
-            if not host.is_gateway and not host.is_hypervisor:
+            is_internet_facing = host.inventory.get("deployment_status") == "internet_facing"
+            if not host.is_gateway and not host.is_hypervisor and not is_internet_facing:
                 continue
             host_node = hostname_to_node.get(host.hostname)
             if host_node is None:
@@ -205,6 +211,7 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                     in_item_id=host.link_in_item_id,
                     out_item_id=host.link_out_item_id,
                     lca_node_id=parent.id,
+                    label_on_link=host.is_gateway,
                 )
             )
 
@@ -271,6 +278,7 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                                 in_item_id=host.lan_in_item_id,
                                 out_item_id=host.lan_out_item_id,
                                 lca_node_id=city_container.id,
+                                label_on_link=False,
                             )
                         )
                 else:
@@ -287,6 +295,7 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                             in_item_id=host.lan_in_item_id,
                             out_item_id=host.lan_out_item_id,
                             lca_node_id=city_container.id,
+                            label_on_link=True,  # router → cloud: show speed on link
                         )
                     )
 
@@ -333,6 +342,7 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                         in_item_id=router_raw_host.lan_in_item_id,
                         out_item_id=router_raw_host.lan_out_item_id,
                         lca_node_id=container.id,
+                        label_on_link=True,  # inner router → localnet cloud
                     )
                 )
             else:
@@ -347,6 +357,7 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                             in_item_id=router_raw_host.lan_in_item_id,
                             out_item_id=router_raw_host.lan_out_item_id,
                             lca_node_id=container.id,
+                            label_on_link=True,  # router ref → localnet cloud
                         )
                     )
 
@@ -358,6 +369,7 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                         in_item_id=vm_host.link_in_item_id,
                         out_item_id=vm_host.link_out_item_id,
                         lca_node_id=container.id,
+                        label_on_link=False,  # VM → localnet: speed shown in VM label
                     )
                 )
 

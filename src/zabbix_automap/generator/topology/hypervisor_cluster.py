@@ -58,26 +58,28 @@ class HypervisorCluster:
         subnet: str,
         vm_tag: str,
         vm_label: str,
-        use_public_ip: bool,
+        internet_facing: bool = False,
     ) -> str:
         server_group_id = ctx.factory.ensure_group("Servers")
         os = ctx.gen.os_type(vm_label)
         tmpl_id = ctx.template_ids.get(os)
-        ip = (
-            ctx.ip_pool.next_routable_ip() if use_public_ip else ctx.ip_pool.next_private_ip(subnet)
-        )
+        ip = ctx.ip_pool.next_private_ip(subnet)
+        inventory: dict[str, str] = {
+            "location": ctx.location,
+            "site_city": ctx.city,
+            "tag": vm_tag,
+            "alias": subnet,  # 4th grouping level → subnet block inside hyp container
+            "type": "vm",
+            "host_networks": subnet,
+            "os": "Linux" if os == "linux" else "Windows",
+        }
+        if internet_facing:
+            inventory["deployment_status"] = "internet_facing"
         return ctx.factory.create_host(
             hostname=vm_label,
             visible_name=vm_label,
             group_ids=[server_group_id],
-            inventory={
-                "location": ctx.location,
-                "site_city": ctx.city,
-                "tag": vm_tag,
-                "type": "vm",
-                "host_networks": subnet,
-                "os": "Linux" if os == "linux" else "Windows",
-            },
+            inventory=inventory,
             macros={"{$LINK_IF}": "eth0"},
             tag_prefix=ctx.tag,
             ip=ip,
@@ -97,7 +99,7 @@ class HypervisorCluster:
                 subnet=subnet,
                 vm_tag=hyp_hostname,
                 vm_label=f"vm-{city_prefix}-00-{i:02d}",
-                use_public_ip=(i == lucky),
+                internet_facing=(i == lucky),
             )
             hostids.append(vm_id)
         return hostids
@@ -121,7 +123,7 @@ class HypervisorCluster:
                 subnet=subnets[hyp_idx],
                 vm_tag=hyp_hostnames[hyp_idx],
                 vm_label=f"vm-{city_prefix}-00-{i:02d}",
-                use_public_ip=(i == lucky),
+                internet_facing=(i == lucky),
             )
             hostids.append(vm_id)
         return hostids
@@ -136,13 +138,13 @@ class HypervisorCluster:
         lucky_vm = rng.randrange(self.vms_per_subnet) if self.vms_per_subnet > 0 else -1
         for subnet_idx, subnet in enumerate(subnets):
             for vm_idx in range(self.vms_per_subnet):
-                is_lucky = subnet_idx == lucky_subnet and vm_idx == lucky_vm
+                internet_facing = subnet_idx == lucky_subnet and vm_idx == lucky_vm
                 vm_id = self._create_vm(
                     ctx,
                     subnet=subnet,
                     vm_tag=f"{hyp_hostname}/{subnet_idx}",
                     vm_label=f"vm-{city_prefix}-{subnet_idx:02d}-{vm_idx:02d}",
-                    use_public_ip=is_lucky,
+                    internet_facing=internet_facing,
                 )
                 hostids.append(vm_id)
         return hostids

@@ -241,15 +241,13 @@ class TestHypervisorClusterSmall:
         for c in vm_calls:
             assert c.kwargs["inventory"]["tag"] == hyp_hostname
 
-    def test_most_vms_have_private_ip(self) -> None:
+    def test_all_vms_have_private_ip(self) -> None:
         factory = _make_factory()
         factory.create_host.side_effect = [str(i) for i in range(20)]
         HypervisorCluster(mode="small", vms_per_subnet=5).generate(_ctx(factory))
         vm_calls = factory.create_host.call_args_list[1:]
         vm_ips = [c.kwargs["ip"] for c in vm_calls]
-        private_count = sum(1 for ip in vm_ips if _is_private(ip))
-        # exactly one lucky VM gets a public IP
-        assert private_count == len(vm_ips) - 1
+        assert all(_is_private(ip) for ip in vm_ips)
 
     def test_hypervisor_hostname_contains_hyp(self) -> None:
         factory = _make_factory()
@@ -376,6 +374,44 @@ class TestRouterNodeMacros:
         RouterNode().generate(_ctx(factory))
         _, kwargs = factory.create_host.call_args
         assert kwargs["inventory"]["host_networks"] == ""
+
+
+class TestHypervisorClusterInternetFacing:
+    def test_exactly_one_vm_is_internet_facing_small(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(20)]
+        HypervisorCluster(mode="small", vms_per_subnet=5).generate(_ctx(factory))
+        vm_calls = factory.create_host.call_args_list[1:]
+        internet_facing = [
+            c.kwargs["inventory"].get("deployment_status") == "internet_facing" for c in vm_calls
+        ]
+        assert sum(internet_facing) == 1
+
+    def test_all_vms_have_subnet_tag_small(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(20)]
+        HypervisorCluster(mode="small", vms_per_subnet=4).generate(_ctx(factory))
+        vm_calls = factory.create_host.call_args_list[1:]
+        for c in vm_calls:
+            assert "alias" in c.kwargs["inventory"]
+
+    def test_exactly_one_vm_is_internet_facing_shared(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(50)]
+        HypervisorCluster(mode="shared", vms_per_subnet=3, subnet_count=4).generate(_ctx(factory))
+        vm_calls = factory.create_host.call_args_list[1:]
+        internet_facing = [
+            c.kwargs["inventory"].get("deployment_status") == "internet_facing" for c in vm_calls
+        ]
+        assert sum(internet_facing) == 1
+
+    def test_all_vms_have_subnet_tag_shared(self) -> None:
+        factory = _make_factory()
+        factory.create_host.side_effect = [str(i) for i in range(50)]
+        HypervisorCluster(mode="shared", vms_per_subnet=3, subnet_count=4).generate(_ctx(factory))
+        vm_calls = factory.create_host.call_args_list[1:]
+        for c in vm_calls:
+            assert "alias" in c.kwargs["inventory"]
 
 
 class TestHypervisorClusterMacros:

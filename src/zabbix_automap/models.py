@@ -47,6 +47,8 @@ class TopologyLink:
     in_item_id: str  # Zabbix item id for inbound bps
     out_item_id: str  # Zabbix item id for outbound bps
     lca_node_id: str  # id of lowest common ancestor container
+    # True → renderer shows speed on the link line (router→cloud links only)
+    label_on_link: bool = False
 
 
 @dataclass

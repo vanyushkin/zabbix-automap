@@ -19,6 +19,8 @@ grouping:
     - inventory_field: "site_city"
     - inventory_field: "tag"
       fallback_to_parent: true
+    - inventory_field: "alias"
+      fallback_to_parent: true
   fallback_label: "Unknown"
 
 connectivity:
