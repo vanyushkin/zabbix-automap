@@ -63,7 +63,7 @@ def _get_or_create_ref(
         id=ref_id,
         label=source_node.label,
         node_type="gateway",
-        metadata={"raw_host": raw_host, "is_ref": True},
+        metadata={"raw_host": raw_host, "is_ref": True, "source_node_id": source_node.id},
     )
     parent.children.append(ref)
     return ref
@@ -182,6 +182,7 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                 host_node.label += f"\n{lan_ip}"
 
     # ── Pass 1: Internet clouds ────────────────────────────────────────────────
+    host_to_internet_cloud: dict[str, HierarchyNode] = {}
     if connectivity.internet_node:
         for host in hosts:
             if not host.is_gateway and not host.is_hypervisor:
@@ -196,6 +197,7 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
             internet_cloud = _get_or_create_cloud(
                 parent, f"internet@{parent.id}", "Internet", "internet"
             )
+            host_to_internet_cloud[host.hostname] = internet_cloud
             links.append(
                 TopologyLink(
                     source_id=host_node.id,
@@ -205,6 +207,35 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                     lca_node_id=parent.id,
                 )
             )
+
+    # ── Pass 1b: Peer internet cloud links (global map only) ──────────────────
+    if connectivity.internet_node:
+        peer_prefix = connectivity.peer_macro.rstrip("}")
+        seen_peer_pairs: set[frozenset[str]] = set()
+        for host in hosts:
+            if not host.is_gateway:
+                continue
+            peer_names = [v for k, v in host.macros.items() if k.startswith(peer_prefix) and v]
+            for peer_name in peer_names:
+                my_cloud = host_to_internet_cloud.get(host.hostname)
+                peer_cloud = host_to_internet_cloud.get(peer_name)
+                if my_cloud is None or peer_cloud is None:
+                    continue
+                if my_cloud.id == peer_cloud.id:
+                    continue
+                pair: frozenset[str] = frozenset([my_cloud.id, peer_cloud.id])
+                if pair in seen_peer_pairs:
+                    continue
+                seen_peer_pairs.add(pair)
+                links.append(
+                    TopologyLink(
+                        source_id=my_cloud.id,
+                        target_id=peer_cloud.id,
+                        in_item_id="",
+                        out_item_id="",
+                        lca_node_id="root",
+                    )
+                )
 
     # ── Pass 2: Localnet at city level (outer routers only) ────────────────────
     if connectivity.localnet_node:

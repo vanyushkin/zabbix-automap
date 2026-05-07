@@ -184,8 +184,8 @@ class ZabbixSysmapRenderer:
                         "y": self._sx(node.y, oy, scale),
                         "width": self._sw(node.width, scale),
                         "height": self._sw(node.height, scale),
-                        "text": node.label if node.id.count("/") != 2 else "",
-                        "text_valign": 1,
+                        "text": node.label,
+                        "text_valign": 0,
                         "border_type": 1,
                         "background_color": "EAF4FF",
                         "border_color": "5A8AC6",
@@ -193,6 +193,13 @@ class ZabbixSysmapRenderer:
                         "zindex": 0,
                     }
                 )
+
+        # Build ref→original map so ref-sourced links resolve on the global map
+        ref_to_original: dict[str, str] = {}
+        for node in all_nodes:
+            source_id = str(node.metadata.get("source_node_id", ""))
+            if source_id:
+                ref_to_original[node.id] = source_id
 
         for node in all_nodes:
             if node.metadata.get("is_ref"):
@@ -212,8 +219,8 @@ class ZabbixSysmapRenderer:
 
         link_payloads: list[dict[str, Any]] = []
         for link in tree.links:
-            src = node_to_elem_id.get(link.source_id)
-            tgt = node_to_elem_id.get(link.target_id)
+            src = node_to_elem_id.get(ref_to_original.get(link.source_id, link.source_id))
+            tgt = node_to_elem_id.get(ref_to_original.get(link.target_id, link.target_id))
             if src and tgt:
                 link_payloads.append(
                     {

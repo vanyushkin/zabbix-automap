@@ -104,20 +104,22 @@ class HypervisorCluster:
 
     def _large(self, ctx: GenerateContext, rng: random.Random) -> list[str]:
         city_prefix = ctx.city.lower()[:3]
-        subnet = ctx.ip_pool.next_private_subnet()
         hostids: list[str] = []
         hyp_hostnames: list[str] = []
+        subnets: list[str] = []
         for hyp_idx in range(2):
+            subnet = ctx.ip_pool.next_private_subnet()
+            subnets.append(subnet)
             hyp_hostnames.append(f"hyp-{city_prefix}-{hyp_idx:02d}")
             hyp_id = self._create_hypervisor(ctx, hyp_idx, subnet)
             hostids.append(hyp_id)
         lucky = rng.randrange(self.vms_per_subnet) if self.vms_per_subnet > 0 else -1
         for i in range(self.vms_per_subnet):
-            hyp_name = hyp_hostnames[i % 2]
+            hyp_idx = i % 2
             vm_id = self._create_vm(
                 ctx,
-                subnet=subnet,
-                vm_tag=hyp_name,
+                subnet=subnets[hyp_idx],
+                vm_tag=hyp_hostnames[hyp_idx],
                 vm_label=f"vm-{city_prefix}-00-{i:02d}",
                 use_public_ip=(i == lucky),
             )
