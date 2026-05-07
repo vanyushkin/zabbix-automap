@@ -1,0 +1,318 @@
+"""Tests for Pipeline — end-to-end orchestrator wiring all layers.
+
+Tests exercise the pipeline with FakeMonitoringSource + CapturingMapRenderer
+so no Docker is required. The pipeline accepts pre-built source/renderer for
+dependency injection.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests.fixtures.monitoring import build_facts
+from zabbix_automap.config.app import (
+    AppConfig,
+    OutputConfig,
+    RendererConfig,
+    RulesConfig,
+    SourceConfig,
+    TopologyRuleConfig,
+)
+from zabbix_automap.config.enrichment import EnrichmentConfig
+from zabbix_automap.contracts import RawHostFacts, RenderedMap, RenderPlan
+from zabbix_automap.pipeline import Pipeline, PipelineRunReport
+from zabbix_automap.renderers._testing import CapturingMapRenderer
+from zabbix_automap.sources._testing import FakeMonitoringSource
+
+# ── helpers ───────────────────────────────────────────────────────────────
+
+
+def _all_rules_config() -> RulesConfig:
+    """Return RulesConfig with every registered rule enabled at default params."""
+    return RulesConfig(
+        rules=[
+            TopologyRuleConfig(rule="initial_placement"),
+            TopologyRuleConfig(rule="hypervisor.subnet_subblocks"),
+            TopologyRuleConfig(rule="router.inner_placement"),
+            TopologyRuleConfig(rule="internet.clouds"),
+            TopologyRuleConfig(rule="internet.peer_links"),
+            TopologyRuleConfig(rule="router.outer_connectivity"),
+            TopologyRuleConfig(rule="localnet.placement"),
+            TopologyRuleConfig(rule="router.subnet_references"),
+        ]
+    )
+
+
+def _enrichment_config_via_inventory() -> EnrichmentConfig:
+    """Resolve location/city/role/segment/clients/networks from inventory fields.
+
+    Hosts in tests carry inventory keys: ``site_country`` (location),
+    ``site_city`` (city), ``site_rack`` (role), ``segment``, ``clients``
+    (CSV multi), ``networks`` (CSV list).
+    """
+    return EnrichmentConfig.model_validate(
+        {
+            "resolvers": {
+                "location": {
+                    "sources": [{"type": "inventory_field", "field": "site_country"}],
+                },
+                "city": {
+                    "sources": [{"type": "inventory_field", "field": "site_city"}],
+                },
+                "role": {
+                    "sources": [{"type": "inventory_field", "field": "site_rack"}],
+                },
+                "segment": {
+                    "sources": [{"type": "inventory_field", "field": "segment"}],
+                },
+                "clients": {
+                    "sources": [{"type": "inventory_field", "field": "clients", "format": "csv"}],
+                    "multi": True,
+                },
+                "networks": {
+                    "sources": [{"type": "inventory_field", "field": "networks", "format": "csv"}],
+                },
+            },
+        }
+    )
+
+
+def _build_app_config(
+    *,
+    output: OutputConfig | None = None,
+    rules: RulesConfig | None = None,
+    enrichment: EnrichmentConfig | None = None,
+) -> AppConfig:
+    return AppConfig(
+        source=SourceConfig(type="zabbix", url="http://fake/api"),
+        renderer=RendererConfig(type="zabbix_sysmap"),
+        enrichment=enrichment or _enrichment_config_via_inventory(),
+        topology=rules or _all_rules_config(),
+        output=output or OutputConfig(),
+    )
+
+
+def _server(host_id: str, *, city: str, clients: str = "") -> RawHostFacts:
+    inv = {
+        "site_country": "Russia",
+        "site_city": city,
+        "site_rack": "server",
+    }
+    if clients:
+        inv["clients"] = clients
+    return build_facts(host_id=host_id, technical_name=f"srv-{host_id}", inventory=inv)
+
+
+# ── tests ─────────────────────────────────────────────────────────────────
+
+
+class TestPipelineEmpty:
+    def test_empty_hosts_yields_only_admin_map_by_default(self) -> None:
+        """No hosts: per-client list is empty, but admin_overview still renders.
+
+        OutputConfig defaults: per_client=True, admin=True, unscoped=False.
+        With zero hosts, per-client loop has nothing to iterate, but admin
+        still produces an overview map (just empty).
+        """
+        source = FakeMonitoringSource(hosts=[])
+        renderer = CapturingMapRenderer()
+        pipeline = Pipeline(_build_app_config(), source=source, renderer=renderer)
+        report = pipeline.run()
+        # Admin overview ran (no per-client clients to iterate, no unscoped).
+        assert len(renderer.captured_plans) == 1
+        assert report.errors == []
+        assert isinstance(report, PipelineRunReport)
+
+    def test_all_outputs_disabled_no_renders(self) -> None:
+        """All output toggles off → no renders, no errors."""
+        source = FakeMonitoringSource(hosts=[_server("1", city="Moscow")])
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=False, admin_overview=False, unscoped_map=False)
+        )
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        report = pipeline.run()
+        assert renderer.captured_plans == []
+        assert report.errors == []
+        assert report.rendered == []
+
+
+class TestPipelineRouting:
+    def test_per_client_renders_one_map_per_client(self) -> None:
+        """Two distinct clients → two per-client maps captured."""
+        source = FakeMonitoringSource(
+            hosts=[
+                _server("1", city="Moscow", clients="acme"),
+                _server("2", city="Berlin", clients="globex"),
+            ]
+        )
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=True, admin_overview=False, unscoped_map=False)
+        )
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        report = pipeline.run()
+        assert len(renderer.captured_plans) == 2
+        names = {p.descriptor.name for p in renderer.captured_plans}
+        assert names == {"automap-acme", "automap-globex"}
+        assert report.errors == []
+
+    def test_admin_overview_renders_when_enabled(self) -> None:
+        """admin_overview=True → one admin map captured."""
+        source = FakeMonitoringSource(hosts=[_server("1", city="Moscow", clients="acme")])
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=False, admin_overview=True, unscoped_map=False)
+        )
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        pipeline.run()
+        assert len(renderer.captured_plans) == 1
+        assert renderer.captured_plans[0].descriptor.name == "automap-admin-overview"
+
+    def test_unscoped_map_disabled_by_default(self) -> None:
+        """OutputConfig() defaults unscoped_map=False → no global map."""
+        source = FakeMonitoringSource(hosts=[_server("1", city="Moscow", clients="acme")])
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config()  # default OutputConfig
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        pipeline.run()
+        names = {p.descriptor.name for p in renderer.captured_plans}
+        assert "automap-global" not in names
+
+    def test_unscoped_map_renders_when_enabled(self) -> None:
+        """unscoped_map=True → single global map captured."""
+        source = FakeMonitoringSource(hosts=[_server("1", city="Moscow", clients="acme")])
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=False, admin_overview=False, unscoped_map=True)
+        )
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        pipeline.run()
+        assert len(renderer.captured_plans) == 1
+        assert renderer.captured_plans[0].descriptor.name == "automap-global"
+
+    def test_unclaimed_hosts_appear_only_in_admin_map(self) -> None:
+        """Hosts with empty clients are skipped by per-client iteration."""
+        source = FakeMonitoringSource(
+            hosts=[
+                _server("1", city="Moscow"),  # unclaimed
+                _server("2", city="Berlin", clients="acme"),
+            ]
+        )
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=True, admin_overview=False, unscoped_map=False)
+        )
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        pipeline.run()
+        # Only "acme" is a discovered client — host 1 is unclaimed.
+        assert len(renderer.captured_plans) == 1
+        assert renderer.captured_plans[0].descriptor.name == "automap-acme"
+
+
+class TestPipelineRules:
+    def test_rules_run_via_engine(self) -> None:
+        """Verify topology rules executed: rendered tree has the host node."""
+        source = FakeMonitoringSource(hosts=[_server("42", city="Moscow", clients="acme")])
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config()
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        pipeline.run()
+
+        # Find the acme map plan.
+        acme_plans = [p for p in renderer.captured_plans if p.descriptor.name == "automap-acme"]
+        assert len(acme_plans) == 1
+        plan = acme_plans[0]
+        # The host element should be in element_visuals (initial_placement ran).
+        assert "host:42" in plan.element_visuals
+
+    def test_disabled_rule_skipped(self) -> None:
+        """A rule with enabled=False is not run by the engine."""
+        # Without initial_placement, no host nodes are created.
+        rules = RulesConfig(
+            rules=[
+                TopologyRuleConfig(rule="initial_placement", enabled=False),
+            ]
+        )
+        source = FakeMonitoringSource(hosts=[_server("1", city="Moscow", clients="acme")])
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config(rules=rules)
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        pipeline.run()
+        # acme map has no host:1 element because initial_placement was skipped.
+        acme_plans = [p for p in renderer.captured_plans if p.descriptor.name == "automap-acme"]
+        assert len(acme_plans) == 1
+        assert "host:1" not in acme_plans[0].element_visuals
+
+    def test_unknown_rule_name_rejected(self) -> None:
+        """Pipeline construction should fail loudly on bad rule name."""
+        rules = RulesConfig(rules=[TopologyRuleConfig(rule="does.not.exist")])
+        source = FakeMonitoringSource(hosts=[])
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config(rules=rules)
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        with pytest.raises(ValueError, match="Unknown topology rule"):
+            pipeline.run()
+
+
+class TestPipelineErrorHandling:
+    def test_renderer_failure_collected_in_report(self) -> None:
+        """An exception from one render call is collected, others continue."""
+
+        class FlakyRenderer(CapturingMapRenderer):
+            failed_once: bool = False
+
+            def render(self, plan: RenderPlan) -> RenderedMap:
+                # Fail on the first acme map; succeed otherwise.
+                if not self.failed_once and plan.descriptor.name == "automap-acme":
+                    self.failed_once = True
+                    raise RuntimeError("simulated zabbix outage")
+                return super().render(plan)
+
+        source = FakeMonitoringSource(
+            hosts=[
+                _server("1", city="Moscow", clients="acme"),
+                _server("2", city="Berlin", clients="globex"),
+            ]
+        )
+        renderer = FlakyRenderer()
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=True, admin_overview=False, unscoped_map=False)
+        )
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        report = pipeline.run()
+        # Globex still rendered.
+        names = {p.descriptor.name for p in renderer.captured_plans}
+        assert "automap-globex" in names
+        # acme failure collected.
+        assert any("acme" in err for err in report.errors)
+
+
+class TestPipelineNoApi:
+    def test_pipeline_requires_zapi_or_explicit(self) -> None:
+        """Without zapi or explicit source/renderer, building source raises."""
+        cfg = _build_app_config()
+        pipeline = Pipeline(cfg)  # no zapi, no source, no renderer
+        with pytest.raises(RuntimeError, match="ZabbixAPI"):
+            pipeline.run()
+
+
+class TestPipelineProvenance:
+    def test_rendered_list_matches_captured_plans(self) -> None:
+        """PipelineRunReport.rendered length == number of successful renders."""
+        source = FakeMonitoringSource(
+            hosts=[
+                _server("1", city="Moscow", clients="acme"),
+                _server("2", city="Berlin", clients="globex"),
+            ]
+        )
+        renderer = CapturingMapRenderer()
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=True, admin_overview=True, unscoped_map=True)
+        )
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        report = pipeline.run()
+        # 2 per-client + 1 admin + 1 unscoped = 4
+        assert len(renderer.captured_plans) == 4
+        assert len(report.rendered) == 4
+        assert report.errors == []
