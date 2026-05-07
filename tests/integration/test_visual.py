@@ -208,10 +208,12 @@ def _screenshot(page: Page, name: str) -> None:
         return s ? {w: s.width.baseVal.value, h: s.height.baseVal.value} : null;
     }""")
     if svg_size:
-        page.set_viewport_size({
-            "width": max(1280, int(svg_size["w"]) + 200),
-            "height": max(720, int(svg_size["h"]) + 100),
-        })
+        page.set_viewport_size(
+            {
+                "width": max(1280, int(svg_size["w"]) + 200),
+                "height": max(720, int(svg_size["h"]) + 100),
+            }
+        )
     page.screenshot(path=str(_SCREENSHOTS / f"{safe}.png"))
     page.set_viewport_size({"width": 1280, "height": 720})
 
@@ -222,7 +224,7 @@ def _push_metrics(zapi: ZabbixAPI, app_config: AppConfig, seed: int) -> None:
     pusher = MetricsPusher(
         zapi=zapi,
         seed=seed,
-        tag_prefix=app_config.generator.tag_prefix,
+        tag_prefix=_TAG,
     )
     pusher.push_snapshot()
 

@@ -184,7 +184,7 @@ class ZabbixSysmapRenderer:
                         "y": self._sx(node.y, oy, scale),
                         "width": self._sw(node.width, scale),
                         "height": self._sw(node.height, scale),
-                        "text": node.label,
+                        "text": node.label if node.id.count("/") == 1 else "",
                         "text_valign": 1,
                         "border_type": 1,
                         "background_color": "EAF4FF",
