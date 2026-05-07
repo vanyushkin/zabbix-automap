@@ -104,9 +104,16 @@ _JS_GEOMETRY = """() => {
             return sibTextCount <= 3;
         })
         .map(rel);
+    // Measure only the first <tspan> child (the element label our layout controls).
+    // Zabbix appends active-problem descriptions as extra tspans; those extend the
+    // bounding box outside the viewport but are not our layout concern.
     const texts = [...svg.querySelectorAll('text')]
         .filter(el => el.textContent.trim().length > 0)
-        .map(el => ({...rel(el), text: el.textContent.trim().slice(0, 80)}))
+        .map(el => {
+            const firstSpan = el.querySelector(':scope > tspan:first-child');
+            const measEl = firstSpan || el;
+            return {...rel(measEl), text: measEl.textContent.trim().slice(0, 80)};
+        })
         .filter(r => r.w > 0 && r.h > 0);
     return {svgW: svgR.width, svgH: svgR.height, images, texts};
 }"""
