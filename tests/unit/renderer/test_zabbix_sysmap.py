@@ -191,3 +191,38 @@ def test_hierarchical_fixed_canvas_uses_map_cfg_dims() -> None:
     payload = mock_zapi.map.create.call_args[0][0]
     assert payload["width"] == 800
     assert payload["height"] == 600
+
+
+def test_localnet_element_included_in_global_map() -> None:
+    """A localnet node is rendered as SELEM_IMAGE in the global map payload."""
+    from zabbix_automap.models import HierarchyNode, HierarchyTree
+
+    mock_zapi = MagicMock()
+    mock_zapi.map.get.return_value = []
+    mock_zapi.map.create.return_value = {"sysmapids": ["1"]}
+    mock_zapi.image.get.return_value = [{"imageid": "99"}]
+
+    root = HierarchyNode(
+        id="root", label="Network", node_type="container", x=0, y=0, width=800, height=600
+    )
+    city = HierarchyNode(
+        id="root/Russia", label="Russia", node_type="container", x=0, y=0, width=400, height=300
+    )
+    cloud = HierarchyNode(
+        id="localnet:10.0.1.0/24@root/Russia",
+        label="localnet\n10.0.1.0/24",
+        node_type="localnet",
+        x=100,
+        y=100,
+        width=48,
+        height=48,
+    )
+    city.children.append(cloud)
+    root.children.append(city)
+    tree = HierarchyTree(root=root, links=[])
+
+    renderer = _make_renderer(mock_zapi, dry_run=False)
+    elements, _, _ = renderer._build_global_elements(tree, _make_result())
+    localnet_elems = [e for e in elements if e.get("elementtype") == 4]
+    assert len(localnet_elems) == 1
+    assert localnet_elems[0]["label"] == "localnet\n10.0.1.0/24"

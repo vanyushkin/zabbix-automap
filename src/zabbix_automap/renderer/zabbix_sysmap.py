@@ -132,6 +132,24 @@ class ZabbixSysmapRenderer:
             "label": "Internet",
         }
 
+    def _localnet_elem(
+        self,
+        elem_id: str,
+        node: HierarchyNode,
+        ox: int,
+        oy: int,
+        scale: float,
+        icon_size: int,
+    ) -> dict[str, Any]:
+        return {
+            "selementid": elem_id,
+            "elementtype": SELEM_IMAGE,
+            "iconid_off": self._icon_id("internet", icon_size),
+            "x": self._sx(node.x, ox, scale),
+            "y": self._sx(node.y, oy, scale),
+            "label": node.label,
+        }
+
     # ------------------------------------------------------------------ global map
 
     def _collect_all_nodes(self, root: HierarchyNode) -> list[HierarchyNode]:
@@ -185,6 +203,10 @@ class ZabbixSysmapRenderer:
                 elem_id = self._next_elem_id()
                 node_to_elem_id[node.id] = elem_id
                 elements.append(self._internet_elem(elem_id, node, ox, oy, scale, result.host_size))
+            elif node.node_type == "localnet":
+                elem_id = self._next_elem_id()
+                node_to_elem_id[node.id] = elem_id
+                elements.append(self._localnet_elem(elem_id, node, ox, oy, scale, result.host_size))
 
         link_payloads: list[dict[str, Any]] = []
         for link in tree.links:
@@ -316,6 +338,8 @@ class ZabbixSysmapRenderer:
                 elements.append(self._host_elem(elem_id, child, ox, oy, local_scale, icon_size))
             elif child.node_type == "internet":
                 elements.append(self._internet_elem(elem_id, child, ox, oy, local_scale, icon_size))
+            elif child.node_type == "localnet":
+                elements.append(self._localnet_elem(elem_id, child, ox, oy, local_scale, icon_size))
 
         link_payloads: list[dict[str, Any]] = []
         for link in links:
