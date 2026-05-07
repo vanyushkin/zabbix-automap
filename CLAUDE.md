@@ -1,59 +1,97 @@
 # zabbix-automap
 
-CLI tool that automatically generates and maintains Zabbix network maps based on host
-inventory fields, host groups, and macros. Produces hierarchical drill-down maps and a
-single global map.
+CLI tool that automatically generates and maintains Zabbix network maps from host
+metadata. The codebase is structured as a layered, plugin-extensible pipeline so the
+core logic can be retargeted to other monitoring backends and other map renderers
+without touching the topology, layout, or visual policy code.
 
 ## Tech Stack
 
 - Python 3.11+
-- `zabbix-utils` — Zabbix API client (official Zabbix SIA library)
-- `pydantic` v2 — config validation
+- `zabbix-utils` — Zabbix API client (official Zabbix SIA library; covered by hand-written stubs in `stubs/`)
+- `pydantic` v2 — schemas at boundaries (config, plugin params, `TopologySpec`, `RenderPolicyConfig`)
+- frozen `@dataclass` — internal pipeline contracts (`RawHostFacts`, `EnrichedHost`, `RenderPlan`, …)
 - `pyyaml` — YAML parsing
 - `typer` — CLI
-- `faker` — test data generation
-- `pytest` — testing
+- `faker` — deterministic synthetic metadata for the generator
+- `pytest` (+ `pytest-cov`, `hypothesis`, `syrupy`) — testing
 - `pytest-playwright` / `playwright` (Chromium) — visual integration tests
-- `ruff` — linter + formatter
-- `mypy` — type checking (strict; `zabbix-utils` covered by `stubs/`)
+- `ruff` — linter + formatter (E, F, I, UP, B, SIM)
+- `mypy` — strict typing, no suppressions allowed
 - `pylint` — deep static analysis (10/10 target; config in `pyproject.toml`)
+- `bandit` — security gate (`-ll` on `src/`)
+- `vulture` — dead-code detection (min-confidence 80; whitelist in `vulture_whitelist.py`)
+- `deptry` — dependency hygiene
+- `pip-audit` — known-vulnerability scan (advisories don't block)
+- `pytest --cov-fail-under=90` — coverage gate
 
 ## Architecture
 
 ```
-YAML config → Collector → Builder → Layout → Renderer → Zabbix sysmaps
+YAML config
+    │
+    ▼
+ZabbixMonitoringSource → MetadataEnricher → ClientScope → TopologyEngine
+    → AdaptiveLayoutAlgorithm → RenderPolicy → ZabbixSysmapRenderer
 ```
 
-Each layer has a single responsibility and passes a typed data structure to the next.
-The `HierarchyNode` tree is the only data structure crossing layer boundaries.
+Every layer takes a typed input from `contracts/` and produces a typed output. Layer
+boundaries are enforced by mypy in strict mode. The whole pipeline is wired up by
+`Pipeline` in `src/zabbix_automap/pipeline.py`, the only entry point the CLI needs.
 
 ### Module responsibilities
 
 | Module | Does | Does NOT |
 |---|---|---|
-| `collector/` | Fetch raw data from Zabbix API | Topology logic, no filtering |
-| `builder/` | Build `HierarchyTree` from raw data | API calls, layout math |
-| `layout/` | Compute x,y,width,height for nodes | Zabbix-specific logic |
-| `renderer/` | Translate tree to Zabbix sysmap API calls | Topology decisions |
-| `generator/` | Create test hosts/groups in Zabbix | Map building |
-| `generator/presets/topology.py` | `TopologyBuilder`: reads `topology:` from config, dispatches to blocks | API calls (delegates to `ZabbixFactory`) |
-| `generator/topology/` | Composable host-generation blocks (`GenerateContext`, blocks) | API calls (delegates to `ZabbixFactory`) |
-| `generator/metrics/` | Push synthetic metric values to generated hosts | Map building, host creation |
-| `generator/templates/` | Import/export synthetic Zabbix templates | Host creation, metrics |
-| `config/` | Load and validate YAML | Business logic |
+| `sources/` | Fetch raw host facts from a monitoring system (Zabbix adapter); resolve macros and items in batch | Topology decisions; business logic |
+| `enrichment/` | Resolve semantic fields (`location`/`city`/`role`/`clients`/`networks`) from multiple metadata sources, with provenance | Know about topology or layout |
+| `client_scope.py` | Filter `EnrichedHost` lists by client membership for per-client rendering | Source/render concerns |
+| `topology/` | Apply the rule pipeline (8 built-in rules) to build `HierarchyTree` + links; finalise LCA on every link | Pixels, icons, monitoring specifics |
+| `topology/rules/` | One-rule-per-file plugin point; each rule implements the `TopologyRule` Protocol | Direct tree manipulation; renderer concerns |
+| `layout/` | Compute geometry (x/y/w/h, icon size, scale) via a pluggable `LayoutAlgorithm` | Don't know what a hypervisor is |
+| `render_policy/` | Decide visuals (icons, colors, label templates) per matching rules | API calls |
+| `renderers/` | Translate `RenderPlan` to target-system API (Zabbix sysmap); idempotent via `automap_marker` | Topology decisions |
+| `contracts/` | Typed dataclasses + pydantic models flowing between layers | Logic |
+| `config/` | pydantic schemas for `AppConfig` and sub-configs | Business logic |
+| `generator/` | Test data generation per `TopologySpec` (`generate` CLI command) | Map building |
+| `generator/factories/` | One factory per `TopologyPrimitive` — creates hosts in monitoring matching the primitive | API calls (delegates to `MonitoringHostWriter`) |
+| `cleanup/` | Safe map + host cleanup using marker conventions (`automap_marker`, tag prefix) | Topology decisions |
 
 ### Key data structures
 
+The full set of typed contracts lives in `src/zabbix_automap/contracts/`. Skim that
+package first when onboarding.
+
 ```python
-HierarchyNode(id, label, node_type, children, metadata, x, y, width, height)
-TopologyLink(source_id, target_id, in_item_id, out_item_id)
+RawHostFacts(source, host_id, technical_name, display_name, interfaces, inventory,
+             tags, macros, groups, items)            # output of MonitoringSource
+
+ResolvedField[T](value, source, confidence, detail)  # provenance for one field
+
+EnrichedHost(raw, location, city, role, segment, clients, networks, peers, extras)
+                                                      # output of MetadataEnricher
+
+HierarchyNode(id, label, node_type, children, metadata, geometry)  # tree node
+NodeMetadata(host, source_node_id, applied_rules)                  # provenance per node
+TopologyLink(source_id, target_id, lca_node_id, in_metric, out_metric,
+             label_placement, applied_rules)
+TopologyTree(root, links)                                          # output of TopologyEngine
+
+LayoutResult(tree, canvas, icon_size, scale)         # output of LayoutAlgorithm
+RenderPlan(descriptor, layout, element_visuals, link_visuals)      # output of RenderPolicy
+RenderedMap(target_id, name, url)                    # output of MapRenderer
+
+# Generator-side declarative vocabulary (also matched by builder rules):
+TopologyPrimitive  # base; concrete: RouterPrimitive, HypervisorClusterPrimitive,
+                   # ServerGroupPrimitive
 ```
 
-Node types: `container` | `host` | `gateway` | `internet` | `localnet`
+Node types: `container | host | gateway | internet | localnet | reference`.
 
 ## Python Environment
 
-**Always use `.venv` for all Python commands.** Never use system `python`, `pytest`, `ruff`, or `mypy` — they may resolve to the wrong version or miss installed packages.
+**Always use `.venv` for all Python commands.** Never use system `python`, `pytest`,
+`ruff`, or `mypy` — they may resolve to the wrong version or miss installed packages.
 
 ```bash
 # Activate once per shell session
@@ -62,8 +100,8 @@ source .venv/bin/activate
 # Or invoke directly without activating
 .venv/bin/python -m zabbix_automap map --config config.yaml
 .venv/bin/pytest tests/unit/
-.venv/bin/ruff check .
-.venv/bin/mypy .
+.venv/bin/ruff check src tests
+.venv/bin/mypy src tests
 ```
 
 To recreate the venv from scratch:
@@ -71,6 +109,7 @@ To recreate the venv from scratch:
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
+.venv/bin/playwright install chromium
 ```
 
 ## Scripts
@@ -84,80 +123,129 @@ project root automatically, so they can be called from any directory.
 | `scripts/stack-up.sh` | Start Zabbix Docker stack, wait until API is ready |
 | `scripts/stack-down.sh` | Stop and remove the stack (including volumes) |
 | `scripts/map.sh [args]` | Build network maps (`--config`, `--dry-run` forwarded) |
-| `scripts/generate.sh [args]` | Generate test hosts from topology config (`--seed`) |
+| `scripts/generate.sh [args]` | Generate test hosts from `topology_spec` (`--seed`) |
 | `scripts/cleanup.sh [args]` | Remove generated test data from Zabbix |
 | `scripts/test-unit.sh [args]` | Unit tests — no Docker needed |
 | `scripts/test-integration.sh [args]` | Integration tests — Docker stack managed automatically |
 | `scripts/test-visual.sh [args]` | Playwright visual tests + auto-open screenshots |
 | `scripts/check.sh` | Lint + format-check + typecheck + unit tests |
-| `scripts/qa.sh` | Static analysis only (ruff + mypy + pylint) |
+| `scripts/qa.sh` | Full QA gates: ruff + mypy + pylint + bandit + vulture + deptry + pip-audit + pytest with 90% coverage |
 | `scripts/fix.sh` | Auto-fix lint violations and reformat code |
 
 ## Project Commands (raw)
 
 ```bash
-# Run maps build
+# Run the pipeline
 .venv/bin/python -m zabbix_automap map --config config.yaml
 
-# Generate test data from topology defined in config.yaml
+# Generate test data from topology_spec defined in config.yaml
 .venv/bin/python -m zabbix_automap generate --config config.yaml
 
-# Clean up test data
+# Push synthetic metric values to generated hosts
+.venv/bin/python -m zabbix_automap metrics --config config.yaml --snapshot
+
+# Clean up generated test data (maps + hosts)
 .venv/bin/python -m zabbix_automap generate --config config.yaml --cleanup --yes
 
 # Tests
 .venv/bin/pytest tests/unit/             # no Zabbix needed
 .venv/bin/pytest tests/integration/      # requires Docker (stack managed automatically)
 
-# Lint + format + type check + deep static analysis
-.venv/bin/ruff check .
-.venv/bin/ruff format .
-.venv/bin/mypy .
-.venv/bin/pylint src/zabbix_automap
+# Full QA gate (matches scripts/qa.sh)
+.venv/bin/ruff check src tests
+.venv/bin/ruff format --check src tests
+.venv/bin/mypy src tests
+.venv/bin/pylint src/ tests/
+.venv/bin/bandit -r src/ -ll
+.venv/bin/vulture src/ vulture_whitelist.py --min-confidence 80
+.venv/bin/deptry src/
+.venv/bin/pytest -q --cov=zabbix_automap --cov-fail-under=90
 ```
 
 ## Configuration
 
-See `config.example.yaml`. Key sections:
-- `zabbix` — connection (token-first auth, fallback to user/password)
-- `map` — output map settings, drill-down vs global
-- `grouping` — strategy (`inventory` or `hostgroup`) + hierarchy levels
-- `connectivity` — gateway group, peer resolution, throughput items
-- `layout` — padding, sizes
-- `generator` — topology definition and metrics settings
+`config.example.yaml` is the canonical reference. Every section is a pydantic model
+in `src/zabbix_automap/config/`.
 
-### generator.topology block types
-
-| type | Key fields | Creates |
+| Section | Schema | Purpose |
 |---|---|---|
-| `router` | `index` (default 0), `peer_cities`, `os_type` (`linux`/`snmp`, default `linux`) | Router host; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … |
-| `hypervisor_cluster` | `mode` (small/large/shared), `vms_per_subnet`, `subnet_count` | Hypervisor + N VMs per subnet |
-| `server_group` | `count` | N generic server hosts |
+| `source` | `SourceConfig` | Monitoring backend selection + connection. `type: zabbix` selects `ZabbixMonitoringSource` from the `SOURCES` registry. Token-first auth (`api_token` overrides `user`/`password`). |
+| `renderer` | `RendererConfig` | Map renderer backend (`type: zabbix_sysmap`) plus `automap_name_prefix` and `automap_description_marker` (the marker that makes cleanup safe). |
+| `enrichment` | `EnrichmentConfig` | Per-field resolver chains. Each resolver tries its `sources` in order until one returns a value (`multi: true` collects all values). Source types: `inventory_field`, `tag_namespace`, `macro`, `host_group`, `subnet_rule`, `hostname_pattern`, `yaml_override`, `default`. |
+| `topology` | `RulesConfig` | Ordered list of topology rules to run. Engine sorts by registered `rule.priority`, so list order is informational. `enabled: false` skips a rule without removing it. |
+| `topology_spec` | `TopologySpec` (optional) | Declarative test topology consumed by the `generate` command. Tree of `clients → cities → blocks` matching `TopologyPrimitive` types. |
+| `render_policy` | `RenderPolicyConfig` | Visual rules (icons, colors, label templates). Empty `{}` = built-in defaults. |
+| `output` | `OutputConfig` | Three independent toggles: `per_client_maps`, `admin_overview`, `unscoped_map`. |
+
+### topology_spec block types (generator vocabulary)
+
+| `type` | Key fields | Creates |
+|---|---|---|
+| `router` | `index` (default 0), `peer_cities`, `os_type` (`linux`/`snmp`, default `linux`), `networks` | Router host; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … |
+| `hypervisor_cluster` | `mode` (`small`/`large`/`shared`), `vms_per_subnet`, `subnet_count`, `internet_facing_vms`, `hypervisor_count` | Hypervisor + N VMs per subnet |
+| `server_group` | `count`, `role` | N generic server hosts |
+
+Adding a new primitive type requires: (1) extend the `TopologyPrimitive` union in
+`contracts/primitives.py`, (2) add a matching `PrimitiveFactory` to
+`generator/factories/` and register it in `FACTORIES`, (3) add a matching
+`TopologyRule` to `topology/rules/` and register it in `RULES`. See `docs/plugins.md`
+for the full author guide.
 
 ## Design Decisions
 
-- **Containers, not lines**: maps use nested Shape rectangles, not force-directed graphs.
-  Hosts never connect directly to each other.
-- **Adaptive layout**: `AdaptiveLayoutEngine` selects the largest Zabbix icon size (24–128 px)
-  that avoids overlap, then scales to fill the canvas — scale may exceed 1.0 for small
-  topologies.  `map.auto_size: true` sets canvas = content dimensions, scale = 1.0 always.
-- **Token-first auth**: `api_token` takes priority over `user`/`password` if both are set.
-- **Peer resolution order**: `{$AUTOMAP_PEER}` macro → `{$AUTOMAP_PEER_2}` … → `peer_inventory_field` → Internet node.
-- **Idempotent runs**: re-running updates existing maps in place, never duplicates.
-- **Zabbix isolation**: `collector/` and `renderer/` are the only Zabbix-aware modules.
-  `builder/` and `layout/` are monitoring-system-agnostic by design.
-- **Type stubs**: `stubs/zabbix_utils/` provides hand-written `.pyi` stubs so mypy runs
-  in strict mode without `# type: ignore` sprinkled through the source.
-- **Topology-driven generator**: `generator.topology` in `config.yaml` is the single source
-  of truth for test infrastructure. New city/block combinations require no Python changes —
-  only config changes. New block *types* require adding a model to `config/schema.py` and a
-  branch in `TopologyBuilder._make_block()`.
+- **Layered pipeline with typed contracts.** Every layer has a typed input and a
+  typed output, all defined in `contracts/`. mypy strict catches mismatches at
+  build time.
+- **Adapter Pattern for monitoring + render.** `MonitoringSource` and `MapRenderer`
+  Protocols allow future backends (e.g. Prometheus, Grafana) without core changes.
+  The `SOURCES` and `RENDERERS` registries select the backend from
+  `config.source.type` / `config.renderer.type`.
+- **Plugin-first extensibility.** `TopologyRule`, `MetadataSource`,
+  `PrimitiveFactory`, `MonitoringSource`, `MapRenderer`, and `LayoutAlgorithm` all
+  live in registries; adding one is one new file plus a one-line registration. See
+  `docs/plugins.md`.
+- **NO suppressions.** `# type: ignore`, `# noqa`, `# pylint: disable`, `# nosec`,
+  `# pragma: no cover` are all forbidden in source code (`src/`). If a tool
+  complains, fix the underlying issue or update the rule globally in
+  `pyproject.toml`. Tests have a single relaxation (test fixtures may use looser
+  typing) — see `[[tool.mypy.overrides]]` in `pyproject.toml`.
+- **Provenance is foundational.** Every `ResolvedField` carries `(source,
+  confidence, detail)`. Every `HierarchyNode` and `TopologyLink` carries
+  `applied_rules`. This is the foundation for future `doctor`/`explain` commands.
+- **Round-trip parity.** Generator factories tag every host with
+  `automap.primitive=<type>`. Builder rules detect those patterns. Round-trip
+  tests (`tests/unit/test_round_trip.py`) guarantee the contract: what the
+  generator creates the builder must reconstruct.
+- **Single visual reality.** `RenderPolicy` provides one consistent rendering
+  style across per-client, admin, and unscoped maps so users see the same icons
+  / colors / labels regardless of scope.
+- **Idempotent maps.** `automap_marker` lives in the description of every
+  generated map; `MapRenderer.cleanup(marker)` only deletes maps carrying the
+  marker. Re-running `map` updates existing maps in place.
+- **Adaptive layout.** `AdaptiveLayoutAlgorithm` picks the largest Zabbix icon
+  size (24–128 px) that avoids overlap, then scales to fill the canvas (scale
+  may exceed 1.0 for small topologies). Other layout algorithms can be plugged
+  in via the `LayoutAlgorithm` Protocol.
+- **Token-first auth.** `api_token` takes priority over `user`/`password` if
+  both are set.
 
 ## Testing Conventions
 
-- Unit tests mock the Zabbix API at the `collector` boundary — never inside `builder`/`layout`.
-- Integration tests spin up a Zabbix 7.x Docker stack automatically (see `tests/integration/README.md`).
-- Each strategy in `builder/strategies/` must have its own unit test file.
-- `TopologyBuilder` is unit-tested with mocked `ZabbixFactory`; full integration is in `test_generator.py`.
-- Visual tests (`test_visual.py`) use Playwright (Chromium) to validate rendered maps via
-  DOM assertions and save screenshots to `tests/integration/screenshots/` for inspection.
+- **Unit tests (~85% of total, no Docker).** Live in `tests/unit/`, mirror the
+  source layout. Mock at the **adapter boundary** (`MonitoringSource`,
+  `MapRenderer`) using `FakeMonitoringSource` from `sources/_testing.py` and
+  capturing renderer fakes — never deep inside `topology/`, `layout/`, or
+  `render_policy/`.
+- **Integration tests (~15-20).** Live in `tests/integration/`, spin up a
+  Zabbix 7.x Docker stack automatically. Verify the live API contract.
+- **Visual integration tests.** `tests/integration/test_visual.py` uses
+  Playwright (Chromium) + DOM geometry assertions. This is the gold standard for
+  "did the map come out right". Screenshots saved to
+  `tests/integration/screenshots/` for manual inspection.
+- **Round-trip tests.** `tests/unit/test_round_trip.py` runs generator factories
+  → builder rules to catch drift between the tag patterns factories write and
+  the patterns rules expect.
+- **Property tests.** Layout invariants (no-overlap, children-within-parent) are
+  expressed as Hypothesis properties in `tests/unit/layout/`.
+- **Per-rule + per-source unit tests.** Every file in `topology/rules/` and
+  `enrichment/sources/` has a matching test file.
