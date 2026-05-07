@@ -24,6 +24,10 @@ dev = [
     "pylint>=4.0.0",
     "types-PyYAML>=6.0",
     "pytest-playwright>=0.5.0",
+    "bandit>=1.7",
+    "vulture>=2.10",
+    "deptry>=0.12",
+    "pip-audit>=2.7",
 ]
 
 [build-system]
