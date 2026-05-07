@@ -12,7 +12,7 @@ PARTITIONS: dict[str, list[str]] = {
 
 # Network interfaces per OS
 INTERFACES: dict[str, list[str]] = {
-    "linux": ["eth0", "lo"],
+    "linux": ["eth0", "eth1", "lo"],
     "windows": ["Ethernet0"],
     "snmp": ["ether1", "ether2"],
 }

@@ -635,6 +635,24 @@ zabbix_export:
       tags:
       - tag: component
         value: system
+    - uuid: a1b2c3d4e5f64a7b8c9d0e1f2a3b4c51
+      name: 'eth1 inbound traffic'
+      type: TRAP
+      key: 'net.if.in[eth1]'
+      value_type: UNSIGNED
+      units: bps
+      tags:
+      - tag: component
+        value: network
+    - uuid: a1b2c3d4e5f64a7b8c9d0e1f2a3b4c52
+      name: 'eth1 outbound traffic'
+      type: TRAP
+      key: 'net.if.out[eth1]'
+      value_type: UNSIGNED
+      units: bps
+      tags:
+      - tag: component
+        value: network
     - uuid: 9e74d829738846deb2e75e66e734294d
       name: 'Synthetic host availability'
       type: TRAP
