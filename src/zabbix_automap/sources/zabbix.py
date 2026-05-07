@@ -63,9 +63,7 @@ class ZabbixMonitoringSource:
             for i in h.get("interfaces", [])
         ]
 
-        inventory: dict[str, str] = {
-            k: v for k, v in (h.get("inventory") or {}).items() if v
-        }
+        inventory: dict[str, str] = {k: v for k, v in (h.get("inventory") or {}).items() if v}
 
         tags: dict[str, list[str]] = {}
         for tag_obj in h.get("tags", []):

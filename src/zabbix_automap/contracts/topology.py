@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import StrEnum
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from zabbix_automap.contracts.layout import Geometry
 
 
-class NodeType(str, Enum):
+class NodeType(StrEnum):
     CONTAINER = "container"
     HOST = "host"
     GATEWAY = "gateway"
@@ -20,7 +20,7 @@ class NodeType(str, Enum):
     REFERENCE = "reference"
 
 
-class LabelPlacement(str, Enum):
+class LabelPlacement(StrEnum):
     """Where a link's metric label is displayed.
 
     Topology decision (router→cloud semantically wants link-line label,

@@ -14,9 +14,7 @@ from zabbix_automap.renderers.base import MapRenderer
 
 
 def _make_plan(name: str) -> RenderPlan:
-    tree = TopologyTree(
-        root=HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER)
-    )
+    tree = TopologyTree(root=HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER))
     layout = LayoutResult(
         tree=tree,
         canvas=Geometry(x=0, y=0, width=100, height=100),

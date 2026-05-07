@@ -1,12 +1,11 @@
 from __future__ import annotations
 
+from tests.fixtures.monitoring import build_facts
 from zabbix_automap.enrichment.sources.base import MetadataSource
 from zabbix_automap.enrichment.sources.inventory_field import (
     InventoryFieldConfig,
     InventoryFieldSource,
 )
-
-from tests.fixtures.monitoring import build_facts
 
 
 def test_implements_protocol() -> None:
@@ -45,9 +44,7 @@ def test_csv_format_returns_list() -> None:
 
 
 def test_custom_confidence() -> None:
-    src = InventoryFieldSource(
-        InventoryFieldConfig(field="site_city", default_confidence=0.5)
-    )
+    src = InventoryFieldSource(InventoryFieldConfig(field="site_city", default_confidence=0.5))
     host = build_facts(inventory={"site_city": "Moscow"})
     rf = src.resolve(host)
     assert rf is not None

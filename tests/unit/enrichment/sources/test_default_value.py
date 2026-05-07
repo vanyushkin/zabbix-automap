@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+from tests.fixtures.monitoring import build_facts
 from zabbix_automap.enrichment.sources.default_value import (
     DefaultValueConfig,
     DefaultValueSource,
 )
-
-from tests.fixtures.monitoring import build_facts
 
 
 def test_always_returns_default() -> None:

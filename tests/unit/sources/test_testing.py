@@ -1,10 +1,9 @@
 from __future__ import annotations
 
+from tests.fixtures.monitoring import build_facts
 from zabbix_automap.contracts import HostItem
 from zabbix_automap.sources._testing import FakeMonitoringSource
 from zabbix_automap.sources.base import HostQuery, MonitoringSource
-
-from tests.fixtures.monitoring import build_facts
 
 
 def test_implements_protocol() -> None:

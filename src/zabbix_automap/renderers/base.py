@@ -6,9 +6,9 @@ from typing import Protocol, runtime_checkable
 
 from zabbix_automap.contracts import (
     CleanupReport,
-    RenderPlan,
     RenderedMap,
     RendererCapabilities,
+    RenderPlan,
 )
 
 

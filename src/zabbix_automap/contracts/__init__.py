@@ -20,9 +20,9 @@ from zabbix_automap.contracts.render import (
     ElementVisual,
     LinkVisual,
     MapDescriptor,
-    RenderPlan,
     RenderedMap,
     RendererCapabilities,
+    RenderPlan,
 )
 from zabbix_automap.contracts.topology import (
     HierarchyNode,

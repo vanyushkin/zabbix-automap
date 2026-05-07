@@ -8,7 +8,7 @@ Pydantic validates configs at startup so config errors fail loud at boundary.
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -58,16 +58,14 @@ class DefaultValueSourceConfig(BaseModel):
 
 
 SourceConfigUnion = Annotated[
-    Union[
-        InventoryFieldSourceConfig,
-        TagNamespaceSourceConfig,
-        MacroSourceConfig,
-        HostGroupSourceConfig,
-        SubnetRuleSourceConfig,
-        HostnamePatternSourceConfig,
-        YamlOverrideSourceConfig,
-        DefaultValueSourceConfig,
-    ],
+    InventoryFieldSourceConfig
+    | TagNamespaceSourceConfig
+    | MacroSourceConfig
+    | HostGroupSourceConfig
+    | SubnetRuleSourceConfig
+    | HostnamePatternSourceConfig
+    | YamlOverrideSourceConfig
+    | DefaultValueSourceConfig,
     Field(discriminator="type"),
 ]
 

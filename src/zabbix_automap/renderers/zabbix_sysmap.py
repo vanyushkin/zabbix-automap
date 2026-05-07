@@ -16,9 +16,9 @@ from zabbix_utils.exceptions import APIRequestError, ProcessingError
 
 from zabbix_automap.contracts import (
     CleanupReport,
-    RenderPlan,
     RenderedMap,
     RendererCapabilities,
+    RenderPlan,
 )
 
 logger = logging.getLogger(__name__)

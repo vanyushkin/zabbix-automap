@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 
 from zabbix_automap.contracts import (
     CleanupReport,
-    RenderPlan,
     RenderedMap,
     RendererCapabilities,
+    RenderPlan,
 )
 
 

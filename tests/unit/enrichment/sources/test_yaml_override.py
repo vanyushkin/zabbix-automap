@@ -1,17 +1,14 @@
 from __future__ import annotations
 
+from tests.fixtures.monitoring import build_facts
 from zabbix_automap.enrichment.sources.yaml_override import (
     YamlOverrideConfig,
     YamlOverrideSource,
 )
 
-from tests.fixtures.monitoring import build_facts
-
 
 def test_per_host_override() -> None:
-    src = YamlOverrideSource(
-        YamlOverrideConfig(overrides={"router-mos-00": "Moscow"})
-    )
+    src = YamlOverrideSource(YamlOverrideConfig(overrides={"router-mos-00": "Moscow"}))
     host = build_facts(technical_name="router-mos-00")
     rf = src.resolve(host)
     assert rf is not None

@@ -24,9 +24,7 @@ from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRend
 
 
 def _plan(name: str) -> RenderPlan:
-    tree = TopologyTree(
-        root=HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER)
-    )
+    tree = TopologyTree(root=HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER))
     layout = LayoutResult(
         tree=tree,
         canvas=Geometry(x=0, y=0, width=400, height=300),

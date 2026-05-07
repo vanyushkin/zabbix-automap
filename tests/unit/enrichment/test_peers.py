@@ -1,8 +1,7 @@
 from __future__ import annotations
 
-from zabbix_automap.enrichment.peers import PeerResolver, PeerResolverConfig
-
 from tests.fixtures.monitoring import build_facts
+from zabbix_automap.enrichment.peers import PeerResolver, PeerResolverConfig
 
 
 def test_resolves_multiple_macro_peers() -> None:
@@ -28,9 +27,7 @@ def test_inventory_csv_fallback() -> None:
 
 
 def test_macros_take_precedence_in_order() -> None:
-    resolver = PeerResolver(
-        PeerResolverConfig(inventory_field="notes")
-    )
+    resolver = PeerResolver(PeerResolverConfig(inventory_field="notes"))
     host = build_facts(
         macros={"{$AUTOMAP_PEER}": "macro-peer"},
         inventory={"notes": "inv-peer"},

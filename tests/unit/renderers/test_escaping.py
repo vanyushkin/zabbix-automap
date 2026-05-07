@@ -28,9 +28,7 @@ class TestFormatLastMacro:
         assert format_last_macro("h", "k") == "{?last(/h/k)}"
 
     def test_escapes_host_with_special_chars(self) -> None:
-        assert (
-            format_last_macro("h with spaces", "k") == '{?last(/"h with spaces"/k)}'
-        )
+        assert format_last_macro("h with spaces", "k") == '{?last(/"h with spaces"/k)}'
 
     def test_realistic_zabbix_key(self) -> None:
         assert (

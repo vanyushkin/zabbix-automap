@@ -58,15 +58,11 @@ class TestEnrichedHost:
             city=ResolvedField(value="Moscow", source="inventory.site_city", confidence=0.9),
             role=ResolvedField(value="router", source="host_group", confidence=0.7),
             segment=None,
-            clients=ResolvedField(
-                value=frozenset({"acme"}), source="tag.client", confidence=0.9
-            ),
+            clients=ResolvedField(value=frozenset({"acme"}), source="tag.client", confidence=0.9),
             networks=ResolvedField(
                 value=["10.0.0.0/24"], source="inventory.host_networks", confidence=0.9
             ),
-            peers=[
-                ResolvedField(value="router-spb", source="macro.AUTOMAP_PEER", confidence=0.8)
-            ],
+            peers=[ResolvedField(value="router-spb", source="macro.AUTOMAP_PEER", confidence=0.8)],
             extras={
                 "internet_facing": ResolvedField(
                     value="true", source="tag.internet_facing", confidence=0.9

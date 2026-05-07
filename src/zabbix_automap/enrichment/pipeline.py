@@ -34,9 +34,7 @@ class EnrichmentPipeline:
             else ResolvedField(value=frozenset(), source="default", confidence=0.0)
         )
 
-        networks_field = (
-            self.networks_resolver.resolve(raw) if self.networks_resolver else None
-        )
+        networks_field = self.networks_resolver.resolve(raw) if self.networks_resolver else None
         networks_typed: ResolvedField[list[str]] = (
             self._coerce_to_strlist(networks_field)
             if networks_field is not None

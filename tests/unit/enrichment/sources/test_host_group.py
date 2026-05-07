@@ -1,14 +1,11 @@
 from __future__ import annotations
 
-from zabbix_automap.enrichment.sources.host_group import HostGroupConfig, HostGroupSource
-
 from tests.fixtures.monitoring import build_facts
+from zabbix_automap.enrichment.sources.host_group import HostGroupConfig, HostGroupSource
 
 
 def test_maps_group_to_role() -> None:
-    src = HostGroupSource(
-        HostGroupConfig(map={"Routers": "router", "Hypervisors": "hypervisor"})
-    )
+    src = HostGroupSource(HostGroupConfig(map={"Routers": "router", "Hypervisors": "hypervisor"}))
     host = build_facts(groups=["Routers"])
     rf = src.resolve(host)
     assert rf is not None

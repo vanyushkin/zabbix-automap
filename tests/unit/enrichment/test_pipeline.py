@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from tests.fixtures.monitoring import build_facts
 from zabbix_automap.enrichment.peers import PeerResolver, PeerResolverConfig
 from zabbix_automap.enrichment.pipeline import EnrichmentPipeline
 from zabbix_automap.enrichment.resolver import FieldResolver
@@ -12,8 +13,6 @@ from zabbix_automap.enrichment.sources.tag_namespace import (
     TagNamespaceConfig,
     TagNamespaceSource,
 )
-
-from tests.fixtures.monitoring import build_facts
 
 
 def _build_pipeline() -> EnrichmentPipeline:
@@ -37,9 +36,7 @@ def _build_pipeline() -> EnrichmentPipeline:
         ),
         networks_resolver=FieldResolver(
             sources=[
-                InventoryFieldSource(
-                    InventoryFieldConfig(field="host_networks", format="csv")
-                )
+                InventoryFieldSource(InventoryFieldConfig(field="host_networks", format="csv"))
             ]
         ),
         peer_resolver=PeerResolver(PeerResolverConfig()),

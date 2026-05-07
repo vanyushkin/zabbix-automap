@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+from tests.fixtures.monitoring import build_facts
 from zabbix_automap.enrichment.sources.hostname_pattern import (
     HostnamePatternConfig,
     HostnamePatternSource,
 )
-
-from tests.fixtures.monitoring import build_facts
 
 
 def test_extracts_named_group() -> None:

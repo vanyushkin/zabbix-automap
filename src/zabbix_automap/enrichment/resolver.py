@@ -36,9 +36,7 @@ class FieldResolver:
             result = source.resolve(host)
             if result is None:
                 continue
-            if isinstance(result.value, frozenset):
-                merged.update(str(v) for v in result.value)
-            elif isinstance(result.value, list):
+            if isinstance(result.value, (frozenset, list)):
                 merged.update(str(v) for v in result.value)
             elif isinstance(result.value, str):
                 merged.add(result.value)

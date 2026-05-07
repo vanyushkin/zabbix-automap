@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from tests.fixtures.monitoring import build_facts
 from zabbix_automap.enrichment.resolver import FieldResolver
 from zabbix_automap.enrichment.sources.default_value import (
     DefaultValueConfig,
@@ -13,8 +14,6 @@ from zabbix_automap.enrichment.sources.tag_namespace import (
     TagNamespaceConfig,
     TagNamespaceSource,
 )
-
-from tests.fixtures.monitoring import build_facts
 
 
 def test_first_match_wins() -> None:

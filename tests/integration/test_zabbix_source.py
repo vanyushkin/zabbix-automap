@@ -8,6 +8,7 @@ usermacro inheritance, etc.).
 
 from __future__ import annotations
 
+import contextlib
 from collections.abc import Generator
 
 import pytest
@@ -28,12 +29,10 @@ def test_group(zapi: ZabbixAPI) -> Generator[str, None, None]:
     resp = zapi.hostgroup.create(name="test-zabbix-source")
     group_id = str(resp["groupids"][0])
     yield group_id
-    try:
+    # Cleanup-phase: group may already be gone or have lingering hosts.
+    # Test outcomes are not affected by teardown failure.
+    with contextlib.suppress(APIRequestError, ProcessingError):
         zapi.hostgroup.delete(group_id)
-    except (APIRequestError, ProcessingError):
-        # Cleanup-phase: group may already be gone or have lingering hosts.
-        # Test_finished outcomes are not affected by teardown failure.
-        pass
 
 
 def _create_test_host(
@@ -47,9 +46,7 @@ def _create_test_host(
 ) -> str:
     payload: dict[str, object] = {
         "host": name,
-        "interfaces": [
-            {"type": 1, "main": 1, "useip": 1, "ip": ip, "dns": "", "port": "10050"}
-        ],
+        "interfaces": [{"type": 1, "main": 1, "useip": 1, "ip": ip, "dns": "", "port": "10050"}],
         "groups": [{"groupid": group_id}],
     }
     if inventory:

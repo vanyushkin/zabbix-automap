@@ -2,15 +2,9 @@ from __future__ import annotations
 
 from zabbix_automap.contracts import (
     CleanupReport,
-    Geometry,
-    HierarchyNode,
-    LayoutResult,
-    MapDescriptor,
-    NodeType,
-    RenderPlan,
     RenderedMap,
     RendererCapabilities,
-    TopologyTree,
+    RenderPlan,
 )
 from zabbix_automap.renderers.base import MapRenderer
 

@@ -31,9 +31,7 @@ class PeerResolver:
             value = host.macros.get(macro_name)
             if value:
                 result.append(
-                    ResolvedField(
-                        value=value, source=f"macro.{macro_name}", confidence=0.9
-                    )
+                    ResolvedField(value=value, source=f"macro.{macro_name}", confidence=0.9)
                 )
         if self._config.inventory_field:
             inv_value = host.inventory.get(self._config.inventory_field, "")

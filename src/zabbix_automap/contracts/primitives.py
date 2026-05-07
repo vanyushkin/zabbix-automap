@@ -8,7 +8,7 @@ Same vocabulary, two operations (create vs match).
 
 from __future__ import annotations
 
-from typing import Annotated, Literal, Union
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
@@ -56,6 +56,6 @@ class ServerGroupPrimitive(TopologyPrimitive):
 
 
 TopologyPrimitiveUnion = Annotated[
-    Union[RouterPrimitive, HypervisorClusterPrimitive, ServerGroupPrimitive],
+    RouterPrimitive | HypervisorClusterPrimitive | ServerGroupPrimitive,
     Field(discriminator="type"),
 ]

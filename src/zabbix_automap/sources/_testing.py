@@ -26,9 +26,7 @@ class FakeMonitoringSource:
         if query.tags is not None:
             for tag_key, tag_values in query.tags.items():
                 wanted_values = set(tag_values)
-                result = [
-                    h for h in result if wanted_values & set(h.tags.get(tag_key, []))
-                ]
+                result = [h for h in result if wanted_values & set(h.tags.get(tag_key, []))]
 
         return result
 

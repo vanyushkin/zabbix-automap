@@ -23,8 +23,7 @@ def build_facts(
         host_id=host_id,
         technical_name=technical_name,
         display_name=display_name or technical_name,
-        interfaces=interfaces
-        or [HostInterface(name="agent", ip="10.0.0.1", is_main=True)],
+        interfaces=interfaces or [HostInterface(name="agent", ip="10.0.0.1", is_main=True)],
         inventory=inventory or {},
         tags=tags or {},
         macros=macros or {},
