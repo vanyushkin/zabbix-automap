@@ -9,12 +9,14 @@ from zabbix_automap.models import RawHost
 
 
 def _resolve_item_id(zapi: ZabbixAPI, host_id: str, item_key_template: str) -> str:
-    # Match by key prefix up to first '{' (macro placeholder)
+    # Match by key prefix up to first '{' (macro placeholder).
+    # startSearch=True does prefix matching; searchWildcardsEnabled doesn't
+    # work reliably when the prefix contains '[' or '.'.
     prefix = item_key_template.split("{")[0]
     items: list[dict[str, str]] = zapi.item.get(
         hostids=[host_id],
         search={"key_": prefix},
-        searchWildcardsEnabled=True,
+        startSearch=True,
         output=["itemid", "key_"],
     )
     return items[0]["itemid"] if items else ""

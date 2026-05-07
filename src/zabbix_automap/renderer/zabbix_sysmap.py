@@ -45,6 +45,8 @@ class ZabbixSysmapRenderer:
         self._dry_run = dry_run
         self._elem_counter = 0
         self._icon_cache: dict[tuple[str, int], str] = {}
+        # itemid → (technical_hostname, resolved_key_)
+        self._item_ref_cache: dict[str, tuple[str, str]] = {}
 
     # ------------------------------------------------------------------ helpers
 
@@ -79,10 +81,36 @@ class ZabbixSysmapRenderer:
         result: dict[str, Any] = self._zapi.map.create(payload)
         return str(result["sysmapids"][0])  # zabbix-utils is untyped
 
+    def _item_ref(self, item_id: str) -> tuple[str, str]:
+        """Return (technical_hostname, key_) for item_id. Cached."""
+        if item_id not in self._item_ref_cache:
+            items: list[dict[str, Any]] = self._zapi.item.get(
+                itemids=[item_id],
+                output=["key_"],
+                selectHosts=["host"],
+            )
+            if items and items[0].get("hosts"):
+                self._item_ref_cache[item_id] = (
+                    items[0]["hosts"][0]["host"],
+                    items[0]["key_"],
+                )
+            else:
+                self._item_ref_cache[item_id] = ("", "")
+        return self._item_ref_cache[item_id]
+
     def _link_label(self, link: TopologyLink) -> str:
         if not link.in_item_id or not link.out_item_id:
             return ""
-        return f"↑{{?last(,{link.in_item_id},)}} ↓{{?last(,{link.out_item_id},)}}"
+        if self._dry_run:
+            return ""
+        in_host, in_key = self._item_ref(link.in_item_id)
+        out_host, out_key = self._item_ref(link.out_item_id)
+        if not in_host or not out_host:
+            return ""
+        return (
+            f"↑{{?last(/{in_host}/{in_key})}}"
+            f" ↓{{?last(/{out_host}/{out_key})}}"
+        )
 
     def _sx(self, val: int, origin: int, scale: float) -> int:
         return int((val - origin) * scale)
@@ -338,7 +366,7 @@ class ZabbixSysmapRenderer:
                         "height": self._sw(child.height, local_scale),
                         "text": child.label,
                         "text_valign": 1,  # 1=top in Zabbix 7
-                        "text_halign": 1,  # 1=left
+                        "text_halign": 0,  # 0=center; avoids SELEM_MAP icon at top-left
                         "border_type": 1,
                         "background_color": "EAF4FF",
                         "border_color": "5A8AC6",

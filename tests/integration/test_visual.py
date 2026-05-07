@@ -188,8 +188,13 @@ def _check_layout_integrity(page: Page, name: str) -> None:
         assert t["y"] + t["h"] <= svgH + EDGE, f"Map '{name}': {lbl!r} clipped on bottom"
 
     # ── 3. No two text labels should overlap each other ──────────────────────
+    # Link speed labels (↑/↓ throughput) on parallel connections legitimately
+    # end up near each other because Zabbix places them at the line midpoint —
+    # skip overlap checks between two link-label texts.
     for i in range(len(texts)):
         for j in range(i + 1, len(texts)):
+            if labels[i].startswith("↑") and labels[j].startswith("↑"):
+                continue
             assert not _overlaps(texts[i], texts[j]), (
                 f"Map '{name}': labels overlap — {labels[i]!r} overlaps {labels[j]!r}"
             )
