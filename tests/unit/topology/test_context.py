@@ -2,10 +2,13 @@
 
 from __future__ import annotations
 
+import pytest
+
 from tests.fixtures.enriched_hosts import build_enriched
 from zabbix_automap.contracts import (
     HierarchyNode,
     ItemRef,
+    LabelPlacement,
     NodeMetadata,
     NodeType,
     TopologyTree,
@@ -30,14 +33,10 @@ class TestRuleContextManager:
         ctx = TopologyContext(hosts=[], tree=_make_tree())
         with ctx.rule("outer"):
             with ctx.rule("inner"):
-                inner_node = HierarchyNode(
-                    id="inner", label="i", node_type=NodeType.HOST
-                )
+                inner_node = HierarchyNode(id="inner", label="i", node_type=NodeType.HOST)
                 ctx.add_node(inner_node, parent_id="root")
             # After exiting inner, outer should be active again
-            outer_node = HierarchyNode(
-                id="outer", label="o", node_type=NodeType.HOST
-            )
+            outer_node = HierarchyNode(id="outer", label="o", node_type=NodeType.HOST)
             ctx.add_node(outer_node, parent_id="root")
         assert inner_node.metadata.applied_rules == ["inner"]
         assert outer_node.metadata.applied_rules == ["outer"]
@@ -58,9 +57,7 @@ class TestFindHosts:
         assert result == [router]
 
     def test_filter_by_tag(self) -> None:
-        a = build_enriched(
-            host_id="1", technical_name="a", tags={"client": ["acme", "globex"]}
-        )
+        a = build_enriched(host_id="1", technical_name="a", tags={"client": ["acme", "globex"]})
         b = build_enriched(host_id="2", technical_name="b", tags={"client": ["other"]})
         c = build_enriched(host_id="3", technical_name="c", tags={})
         ctx = TopologyContext(hosts=[a, b, c], tree=_make_tree())
@@ -93,9 +90,7 @@ class TestFindHosts:
             role="server",
             tags={"client": ["acme"]},
         )
-        ctx = TopologyContext(
-            hosts=[router_acme, router_other, server_acme], tree=_make_tree()
-        )
+        ctx = TopologyContext(hosts=[router_acme, router_other, server_acme], tree=_make_tree())
         result = ctx.find_hosts(role="router", tag=("client", "acme"))
         assert result == [router_acme]
 
@@ -167,6 +162,11 @@ class TestEnsureContainer:
         assert ru is not kz
         assert {c.id for c in ctx.tree.root.children} == {ru.id, kz.id}
 
+    def test_ensure_container_rejects_label_with_slash(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        with pytest.raises(ValueError, match="/"):
+            ctx.ensure_container("root", "Asia/Pacific")
+
 
 class TestAddNode:
     def test_appends_to_parent_and_indexes(self) -> None:
@@ -190,6 +190,16 @@ class TestAddNode:
             ctx.add_node(node, parent_id="root")
         assert node.metadata.applied_rules == ["rule-X"]
 
+    def test_add_node_raises_on_duplicate_id(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        first = HierarchyNode(id="dup", label="first", node_type=NodeType.HOST)
+        ctx.add_node(first, parent_id="root")
+        second = HierarchyNode(id="dup", label="second", node_type=NodeType.HOST)
+        with pytest.raises(ValueError, match="move_node") as excinfo:
+            ctx.add_node(second, parent_id="root")
+        # Error message mentions the offending id and points to move_node alternative
+        assert "dup" in str(excinfo.value)
+
 
 class TestMoveNode:
     def test_moves_between_parents(self) -> None:
@@ -203,6 +213,24 @@ class TestMoveNode:
         assert host not in a.children
         assert host in b.children
         assert "relocate" in host.metadata.applied_rules
+
+    def test_move_node_when_source_has_no_parent(self) -> None:
+        """A node present in the index but not in any parent's children list
+        can still be reparented without crashing.
+
+        This case is hard to construct via the public API (since `add_node`
+        always sets up the parent/child relationship) — we directly inject
+        the orphan into the index to exercise the `if old_parent is not None:`
+        guard in `move_node`.
+        """
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        target = ctx.ensure_container("root", "Target")
+        orphan = HierarchyNode(id="orphan", label="orphan", node_type=NodeType.HOST)
+        # Inject directly into index without ever adding it as a child anywhere
+        ctx._node_index["orphan"] = orphan
+        ctx.move_node("orphan", target.id)
+        assert orphan in target.children
+        assert ctx.get_node("orphan") is orphan
 
 
 class TestCreateReference:
@@ -228,6 +256,25 @@ class TestCreateReference:
         second = ctx.create_reference("src", other.id)
         assert first is second
         assert len([c for c in other.children if c.node_type == NodeType.REFERENCE]) == 1
+
+    def test_create_reference_rejects_at_in_source_id(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        # Inject a node with a problematic id directly into the index
+        bad = HierarchyNode(id="weird@id", label="bad", node_type=NodeType.HOST)
+        ctx._node_index["weird@id"] = bad
+        parent = ctx.ensure_container("root", "Parent")
+        with pytest.raises(ValueError, match="@"):
+            ctx.create_reference("weird@id", parent.id)
+
+    def test_create_reference_rejects_at_in_parent_id(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        source = HierarchyNode(id="src", label="Source", node_type=NodeType.HOST)
+        ctx.add_node(source, parent_id="root")
+        # Inject a parent container with a problematic id directly into the index
+        weird_parent = HierarchyNode(id="weird@parent", label="weird", node_type=NodeType.CONTAINER)
+        ctx._node_index["weird@parent"] = weird_parent
+        with pytest.raises(ValueError, match="@"):
+            ctx.create_reference("src", "weird@parent")
 
 
 class TestAddLink:
@@ -260,6 +307,17 @@ class TestAddLink:
         assert link.in_metric is None
         assert link.out_metric is None
         assert link.lca_node_id == ""
+        assert link.label_placement == LabelPlacement.NONE
+
+    def test_add_link_with_label_placement(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        ctx.add_link(
+            source_id="a",
+            target_id="b",
+            label_placement=LabelPlacement.LINK_LINE,
+        )
+        assert len(ctx.tree.links) == 1
+        assert ctx.tree.links[0].label_placement == LabelPlacement.LINK_LINE
 
 
 class TestRemoveNode:
@@ -285,10 +343,3 @@ class TestInitialIndexing:
         ctx = TopologyContext(hosts=[], tree=tree)
         assert ctx.get_node("pre") is host
         assert ctx.get_node("root") is tree.root
-
-
-def test_module_imports() -> None:
-    """Smoke test: TopologyContext is importable from the topology package."""
-    from zabbix_automap.topology.context import TopologyContext as Imported
-
-    assert Imported is TopologyContext

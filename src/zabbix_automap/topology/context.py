@@ -16,6 +16,7 @@ from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
     ItemRef,
+    LabelPlacement,
     NodeMetadata,
     NodeType,
     TopologyLink,
@@ -60,7 +61,13 @@ class TopologyContext:
         tag: tuple[str, str] | None = None,
         predicate: Callable[[EnrichedHost], bool] | None = None,
     ) -> list[EnrichedHost]:
-        """Filter the enriched host list by role / tag / arbitrary predicate."""
+        """Filter the enriched host list by role / tag / arbitrary predicate.
+
+        - ``role``: matches ``host.role.value`` (single string).
+        - ``tag``: ``("key", "value")`` — matches if ``"value"`` is in
+          ``host.raw.tags.get("key", [])`` (multi-valued tag semantics).
+        - ``predicate``: arbitrary boolean predicate over an ``EnrichedHost``.
+        """
         result = list(self.hosts)
         if role is not None:
             result = [h for h in result if h.role and h.role.value == role]
@@ -91,6 +98,10 @@ class TopologyContext:
 
     def ensure_container(self, parent_id: str, label: str) -> HierarchyNode:
         """Return the existing container with ``label`` under ``parent_id`` or create one."""
+        if "/" in label:
+            raise ValueError(
+                f"Container label {label!r} cannot contain '/'; it is the id separator"
+            )
         parent = self._node_index[parent_id]
         for child in parent.children:
             if child.node_type == NodeType.CONTAINER and child.label == label:
@@ -99,9 +110,7 @@ class TopologyContext:
             id=f"{parent.id}/{label}",
             label=label,
             node_type=NodeType.CONTAINER,
-            metadata=NodeMetadata(
-                applied_rules=[self._active_rule] if self._active_rule else []
-            ),
+            metadata=NodeMetadata(applied_rules=[self._active_rule] if self._active_rule else []),
         )
         parent.children.append(node)
         self._node_index[node.id] = node
@@ -109,6 +118,11 @@ class TopologyContext:
 
     def add_node(self, node: HierarchyNode, parent_id: str) -> None:
         """Append ``node`` under ``parent_id`` and record the active rule."""
+        if node.id in self._node_index:
+            raise ValueError(
+                f"Node id {node.id!r} already exists in the topology; "
+                f"use move_node() to reparent or pick a unique id"
+            )
         parent = self._node_index[parent_id]
         parent.children.append(node)
         if self._active_rule and self._active_rule not in node.metadata.applied_rules:
@@ -120,6 +134,9 @@ class TopologyContext:
         node = self._node_index[node_id]
         new_parent = self._node_index[new_parent_id]
         old_parent = self._find_parent(node_id)
+        # Guard: a node may be in the index without being a child of any
+        # parent (e.g. injected during tests, or transiently detached). In
+        # that case there is nothing to remove from an old parent.
         if old_parent is not None:
             old_parent.children.remove(node)
         new_parent.children.append(node)
@@ -134,6 +151,11 @@ class TopologyContext:
 
     def create_reference(self, source_id: str, parent_id: str) -> HierarchyNode:
         """Create (or return) a REFERENCE node pointing to ``source_id`` under ``parent_id``."""
+        if "@" in source_id or "@" in parent_id:
+            raise ValueError(
+                f"Cannot create reference: '@' is reserved as ref-id separator "
+                f"(source_id={source_id!r}, parent_id={parent_id!r})"
+            )
         source = self._node_index[source_id]
         ref_id = f"ref:{source_id}@{parent_id}"
         if ref_id in self._node_index:
@@ -158,6 +180,7 @@ class TopologyContext:
         in_metric: ItemRef | None = None,
         out_metric: ItemRef | None = None,
         lca_node_id: str = "",
+        label_placement: LabelPlacement = LabelPlacement.NONE,
     ) -> None:
         """Append a TopologyLink to ``tree.links`` with active-rule provenance."""
         link = TopologyLink(
@@ -166,6 +189,7 @@ class TopologyContext:
             lca_node_id=lca_node_id,
             in_metric=in_metric,
             out_metric=out_metric,
+            label_placement=label_placement,
             applied_rules=[self._active_rule] if self._active_rule else [],
         )
         self.tree.links.append(link)
