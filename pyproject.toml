@@ -48,6 +48,15 @@ select = ["E", "F", "I", "UP", "B", "SIM"]
 python_version = "3.11"
 strict = true
 mypy_path = "src:stubs"
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# Test fixtures may use convenience builders with looser typing for ergonomics;
+# the prod code that consumes EnrichedHost et al. is still strict.
+module = "tests.fixtures.*"
+disallow_untyped_defs = false
 
 [tool.pylint.messages_control]
 # Disabled: docstrings (project convention), too-few-public-methods (single-responsibility
@@ -68,3 +77,31 @@ max-attributes = 10
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+
+[tool.bandit]
+# Tests legitimately do things bandit warns on (assertions, hardcoded test creds);
+# only scan production code.
+exclude_dirs = ["tests", ".venv", ".worktrees"]
+
+[tool.vulture]
+paths = ["src"]
+min_confidence = 80
+
+[tool.deptry]
+known_first_party = ["zabbix_automap"]
+# Dev tools invoked via CLI (not imported) — deptry only scans src/.
+# These deps are imported in tests/ or invoked via shell, both outside src/ scope.
+[tool.deptry.per_rule_ignores]
+DEP002 = [
+    "bandit", "deptry", "faker", "hypothesis", "mypy", "pip-audit",
+    "pylint", "pytest", "pytest-cov", "pytest-playwright", "ruff",
+    "syrupy", "types-PyYAML", "vulture",
+]
+
+[tool.coverage.run]
+source = ["src/zabbix_automap"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 90
+show_missing = true
