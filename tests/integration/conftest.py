@@ -12,19 +12,27 @@ from pathlib import Path
 import pytest
 from zabbix_utils import ZabbixAPI
 
-from zabbix_automap.config.schema import (
+from zabbix_automap.config.app import (
     AppConfig,
-    CityConfig,
-    ConnectivityConfig,
-    GeneratorConfig,
-    GroupingConfig,
-    GroupingLevel,
-    HypervisorBlockConfig,
-    MapConfig,
-    RouterBlockConfig,
-    ServerGroupConfig,
-    ZabbixConfig,
+    OutputConfig,
+    RendererConfig,
+    RulesConfig,
+    SourceConfig,
+    TopologyRuleConfig,
 )
+from zabbix_automap.config.enrichment import (
+    EnrichmentConfig,
+    HostGroupSourceConfig,
+    InventoryFieldSourceConfig,
+    ResolverConfig,
+    TagNamespaceSourceConfig,
+)
+from zabbix_automap.config.topology_spec import (
+    CitySpec,
+    ClientSpec,
+    TopologySpec,
+)
+from zabbix_automap.contracts import HypervisorClusterPrimitive, RouterPrimitive
 
 _PROJECT_ROOT = Path(__file__).parents[2]
 _COMPOSE_FILE = str(_PROJECT_ROOT / "docker-compose.test.yml")
@@ -83,65 +91,94 @@ def zapi(zabbix_stack: None) -> Generator[ZabbixAPI, None, None]:
 
 @pytest.fixture(scope="session")
 def app_config() -> AppConfig:
-    zabbix_cfg = (
-        ZabbixConfig(url=ZABBIX_URL, api_token=ZABBIX_TOKEN)
+    """Build the new AppConfig in code (mirrors the YAML deserialization).
+
+    Auth chooses token over user/password when ZABBIX_TOKEN is set.
+    The topology spec uses two clients across Moscow and Frankfurt to
+    exercise the multi-tenant path.
+    """
+    source_cfg = (
+        SourceConfig(type="zabbix", url=ZABBIX_URL, api_token=ZABBIX_TOKEN)
         if ZABBIX_TOKEN
-        else ZabbixConfig(url=ZABBIX_URL, user=ZABBIX_USER, password=ZABBIX_PASSWORD)
+        else SourceConfig(type="zabbix", url=ZABBIX_URL, user=ZABBIX_USER, password=ZABBIX_PASSWORD)
     )
     return AppConfig(
-        zabbix=zabbix_cfg,
-        grouping=GroupingConfig(
-            strategy="inventory",
-            levels=[
-                GroupingLevel(inventory_field="location"),
-                GroupingLevel(inventory_field="site_city"),
-                GroupingLevel(inventory_field="tag", fallback_to_parent=True),
-                GroupingLevel(inventory_field="alias", fallback_to_parent=True),
+        source=source_cfg,
+        renderer=RendererConfig(
+            type="zabbix_sysmap",
+            automap_name_prefix="test-automap-",
+            automap_description_marker="[automap-managed-test]",
+        ),
+        enrichment=EnrichmentConfig(
+            resolvers={
+                "location": ResolverConfig(
+                    sources=[InventoryFieldSourceConfig(field="location")],
+                ),
+                "city": ResolverConfig(
+                    sources=[InventoryFieldSourceConfig(field="site_city")],
+                ),
+                "role": ResolverConfig(
+                    sources=[
+                        InventoryFieldSourceConfig(field="type"),
+                        HostGroupSourceConfig(
+                            map={"Routers": "router", "Hypervisors": "hypervisor"},
+                        ),
+                    ],
+                ),
+                "clients": ResolverConfig(
+                    sources=[TagNamespaceSourceConfig(tag="client")],
+                    multi=True,
+                ),
+                "networks": ResolverConfig(
+                    sources=[
+                        InventoryFieldSourceConfig(field="host_networks", format="csv"),
+                    ],
+                ),
+            },
+        ),
+        topology=RulesConfig(
+            rules=[
+                TopologyRuleConfig(rule=name)
+                for name in (
+                    "initial_placement",
+                    "hypervisor.subnet_subblocks",
+                    "router.inner_placement",
+                    "internet.clouds",
+                    "internet.peer_links",
+                    "router.outer_connectivity",
+                    "localnet.placement",
+                    "router.subnet_references",
+                )
             ],
         ),
-        connectivity=ConnectivityConfig(internet_node=True, gateway_group="Routers"),
-        map=MapConfig(
-            name_prefix="test-automap",
-            root_name="Test Overview",
-            auto_size=True,
-            global_map_name="Test Global",
-        ),
-        generator=GeneratorConfig(
-            seed=42,
-            topology=[
-                CityConfig(
-                    location="Russia",
-                    city="Moscow",
-                    blocks=[
-                        RouterBlockConfig(peer_cities=["Paris"], os_type="snmp"),
-                        HypervisorBlockConfig(mode="large", vms_per_subnet=3),
-                    ],
-                ),
-                CityConfig(
-                    location="Russia",
-                    city="SPb",
-                    blocks=[
-                        RouterBlockConfig(peer_cities=["Paris"]),
-                        ServerGroupConfig(count=5),
-                    ],
-                ),
-                CityConfig(
-                    location="Germany",
-                    city="Frankfurt",
-                    blocks=[
-                        RouterBlockConfig(peer_cities=["Paris"]),
-                        HypervisorBlockConfig(mode="small", vms_per_subnet=3),
-                        ServerGroupConfig(count=3),
-                    ],
-                ),
-                CityConfig(
-                    location="France",
-                    city="Paris",
-                    blocks=[
-                        RouterBlockConfig(peer_cities=["Moscow", "SPb", "Frankfurt"]),
-                        ServerGroupConfig(count=2),
+        topology_spec=TopologySpec(
+            clients=[
+                ClientSpec(
+                    name="test-client",
+                    cities=[
+                        CitySpec(
+                            location="Russia",
+                            city="Moscow",
+                            blocks=[
+                                RouterPrimitive(peer_cities=["Frankfurt"]),
+                                HypervisorClusterPrimitive(mode="large", vms_per_subnet=3),
+                            ],
+                        ),
+                        CitySpec(
+                            location="Germany",
+                            city="Frankfurt",
+                            blocks=[
+                                RouterPrimitive(peer_cities=["Moscow"]),
+                                HypervisorClusterPrimitive(mode="small", vms_per_subnet=3),
+                            ],
+                        ),
                     ],
                 ),
             ],
+        ),
+        output=OutputConfig(
+            per_client_maps=True,
+            admin_overview=True,
+            unscoped_map=False,
         ),
     )

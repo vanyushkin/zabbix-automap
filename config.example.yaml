@@ -1,81 +1,128 @@
-zabbix:
+# Top-level monitoring source: where hosts/items come from.
+# `type` selects the registered MonitoringSource backend (default: zabbix).
+# Token-first auth — if api_token is set, user/password are ignored.
+source:
+  type: zabbix
   url: "https://zabbix.example.com"
-  api_token: "your-token-here"   # takes priority; omit to use user/password
+  api_token: "your-token-here"
   # user: "Admin"
   # password: "zabbix"
 
-map:
-  root_name: "Network Overview"
-  name_prefix: "automap"
-  width: 1920
-  height: 1080
-  auto_size: false   # true: compute canvas from topology (scale=1.0, no overflow possible)
-  update_existing: true
-  generate_global: true
-  global_map_name: "Network Global"
+# Map renderer backend selection + behavior.
+# `type` selects the registered MapRenderer (default: zabbix_sysmap).
+# automap_description_marker is written into each created map so the
+# renderer can detect and update its own maps idempotently.
+renderer:
+  type: zabbix_sysmap
+  automap_name_prefix: "automap-"
+  automap_description_marker: "[automap-managed]"
 
-grouping:
-  strategy: "inventory"    # inventory | hostgroup
-  levels:
-    - inventory_field: "location"    # level 1: country / region
-    - inventory_field: "site_city"   # level 2: datacenter / city
-    - inventory_field: "tag"         # level 3: hypervisor / segment (empty → parent)
-      fallback_to_parent: true
-  fallback_label: "Unknown"
+# Enrichment maps RawHostFacts → EnrichedHost by running per-field resolver
+# chains. Each resolver tries its `sources` in order and stops at the first
+# one that produces a value (unless `multi: true`, which collects all values).
+#
+# Source types: inventory_field, tag_namespace, macro, host_group,
+# subnet_rule, hostname_pattern, yaml_override, default.
+enrichment:
+  resolvers:
+    location:
+      sources:
+        - type: inventory_field
+          field: location
+        - type: default
+          value: Unknown
+    city:
+      sources:
+        - type: inventory_field
+          field: site_city
+    role:
+      sources:
+        - type: inventory_field
+          field: type
+        - type: host_group
+          map:
+            Routers: router
+            Hypervisors: hypervisor
+    clients:
+      sources:
+        - type: tag_namespace
+          tag: client
+      multi: true
+    networks:
+      sources:
+        - type: inventory_field
+          field: host_networks
+          format: csv
+  # Macros consulted in order to discover peer cities for inter-site links.
+  # peer_macros:
+  #   - "{$AUTOMAP_PEER}"
+  #   - "{$AUTOMAP_PEER_2}"
+  # peer_inventory_field: "notes"
 
-connectivity:
-  internet_node: true
-  gateway_group: "Routers"
-  peer_macro: "{$AUTOMAP_PEER}"
-  peer_inventory_field: "notes"
-  link_in_item: "net.if.in[{$LINK_IF}]"
-  link_out_item: "net.if.out[{$LINK_IF}]"
+# Topology rules: the engine sorts them by registered rule.priority,
+# so the order written here is informational only. Set `enabled: false`
+# to skip a rule without removing it.
+topology:
+  rules:
+    - rule: initial_placement
+      params:
+        grouping_field_path: ["location", "city", "role"]
+    - rule: hypervisor.subnet_subblocks
+    - rule: router.inner_placement
+    - rule: internet.clouds
+    - rule: internet.peer_links
+    - rule: router.outer_connectivity
+    - rule: localnet.placement
+    - rule: router.subnet_references
 
-layout:
-  padding: 40
-  host_size: 48
-  min_container_width: 200
-  min_container_height: 150
-  max_columns: 6
+# Declarative test topology — drives the `generate` command.
+# Optional in production. Each client maps to a tenant; cities hold blocks
+# (router / hypervisor_cluster / server_group). Replaces the legacy
+# `generator.topology` list.
+topology_spec:
+  clients:
+    - name: "demo-client"
+      cities:
+        - location: "Russia"
+          city: "Moscow"
+          blocks:
+            - type: router
+              peer_cities: ["SPb"]
+              os_type: snmp
+            - type: hypervisor_cluster
+              mode: large
+              vms_per_subnet: 5
+        - location: "Russia"
+          city: "SPb"
+          blocks:
+            - type: router
+              peer_cities: ["Frankfurt"]
+            - type: hypervisor_cluster
+              mode: small
+              vms_per_subnet: 3
+            - type: server_group
+              count: 5
+        - location: "Germany"
+          city: "Frankfurt"
+          blocks:
+            - type: router
+              peer_cities: ["Moscow"]
+            - type: hypervisor_cluster
+              mode: shared
+              vms_per_subnet: 4
+              subnet_count: 5
+            - type: server_group
+              count: 3
 
-generator:
-  tag_prefix: "automap-generated"
-  seed: null              # set an int for reproducible runs
-  metrics_seed: null      # chaos level 0–100 for `metrics` command (null → uses seed)
-  metrics_interval: 60    # seconds between pushes in loop mode
-  topology:
-    - location: Russia
-      city: Moscow
-      blocks:
-        - type: router
-          peer_cities: [SPb]          # {$AUTOMAP_PEER}: router-spb-00
-          os_type: snmp               # MikroTik SNMP router (default: linux)
-        - type: hypervisor_cluster
-          mode: large
-          vms_per_subnet: 5
+# Visual rendering policy (icons, label templates, element/link rules).
+# Empty object = use defaults (preserves legacy behavior).
+render_policy: {}
 
-    - location: Russia
-      city: SPb
-      blocks:
-        - type: router
-          peer_cities: [Frankfurt]    # round-robin ring: Moscow → SPb → Frankfurt → Moscow
-        - type: hypervisor_cluster
-          mode: small
-          vms_per_subnet: 3
-        - type: server_group
-          count: 5
-
-    - location: Germany
-      city: Frankfurt
-      blocks:
-        - type: router
-          peer_cities: [Moscow]
-        - type: hypervisor_cluster
-          mode: shared
-          vms_per_subnet: 4
-          subnet_count: 5
-        - type: server_group
-          count: 3
-
-dry_run: false
-log_level: "INFO"
+# Map-output preferences. Three independent toggles:
+# - per_client_maps: one map per discovered client (multi-tenant view).
+# - admin_overview:  one combined map with every host.
+# - unscoped_map:    legacy single global "all hosts" map.
+output:
+  per_client_maps: true
+  admin_overview: true
+  unscoped_map: false
