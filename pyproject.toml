@@ -22,6 +22,7 @@ dev = [
     "ruff>=0.4.0",
     "mypy>=1.10.0",
     "pylint>=4.0.0",
+    "pylint-pydantic>=0.3",
     "types-PyYAML>=6.0",
     "pytest-playwright>=0.5.0",
     "bandit>=1.7",
@@ -58,21 +59,47 @@ warn_unreachable = true
 module = "tests.fixtures.*"
 disallow_untyped_defs = false
 
+[tool.pylint.main]
+# pydantic is a C extension; without these hints pylint emits false-positive
+# E1101 (no-member) on attribute access against pydantic model instances —
+# pylint sees `Field(default_factory=...)` as a `FieldInfo` literal rather
+# than the resolved field type.
+extension-pkg-allow-list = ["pydantic"]
+load-plugins = ["pylint_pydantic"]
+
 [tool.pylint.messages_control]
-# Disabled: docstrings (project convention), too-few-public-methods (single-responsibility
-# Protocol/strategy classes deliberately expose one method).
+# Disabled, with justification:
+# - missing-*-docstring: project convention (tests + private helpers don't need docstrings).
+# - too-few-public-methods: single-responsibility Protocol/strategy classes expose one method.
+# - duplicate-code (R0801): test fixtures legitimately repeat the same EnrichedHost
+#   construction across rule-by-rule unit tests; inlining each scenario is more readable
+#   than extracting a shared helper that hides the test's intent. Renderer-capability
+#   declarations also recur between renderer impls and their test doubles.
+# - use-implicit-booleaness-not-comparison (C1803): explicit `== []` / `== {}` is
+#   clearer in assertions about the SHAPE of empty collections.
+# - import-outside-toplevel (C0415): tests legitimately defer registry imports inside
+#   functions to avoid registration side-effects at collection time.
+# - protected-access (W0212): tests verify internal invariants by design.
+# - redefined-outer-name (W0621): the standard pytest fixture pattern intentionally
+#   shadows the fixture's module-level name with the same name in test parameters.
 disable = [
     "missing-module-docstring",
     "missing-class-docstring",
     "missing-function-docstring",
     "too-few-public-methods",
+    "duplicate-code",
+    "use-implicit-booleaness-not-comparison",
+    "import-outside-toplevel",
+    "protected-access",
+    "redefined-outer-name",
 ]
 
 [tool.pylint.design]
-# 10 to accommodate MonitoringHostWriter.create_host (host create needs many
-# kw-only fields: hostname, visible_name, group_ids, inventory, macros,
-# tag_prefix, ip, template_ids, tags, plus self).
-max-args = 10
+# 15 to accommodate MonitoringHostWriter.create_host (10 kw-only fields) and
+# tests.fixtures.enriched_hosts.build_enriched (14 kw-only convenience fields).
+# Both are deliberate kw-only "describe a complete entity" builders, not signs
+# of poor design.
+max-args = 15
 max-positional-arguments = 10
 max-locals = 25
 max-branches = 15
@@ -97,8 +124,8 @@ known_first_party = ["zabbix_automap"]
 [tool.deptry.per_rule_ignores]
 DEP002 = [
     "bandit", "deptry", "faker", "hypothesis", "mypy", "pip-audit",
-    "pylint", "pytest", "pytest-cov", "pytest-playwright", "ruff",
-    "syrupy", "types-PyYAML", "vulture",
+    "pylint", "pylint-pydantic", "pytest", "pytest-cov", "pytest-playwright",
+    "ruff", "syrupy", "types-PyYAML", "vulture",
 ]
 
 [tool.coverage.run]

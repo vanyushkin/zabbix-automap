@@ -17,6 +17,7 @@ def test_protocol_accepts_duck_typed_impl() -> None:
 
     class CustomWriter:
         def ensure_group(self, name: str) -> str:
+            del name
             return "g1"
 
         def create_host(
@@ -31,6 +32,8 @@ def test_protocol_accepts_duck_typed_impl() -> None:
             ip: str,
             template_ids: list[str],
         ) -> str:
+            del hostname, visible_name, group_ids, inventory, macros
+            del tag_prefix, ip, template_ids
             return "h1"
 
     assert isinstance(CustomWriter(), MonitoringHostWriter)

@@ -199,7 +199,7 @@ def test_router_factory_passes_tag_prefix_through() -> None:
 
 
 def test_router_factory_returns_created_host_with_hostname() -> None:
-    ctx, writer = _ctx(city="Moscow")
+    ctx, _writer = _ctx(city="Moscow")
     primitive = RouterPrimitive(index=0)
 
     result = RouterFactory().generate(ctx, primitive)

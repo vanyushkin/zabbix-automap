@@ -34,10 +34,10 @@ class _StubRule:
         self.description = "stub"
         self._recorder = recorder
 
-    def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+    def applies_to(self, _hosts: list[EnrichedHost]) -> bool:
         return True
 
-    def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+    def execute(self, _ctx: TopologyContext, _params: BaseModel) -> None:
         self._recorder.append(self.name)
 
 
@@ -51,10 +51,10 @@ class _SkipRule:
     def __init__(self, recorder: list[str]) -> None:
         self._recorder = recorder
 
-    def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+    def applies_to(self, _hosts: list[EnrichedHost]) -> bool:
         return False
 
-    def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+    def execute(self, _ctx: TopologyContext, _params: BaseModel) -> None:
         self._recorder.append(self.name)
 
 
@@ -65,10 +65,10 @@ class _BombRule:
     priority: int = 50
     description: str = "always fails"
 
-    def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+    def applies_to(self, _hosts: list[EnrichedHost]) -> bool:
         return True
 
-    def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+    def execute(self, _ctx: TopologyContext, _params: BaseModel) -> None:
         raise ValueError("intentional test failure")
 
 

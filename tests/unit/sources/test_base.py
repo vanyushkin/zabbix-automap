@@ -35,15 +35,15 @@ def test_protocol_runtime_checkable() -> None:
     class StubSource:
         name: str = "stub"
 
-        def fetch_hosts(self, query: HostQuery) -> list[RawHostFacts]:
+        def fetch_hosts(self, _query: HostQuery) -> list[RawHostFacts]:
             return []
 
         def fetch_items(
-            self, host_ids: list[str], key_prefixes: list[str]
+            self, _host_ids: list[str], _key_prefixes: list[str]
         ) -> dict[str, list[HostItem]]:
             return {}
 
-        def resolve_macro(self, host_id: str, macro_name: str) -> str | None:
+        def resolve_macro(self, _host_id: str, _macro_name: str) -> str | None:
             return None
 
         def health_check(self) -> SourceHealth:

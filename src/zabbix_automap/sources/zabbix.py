@@ -113,14 +113,24 @@ class ZabbixMonitoringSource:
         return result
 
     def resolve_macro(self, host_id: str, macro_name: str) -> str | None:
-        macros: list[dict[str, Any]] = self._zapi.usermacro.get(
+        # Host-level macros first (Zabbix's `inherited` flag, when True, EXCLUDES
+        # host-level definitions and returns only template/global inheritance).
+        host_macros: list[dict[str, Any]] = self._zapi.usermacro.get(
+            hostids=[host_id],
+            filter={"macro": macro_name},
+            output=["value"],
+        )
+        if host_macros:
+            return str(host_macros[0]["value"])
+        # Fall back to template-inherited macros.
+        inherited: list[dict[str, Any]] = self._zapi.usermacro.get(
             hostids=[host_id],
             filter={"macro": macro_name},
             output=["value"],
             inherited=True,
         )
-        if macros:
-            return str(macros[0]["value"])
+        if inherited:
+            return str(inherited[0]["value"])
         return None
 
     def health_check(self) -> SourceHealth:

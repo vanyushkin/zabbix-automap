@@ -20,12 +20,9 @@ class MapRenderer(Protocol):
 
     def render(self, plan: RenderPlan) -> RenderedMap:
         """Apply plan. Same plan → same result. Identified by automap_marker."""
-        ...
 
     def cleanup(self, marker: str) -> CleanupReport:
         """Remove ONLY maps with marker. Never touches others (audit safety #12)."""
-        ...
 
     def capabilities(self) -> RendererCapabilities:
         """What this renderer supports — for upstream validation."""
-        ...

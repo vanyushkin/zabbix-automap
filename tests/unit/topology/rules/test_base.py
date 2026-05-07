@@ -12,9 +12,6 @@ from zabbix_automap.topology.rules.base import TopologyRule, coerce_params
 def test_protocol_runtime_checkable_with_stub() -> None:
     """A duck-typed class with the required attributes/methods satisfies the Protocol."""
 
-    class StubParams(BaseModel):
-        threshold: int = 1
-
     class StubRule:
         name: str = "stub"
         priority: int = 100
@@ -37,7 +34,7 @@ def test_protocol_rejects_missing_method() -> None:
         priority: int = 0
         description: str = ""
 
-        def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        def applies_to(self, _hosts: list[EnrichedHost]) -> bool:
             return True
 
         # missing execute()
@@ -57,15 +54,12 @@ def test_registry_is_a_dict() -> None:
 def test_registry_accepts_rule_class_registration() -> None:
     """Verify registry shape: dict[str, type[TopologyRule]]."""
 
-    class StubParams(BaseModel):
-        pass
-
     class StubRule:
         name: str = "test.stub"
         priority: int = 50
         description: str = "Test only"
 
-        def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        def applies_to(self, _hosts: list[EnrichedHost]) -> bool:
             return True
 
         def execute(self, ctx: TopologyContext, params: BaseModel) -> None:

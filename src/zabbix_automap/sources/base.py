@@ -34,18 +34,14 @@ class MonitoringSource(Protocol):
 
     def fetch_hosts(self, query: HostQuery) -> list[RawHostFacts]:
         """Bulk-fetch hosts matching query in ONE API call."""
-        ...
 
     def fetch_items(
         self, host_ids: list[str], key_prefixes: list[str]
     ) -> dict[str, list[HostItem]]:
         """Batched item lookup. Returns host_id → matching items."""
-        ...
 
     def resolve_macro(self, host_id: str, macro_name: str) -> str | None:
         """Resolve effective macro value with template/global inheritance."""
-        ...
 
     def health_check(self) -> SourceHealth:
         """Quick connectivity/auth check."""
-        ...

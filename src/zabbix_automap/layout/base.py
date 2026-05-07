@@ -20,4 +20,3 @@ class LayoutAlgorithm(Protocol):
         set on each node). LayoutResult carries the canvas dimensions, selected
         icon size, and overall scale for the renderer.
         """
-        ...

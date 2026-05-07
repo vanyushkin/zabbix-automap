@@ -20,4 +20,3 @@ class MetadataSource(Protocol):
 
     def resolve(self, host: RawHostFacts) -> ResolvedField[object] | None:
         """Return resolved value with provenance, or None if unresolvable."""
-        ...

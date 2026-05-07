@@ -16,3 +16,11 @@ DO NOT add real dead code here. If something is genuinely unused, delete it.
 #   _.fetch_items
 #   _.resolve_macro
 #   _.health_check
+
+
+# pydantic field validators are classmethods registered via decorator; vulture
+# sees `cls` only as a never-read parameter name.
+class _PydanticValidatorShim:
+    @classmethod
+    def _validate_field_names(cls, v: object) -> object:
+        return cls, v

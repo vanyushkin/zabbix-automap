@@ -16,6 +16,7 @@ class _StubWriter:
     """Minimal MonitoringHostWriter stub used by GeneratorContext tests."""
 
     def ensure_group(self, name: str) -> str:
+        del name
         return "g"
 
     def create_host(
@@ -31,6 +32,8 @@ class _StubWriter:
         template_ids: list[str],
         tags: dict[str, list[str]] | None = None,
     ) -> str:
+        del hostname, visible_name, group_ids, inventory, macros
+        del tag_prefix, ip, template_ids, tags
         return "h"
 
 
@@ -86,6 +89,7 @@ def test_protocol_runtime_checkable() -> None:
         def generate(
             self, ctx: GeneratorContext, primitive: TopologyPrimitive
         ) -> list[CreatedHost]:
+            del ctx, primitive
             return []
 
     assert isinstance(StubFactory(), PrimitiveFactory)
@@ -100,6 +104,7 @@ def test_factory_can_dispatch_on_primitive_type() -> None:
         def generate(
             self, ctx: GeneratorContext, primitive: TopologyPrimitive
         ) -> list[CreatedHost]:
+            del primitive
             return [CreatedHost(host_id=ctx.next_host_id(), technical_name="router-stub")]
 
     class HypStub:
@@ -108,6 +113,7 @@ def test_factory_can_dispatch_on_primitive_type() -> None:
         def generate(
             self, ctx: GeneratorContext, primitive: TopologyPrimitive
         ) -> list[CreatedHost]:
+            del primitive
             return [CreatedHost(host_id=ctx.next_host_id(), technical_name="hyp-stub")]
 
     factories: dict[type[TopologyPrimitive], PrimitiveFactory] = {

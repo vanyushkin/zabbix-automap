@@ -171,13 +171,13 @@ def _check_layout_integrity(page: Page, name: str) -> None:
     texts_raw = [d for d in texts_raw if "(" not in str(d["text"])]
     texts: list[_Rect] = [_to_rect(d) for d in texts_raw]
     labels: list[str] = [str(d["text"]) for d in texts_raw]
-    svgW: float = float(raw["svgW"])
-    svgH: float = float(raw["svgH"])
+    svg_w: float = float(raw["svgW"])
+    svg_h: float = float(raw["svgH"])
 
     # ── 1. Host icons must not overlap each other ────────────────────────────
-    for i in range(len(images)):
+    for i, a in enumerate(images):
         for j in range(i + 1, len(images)):
-            a, b = images[i], images[j]
+            b = images[j]
             assert not _overlaps(a, b), (
                 f"Map '{name}': host icons overlap — "
                 f"icon[{i}] at ({a['x']:.0f},{a['y']:.0f}) "
@@ -185,31 +185,31 @@ def _check_layout_integrity(page: Page, name: str) -> None:
             )
 
     # ── 2. All labels must lie fully within the SVG viewport ─────────────────
-    EDGE = 4.0
-    EDGE_TOP = 16.0
+    edge = 4.0
+    edge_top = 16.0
     for t, lbl in zip(texts, labels, strict=True):
-        assert t["x"] >= -EDGE, f"Map '{name}': {lbl!r} clipped on left"
-        assert t["x"] + t["w"] <= svgW + EDGE, f"Map '{name}': {lbl!r} clipped on right"
-        assert t["y"] >= -EDGE_TOP, f"Map '{name}': {lbl!r} clipped on top"
-        assert t["y"] + t["h"] <= svgH + EDGE, f"Map '{name}': {lbl!r} clipped on bottom"
+        assert t["x"] >= -edge, f"Map '{name}': {lbl!r} clipped on left"
+        assert t["x"] + t["w"] <= svg_w + edge, f"Map '{name}': {lbl!r} clipped on right"
+        assert t["y"] >= -edge_top, f"Map '{name}': {lbl!r} clipped on top"
+        assert t["y"] + t["h"] <= svg_h + edge, f"Map '{name}': {lbl!r} clipped on bottom"
 
     # ── 3. No two text labels should overlap each other ──────────────────────
     _speed_re = re.compile(r"[↑↓]")
 
-    for i in range(len(texts)):
+    for i, t_i in enumerate(texts):
         for j in range(i + 1, len(texts)):
             if _speed_re.search(labels[i]) and _speed_re.search(labels[j]):
                 continue  # both are link-speed labels; Zabbix places them, not us
-            assert not _overlaps(texts[i], texts[j]), (
+            assert not _overlaps(t_i, texts[j]), (
                 f"Map '{name}': labels overlap — {labels[i]!r} overlaps {labels[j]!r}"
             )
 
     # ── 4. No label may be significantly covered by a host icon ──────────────
-    COVER_MAX = 0.55
+    cover_max = 0.55
     for ti, t in enumerate(texts):
         for img in images:
             cov = _coverage(t, img)
-            assert cov < COVER_MAX, (
+            assert cov < cover_max, (
                 f"Map '{name}': label {labels[ti]!r} is {cov:.0%} obscured by a host icon"
             )
 

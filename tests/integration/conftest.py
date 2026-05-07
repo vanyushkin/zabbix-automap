@@ -62,7 +62,9 @@ def _wait_until_ready(url: str, timeout: int) -> None:
                 body: object = json.loads(resp.read())
                 if isinstance(body, dict) and "result" in body:
                     return
-        except Exception:
+        except (OSError, json.JSONDecodeError, ValueError):
+            # OSError covers urllib's URLError/timeouts; JSON errors mean the
+            # service is up but the API isn't ready yet. Retry until deadline.
             pass
         time.sleep(2)
     raise RuntimeError(f"Zabbix not ready after {timeout}s at {url}")
@@ -80,6 +82,7 @@ def zabbix_stack() -> Generator[None, None, None]:
 
 @pytest.fixture(scope="session")
 def zapi(zabbix_stack: None) -> Generator[ZabbixAPI, None, None]:
+    del zabbix_stack  # explicit ordering dependency on the autouse fixture
     api = ZabbixAPI(url=ZABBIX_URL)
     if ZABBIX_TOKEN:
         api.login(token=ZABBIX_TOKEN)

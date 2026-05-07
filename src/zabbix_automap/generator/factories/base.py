@@ -50,4 +50,3 @@ class PrimitiveFactory(Protocol):
     def generate(self, ctx: GeneratorContext, primitive: TopologyPrimitive) -> list[CreatedHost]:
         """Create hosts in monitoring matching the primitive. Return list of
         created host descriptors so the orchestrator can collect them all."""
-        ...

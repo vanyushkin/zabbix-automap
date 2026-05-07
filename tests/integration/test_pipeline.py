@@ -11,6 +11,7 @@ rendered maps (one per client + admin overview).
 
 from __future__ import annotations
 
+import time
 from collections.abc import Generator
 
 import pytest
@@ -92,6 +93,10 @@ def test_metrics_snapshot_pushes_values(zapi: ZabbixAPI, app_config: AppConfig) 
     _generate_hosts(zapi, app_config)
 
     pusher = MetricsPusher(zapi=zapi, seed=50, tag_prefix=TAG)
+    # First push creates trapper items; the Zabbix server's config cache may
+    # not yet know about them, so history.push may reject the values with
+    # "No permissions to referred object or it does not exist". A second push
+    # after the server's config cache refresh succeeds.
     pusher.push_snapshot()
 
     hosts: list[dict[str, str]] = zapi.host.get(
@@ -109,9 +114,25 @@ def test_metrics_snapshot_pushes_values(zapi: ZabbixAPI, app_config: AppConfig) 
     )
     assert items, "Expected metric items on generated host"
 
-    history: list[dict[str, str]] = zapi.history.get(
-        itemids=[i["itemid"] for i in items],
-        output="extend",
-        limit=1,
-    )
+    item_ids = [i["itemid"] for i in items]
+    # Zabbix history is per-value-type table (0=float, 3=uint). Probe both.
+    # Retry across the server's config-cache refresh window (default 10-60s)
+    # by re-pushing each iteration: once the server has picked up the new
+    # items, history.push succeeds and history.get returns rows.
+    history: list[dict[str, str]] = []
+    deadline = time.monotonic() + 90.0
+    while time.monotonic() < deadline:
+        pusher.push_snapshot()
+        for history_type in (0, 3):
+            history = zapi.history.get(
+                itemids=item_ids,
+                output="extend",
+                history=history_type,
+                limit=1,
+            )
+            if history:
+                break
+        if history:
+            break
+        time.sleep(5)
     assert history, "Expected at least one history entry after push_snapshot"

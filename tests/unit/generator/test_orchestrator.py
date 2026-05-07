@@ -248,6 +248,7 @@ def test_ctx_per_city_isolation() -> None:
         def generate(
             self, ctx: GeneratorContext, primitive: TopologyPrimitive
         ) -> list[CreatedHost]:
+            del primitive
             captured.append((ctx.location, ctx.city, ctx.client))
             return [CreatedHost(host_id="x", technical_name="x")]
 

@@ -15,7 +15,6 @@ class MonitoringHostWriter(Protocol):
 
     def ensure_group(self, name: str) -> str:
         """Get or create a host group; return its id."""
-        ...
 
     def create_host(
         self,
@@ -36,4 +35,3 @@ class MonitoringHostWriter(Protocol):
         per tag are emitted as separate Zabbix tag rows. ``tag_prefix`` is
         always emitted in addition (kept for cleanup-bookkeeping parity).
         """
-        ...

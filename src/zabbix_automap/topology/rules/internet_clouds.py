@@ -60,7 +60,7 @@ class InternetCloudsRule:
         cfg = InternetCloudsParams()
         for host in hosts:
             role = host.role.value if host.role else None
-            if role == cfg.gateway_role or role == cfg.hypervisor_role:
+            if role in (cfg.gateway_role, cfg.hypervisor_role):
                 return True
             if _is_internet_facing(host, cfg):
                 return True
