@@ -216,11 +216,26 @@ def _screenshot(page: Page, name: str) -> None:
     page.set_viewport_size({"width": 1280, "height": 720})
 
 
+def _push_metrics(zapi: ZabbixAPI, app_config: AppConfig, seed: int) -> None:
+    from zabbix_automap.generator.metrics.pusher import MetricsPusher
+
+    pusher = MetricsPusher(
+        zapi=zapi,
+        seed=seed,
+        tag_prefix=app_config.generator.tag_prefix,
+    )
+    pusher.push_snapshot()
+
+
+@pytest.mark.parametrize("metrics_seed", [42, 90])
 def test_global_map(
     logged_in_page: Page,
     generated_maps: dict[str, str],
     app_config: AppConfig,
+    zapi: ZabbixAPI,
+    metrics_seed: int,
 ) -> None:
+    _push_metrics(zapi, app_config, metrics_seed)
     sysmapid = generated_maps[app_config.map.global_map_name]
     logged_in_page.goto(f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=50")
     logged_in_page.wait_for_selector("svg", timeout=10_000)
@@ -230,15 +245,19 @@ def test_global_map(
     assert svg.locator("polyline, line, path").count() >= 1, "Expected topology links"
     assert logged_in_page.locator(".msg-bad").count() == 0, "Error element found"
 
-    _screenshot(logged_in_page, app_config.map.global_map_name)
+    _screenshot(logged_in_page, f"{app_config.map.global_map_name}_seed{metrics_seed}")
     _check_layout_integrity(logged_in_page, app_config.map.global_map_name)
 
 
+@pytest.mark.parametrize("metrics_seed", [42, 90])
 def test_hierarchical_maps(
     logged_in_page: Page,
     generated_maps: dict[str, str],
     app_config: AppConfig,
+    zapi: ZabbixAPI,
+    metrics_seed: int,
 ) -> None:
+    _push_metrics(zapi, app_config, metrics_seed)
     for name, sysmapid in generated_maps.items():
         logged_in_page.goto(
             f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=50"
@@ -249,5 +268,5 @@ def test_hierarchical_maps(
         assert svg.locator("> *").count() > 0, f"Map '{name}' SVG is empty"
         assert logged_in_page.locator(".msg-bad").count() == 0, f"Error on map '{name}'"
 
-        _screenshot(logged_in_page, name)
+        _screenshot(logged_in_page, f"{name}_seed{metrics_seed}")
         _check_layout_integrity(logged_in_page, name)
