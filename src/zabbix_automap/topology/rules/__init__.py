@@ -14,6 +14,10 @@ from zabbix_automap.topology.rules.internet_clouds import (
     InternetCloudsParams,
     InternetCloudsRule,
 )
+from zabbix_automap.topology.rules.internet_peer_links import (
+    InternetPeerLinksParams,
+    InternetPeerLinksRule,
+)
 from zabbix_automap.topology.rules.router_inner_placement import (
     RouterInnerPlacementParams,
     RouterInnerPlacementRule,
@@ -24,6 +28,7 @@ RULES: dict[str, type[TopologyRule]] = {
     "hypervisor.subnet_subblocks": HypervisorSubnetSubblocksRule,
     "router.inner_placement": RouterInnerPlacementRule,
     "internet.clouds": InternetCloudsRule,
+    "internet.peer_links": InternetPeerLinksRule,
 }
 
 __all__ = [
@@ -34,6 +39,8 @@ __all__ = [
     "InitialPlacementRule",
     "InternetCloudsParams",
     "InternetCloudsRule",
+    "InternetPeerLinksParams",
+    "InternetPeerLinksRule",
     "RouterInnerPlacementParams",
     "RouterInnerPlacementRule",
     "TopologyRule",
