@@ -1,0 +1,76 @@
+from __future__ import annotations
+
+from pydantic import BaseModel
+
+from zabbix_automap.contracts import EnrichedHost
+from zabbix_automap.topology.context import TopologyContext
+from zabbix_automap.topology.rules import RULES
+from zabbix_automap.topology.rules.base import TopologyRule
+
+
+def test_protocol_runtime_checkable_with_stub() -> None:
+    """A duck-typed class with the required attributes/methods satisfies the Protocol."""
+
+    class StubParams(BaseModel):
+        threshold: int = 1
+
+    class StubRule:
+        name: str = "stub"
+        priority: int = 100
+        description: str = "Test rule"
+
+        def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+            return len(hosts) > 0
+
+        def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+            pass
+
+    assert isinstance(StubRule(), TopologyRule)
+
+
+def test_protocol_rejects_missing_method() -> None:
+    """A class missing execute() does NOT satisfy the protocol."""
+
+    class IncompleteRule:
+        name: str = "incomplete"
+        priority: int = 0
+        description: str = ""
+
+        def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+            return True
+        # missing execute()
+
+    assert not isinstance(IncompleteRule(), TopologyRule)
+
+
+def test_registry_starts_empty() -> None:
+    """Built-in rules will register in Tasks 4.4-4.11. At Task 4.2 it's empty."""
+    assert RULES == {}
+
+
+def test_registry_accepts_rule_class_registration() -> None:
+    """Verify registry shape: dict[str, type[TopologyRule]]."""
+
+    class StubParams(BaseModel):
+        pass
+
+    class StubRule:
+        name: str = "test.stub"
+        priority: int = 50
+        description: str = "Test only"
+
+        def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+            return True
+
+        def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+            pass
+
+    # Snapshot original state, register, verify, restore
+    original = RULES.copy()
+    try:
+        RULES["test.stub"] = StubRule
+        assert "test.stub" in RULES
+        assert isinstance(RULES["test.stub"](), TopologyRule)
+    finally:
+        RULES.clear()
+        RULES.update(original)
