@@ -1,0 +1,294 @@
+"""Unit tests for TopologyContext (Task 4.1)."""
+
+from __future__ import annotations
+
+from tests.fixtures.enriched_hosts import build_enriched
+from zabbix_automap.contracts import (
+    HierarchyNode,
+    ItemRef,
+    NodeMetadata,
+    NodeType,
+    TopologyTree,
+)
+from zabbix_automap.topology.context import TopologyContext
+
+
+def _make_tree() -> TopologyTree:
+    root = HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+    return TopologyTree(root=root)
+
+
+class TestRuleContextManager:
+    def test_active_rule_set_during_block(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        node = HierarchyNode(id="h1", label="h1", node_type=NodeType.HOST)
+        with ctx.rule("rule-A"):
+            ctx.add_node(node, parent_id="root")
+        assert node.metadata.applied_rules == ["rule-A"]
+
+    def test_active_rule_restored_after_exit(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        with ctx.rule("outer"):
+            with ctx.rule("inner"):
+                inner_node = HierarchyNode(
+                    id="inner", label="i", node_type=NodeType.HOST
+                )
+                ctx.add_node(inner_node, parent_id="root")
+            # After exiting inner, outer should be active again
+            outer_node = HierarchyNode(
+                id="outer", label="o", node_type=NodeType.HOST
+            )
+            ctx.add_node(outer_node, parent_id="root")
+        assert inner_node.metadata.applied_rules == ["inner"]
+        assert outer_node.metadata.applied_rules == ["outer"]
+
+    def test_no_active_rule_means_no_provenance_recorded(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        node = HierarchyNode(id="x", label="x", node_type=NodeType.HOST)
+        ctx.add_node(node, parent_id="root")
+        assert node.metadata.applied_rules == []
+
+
+class TestFindHosts:
+    def test_filter_by_role(self) -> None:
+        router = build_enriched(host_id="1", technical_name="r1", role="router")
+        server = build_enriched(host_id="2", technical_name="s1", role="server")
+        ctx = TopologyContext(hosts=[router, server], tree=_make_tree())
+        result = ctx.find_hosts(role="router")
+        assert result == [router]
+
+    def test_filter_by_tag(self) -> None:
+        a = build_enriched(
+            host_id="1", technical_name="a", tags={"client": ["acme", "globex"]}
+        )
+        b = build_enriched(host_id="2", technical_name="b", tags={"client": ["other"]})
+        c = build_enriched(host_id="3", technical_name="c", tags={})
+        ctx = TopologyContext(hosts=[a, b, c], tree=_make_tree())
+        result = ctx.find_hosts(tag=("client", "acme"))
+        assert result == [a]
+
+    def test_filter_by_predicate(self) -> None:
+        a = build_enriched(host_id="1", technical_name="aaa", role="server")
+        b = build_enriched(host_id="2", technical_name="bbb", role="server")
+        ctx = TopologyContext(hosts=[a, b], tree=_make_tree())
+        result = ctx.find_hosts(predicate=lambda h: h.raw.technical_name == "bbb")
+        assert result == [b]
+
+    def test_filter_combined(self) -> None:
+        router_acme = build_enriched(
+            host_id="1",
+            technical_name="r-acme",
+            role="router",
+            tags={"client": ["acme"]},
+        )
+        router_other = build_enriched(
+            host_id="2",
+            technical_name="r-other",
+            role="router",
+            tags={"client": ["other"]},
+        )
+        server_acme = build_enriched(
+            host_id="3",
+            technical_name="s-acme",
+            role="server",
+            tags={"client": ["acme"]},
+        )
+        ctx = TopologyContext(
+            hosts=[router_acme, router_other, server_acme], tree=_make_tree()
+        )
+        result = ctx.find_hosts(role="router", tag=("client", "acme"))
+        assert result == [router_acme]
+
+
+class TestFindNodes:
+    def test_find_by_node_type(self) -> None:
+        tree = _make_tree()
+        host = HierarchyNode(id="h", label="h", node_type=NodeType.HOST)
+        container = HierarchyNode(id="c", label="c", node_type=NodeType.CONTAINER)
+        tree.root.children.extend([host, container])
+        ctx = TopologyContext(hosts=[], tree=tree)
+        result = ctx.find_nodes(node_type=NodeType.CONTAINER)
+        ids = {n.id for n in result}
+        assert ids == {"root", "c"}
+
+    def test_find_by_predicate(self) -> None:
+        tree = _make_tree()
+        a = HierarchyNode(id="a", label="alpha", node_type=NodeType.HOST)
+        b = HierarchyNode(id="b", label="beta", node_type=NodeType.HOST)
+        tree.root.children.extend([a, b])
+        ctx = TopologyContext(hosts=[], tree=tree)
+        result = ctx.find_nodes(predicate=lambda n: n.label.startswith("a"))
+        assert [n.id for n in result] == ["a"]
+
+    def test_no_filters_returns_all(self) -> None:
+        tree = _make_tree()
+        a = HierarchyNode(id="a", label="a", node_type=NodeType.HOST)
+        tree.root.children.append(a)
+        ctx = TopologyContext(hosts=[], tree=tree)
+        assert {n.id for n in ctx.find_nodes()} == {"root", "a"}
+
+
+class TestGetNode:
+    def test_returns_existing(self) -> None:
+        tree = _make_tree()
+        a = HierarchyNode(id="a", label="a", node_type=NodeType.HOST)
+        tree.root.children.append(a)
+        ctx = TopologyContext(hosts=[], tree=tree)
+        assert ctx.get_node("a") is a
+
+    def test_returns_none_when_missing(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        assert ctx.get_node("nope") is None
+
+
+class TestEnsureContainer:
+    def test_creates_when_missing(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        with ctx.rule("layer"):
+            container = ctx.ensure_container("root", "Russia")
+        assert container.node_type == NodeType.CONTAINER
+        assert container.label == "Russia"
+        assert container in ctx.tree.root.children
+        assert container.metadata.applied_rules == ["layer"]
+        # And it's now indexed:
+        assert ctx.get_node(container.id) is container
+
+    def test_returns_existing_with_same_label(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        first = ctx.ensure_container("root", "Russia")
+        second = ctx.ensure_container("root", "Russia")
+        assert first is second
+        assert len(ctx.tree.root.children) == 1
+
+    def test_distinct_labels_create_distinct_containers(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        ru = ctx.ensure_container("root", "Russia")
+        kz = ctx.ensure_container("root", "Kazakhstan")
+        assert ru is not kz
+        assert {c.id for c in ctx.tree.root.children} == {ru.id, kz.id}
+
+
+class TestAddNode:
+    def test_appends_to_parent_and_indexes(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        node = HierarchyNode(id="h1", label="h1", node_type=NodeType.HOST)
+        with ctx.rule("rule-X"):
+            ctx.add_node(node, parent_id="root")
+        assert node in ctx.tree.root.children
+        assert ctx.get_node("h1") is node
+        assert node.metadata.applied_rules == ["rule-X"]
+
+    def test_does_not_duplicate_rule_provenance(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        node = HierarchyNode(
+            id="h1",
+            label="h1",
+            node_type=NodeType.HOST,
+            metadata=NodeMetadata(applied_rules=["rule-X"]),
+        )
+        with ctx.rule("rule-X"):
+            ctx.add_node(node, parent_id="root")
+        assert node.metadata.applied_rules == ["rule-X"]
+
+
+class TestMoveNode:
+    def test_moves_between_parents(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        a = ctx.ensure_container("root", "A")
+        b = ctx.ensure_container("root", "B")
+        host = HierarchyNode(id="h", label="h", node_type=NodeType.HOST)
+        ctx.add_node(host, parent_id=a.id)
+        with ctx.rule("relocate"):
+            ctx.move_node("h", b.id)
+        assert host not in a.children
+        assert host in b.children
+        assert "relocate" in host.metadata.applied_rules
+
+
+class TestCreateReference:
+    def test_creates_reference_node(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        source = HierarchyNode(id="src", label="Source", node_type=NodeType.HOST)
+        ctx.add_node(source, parent_id="root")
+        other = ctx.ensure_container("root", "Other")
+        with ctx.rule("link"):
+            ref = ctx.create_reference("src", other.id)
+        assert ref.node_type == NodeType.REFERENCE
+        assert ref.label == "Source"
+        assert ref.metadata.source_node_id == "src"
+        assert ref in other.children
+        assert "link" in ref.metadata.applied_rules
+
+    def test_idempotent_per_parent(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        source = HierarchyNode(id="src", label="Source", node_type=NodeType.HOST)
+        ctx.add_node(source, parent_id="root")
+        other = ctx.ensure_container("root", "Other")
+        first = ctx.create_reference("src", other.id)
+        second = ctx.create_reference("src", other.id)
+        assert first is second
+        assert len([c for c in other.children if c.node_type == NodeType.REFERENCE]) == 1
+
+
+class TestAddLink:
+    def test_appends_link_with_provenance(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        in_metric = ItemRef(item_id="1", technical_host="h1", key="net.in")
+        out_metric = ItemRef(item_id="2", technical_host="h1", key="net.out")
+        with ctx.rule("connect"):
+            ctx.add_link(
+                source_id="a",
+                target_id="b",
+                in_metric=in_metric,
+                out_metric=out_metric,
+                lca_node_id="root",
+            )
+        assert len(ctx.tree.links) == 1
+        link = ctx.tree.links[0]
+        assert link.source_id == "a"
+        assert link.target_id == "b"
+        assert link.in_metric is in_metric
+        assert link.out_metric is out_metric
+        assert link.lca_node_id == "root"
+        assert link.applied_rules == ["connect"]
+
+    def test_link_without_metrics(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        ctx.add_link(source_id="a", target_id="b")
+        assert len(ctx.tree.links) == 1
+        link = ctx.tree.links[0]
+        assert link.in_metric is None
+        assert link.out_metric is None
+        assert link.lca_node_id == ""
+
+
+class TestRemoveNode:
+    def test_removes_from_parent_and_index(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        node = HierarchyNode(id="h", label="h", node_type=NodeType.HOST)
+        ctx.add_node(node, parent_id="root")
+        ctx.remove_node("h")
+        assert ctx.get_node("h") is None
+        assert node not in ctx.tree.root.children
+
+    def test_remove_missing_is_noop(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        ctx.remove_node("does-not-exist")  # Should not raise
+        assert ctx.get_node("does-not-exist") is None
+
+
+class TestInitialIndexing:
+    def test_indexes_pre_existing_tree(self) -> None:
+        tree = _make_tree()
+        host = HierarchyNode(id="pre", label="pre", node_type=NodeType.HOST)
+        tree.root.children.append(host)
+        ctx = TopologyContext(hosts=[], tree=tree)
+        assert ctx.get_node("pre") is host
+        assert ctx.get_node("root") is tree.root
+
+
+def test_module_imports() -> None:
+    """Smoke test: TopologyContext is importable from the topology package."""
+    from zabbix_automap.topology.context import TopologyContext as Imported
+
+    assert Imported is TopologyContext
