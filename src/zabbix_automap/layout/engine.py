@@ -5,24 +5,25 @@ import math
 from zabbix_automap.config.schema import LayoutConfig
 from zabbix_automap.models import HierarchyNode, HierarchyTree
 
-# Approximate px width per character and buffer for Zabbix status suffix ("OK").
-# Used to widen host cells so that label text does not spill over into adjacent cells.
-_CHAR_PX = 7
-_STATUS_PX = 30
+# Approximate px width per character in Zabbix's default sysmap font.
+# Measured empirically: ~4.5 px/char; 5 gives a small safety margin.
+_CHAR_PX = 5
 # Space reserved below a gateway icon for its label text (hostname + IP line).
 _LABEL_BELOW_ICON_PX = 36
 
+# Node types rendered as a single icon (not a container rectangle).
+_LEAF_TYPES = ("host", "gateway", "internet", "localnet")
+
 
 def _cell_width(node: HierarchyNode, cfg: LayoutConfig) -> int:
-    """Return the cell width needed to fully display this node's label.
+    """Return the cell width needed to display this node's label beside its icon.
 
-    For leaf nodes (host/gateway/internet) the cell must be wide enough to
-    show the icon AND the label text.  For containers we use the computed
-    node.width so that container grids behave the same as before.
+    Leaf nodes must be wide enough for both the icon and the label text.
+    Container nodes already carry their computed width.
     """
-    if node.node_type in ("host", "gateway", "internet"):
+    if node.node_type in _LEAF_TYPES:
         lines = node.label.split("\n")
-        label_w = max(len(line) * _CHAR_PX for line in lines) + _STATUS_PX
+        label_w = max(len(line) * _CHAR_PX for line in lines)
         return max(cfg.host_size, label_w)
     return node.width
 
@@ -35,7 +36,7 @@ def _effective_max_cols(node: HierarchyNode, item_count: int, cfg: LayoutConfig)
 
 
 def _compute_size(node: HierarchyNode, cfg: LayoutConfig) -> None:
-    if node.node_type in ("host", "gateway", "internet"):
+    if node.node_type in _LEAF_TYPES:
         node.width = cfg.host_size
         node.height = cfg.host_size
         return
@@ -51,9 +52,24 @@ def _compute_size(node: HierarchyNode, cfg: LayoutConfig) -> None:
             return 0, 0
         cols = _effective_max_cols(node, len(items), cfg)
         rows = math.ceil(len(items) / cols)
-        max_w = max(_cell_width(n, cfg) for n in items)
+
+        # Leaf items share a uniform cell width; container items use their own.
+        # This matches _place_children and avoids one wide container inflating
+        # the cell size of all narrow leaf siblings.
+        leaf_items = [n for n in items if n.node_type in _LEAF_TYPES]
+        max_leaf_w = max((_cell_width(n, cfg) for n in leaf_items), default=0)
+
+        max_row_w = 0
+        for row_idx in range(rows):
+            row_slice = items[row_idx * cols : (row_idx + 1) * cols]
+            row_w = sum(
+                (max_leaf_w if n.node_type in _LEAF_TYPES else n.width) + cfg.padding
+                for n in row_slice
+            )
+            max_row_w = max(max_row_w, row_w)
+
         max_h = max(n.height for n in items)
-        return cols * (max_w + cfg.padding), rows * (max_h + cfg.padding)
+        return max_row_w, rows * (max_h + cfg.padding)
 
     reg_w, reg_h = _grid_dims(regular)
     gw_w, gw_h = _grid_dims(gateways)
@@ -67,7 +83,7 @@ def _compute_size(node: HierarchyNode, cfg: LayoutConfig) -> None:
 
 
 def _place_children(node: HierarchyNode, cfg: LayoutConfig) -> None:
-    if node.node_type in ("host", "gateway", "internet"):
+    if node.node_type in _LEAF_TYPES:
         return
 
     regular = [c for c in node.children if c.node_type != "gateway"]
@@ -75,9 +91,9 @@ def _place_children(node: HierarchyNode, cfg: LayoutConfig) -> None:
 
     cols = _effective_max_cols(node, len(regular), cfg) if regular else 1
 
-    # For leaf-node grids use uniform label-aware cell widths so that host
-    # name labels never spill over into the neighbouring cell.
-    leaf_children = [c for c in regular if c.node_type in ("host", "gateway", "internet")]
+    # Leaf nodes share a uniform label-aware cell width so labels don't spill
+    # into a neighbour; container children keep their own computed width.
+    leaf_children = [c for c in regular if c.node_type in _LEAF_TYPES]
     max_leaf_cell_w = max((_cell_width(c, cfg) for c in leaf_children), default=0)
 
     cursor_x = node.x + cfg.padding
@@ -86,15 +102,13 @@ def _place_children(node: HierarchyNode, cfg: LayoutConfig) -> None:
     row_height = 0
 
     for child in regular:
-        if child.node_type in ("host", "gateway", "internet"):
-            # Centre the icon within the uniform label-aware cell.
+        if child.node_type in _LEAF_TYPES:
             child.x = cursor_x + (max_leaf_cell_w - cfg.host_size) // 2
             child.y = cursor_y
             row_height = max(row_height, child.height)
             col += 1
             cursor_x += max_leaf_cell_w + cfg.padding
         else:
-            # Container children keep their own width; left-align within the grid.
             child.x = cursor_x
             child.y = cursor_y
             row_height = max(row_height, child.height)

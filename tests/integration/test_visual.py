@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 from collections.abc import Generator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -23,7 +24,7 @@ _ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8080")
 _ZABBIX_USER = os.getenv("ZABBIX_USER", "Admin")
 _ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 
-_SCREENSHOTS = Path(__file__).parent / "screenshots"
+_SCREENSHOTS = Path(__file__).parent / "screenshots" / datetime.now().strftime("%Y%m%d_%H%M%S")
 _TAG = "test-visual-generated"
 
 
