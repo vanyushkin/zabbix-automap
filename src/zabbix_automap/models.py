@@ -7,7 +7,7 @@ NodeType = Literal["container", "host", "gateway", "internet", "localnet"]
 
 
 @dataclass
-class RawHost:
+class RawHost:  # pylint: disable=too-many-instance-attributes
     host_id: str
     hostname: str
     display_name: str

@@ -87,7 +87,7 @@ def _iter_containers(node: HierarchyNode) -> list[HierarchyNode]:
     return result
 
 
-def build_tree(
+def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-statements
     hosts: list[RawHost],
     grouping: GroupingConfig,
     connectivity: ConnectivityConfig,
@@ -125,115 +125,118 @@ def build_tree(
     subnet_to_router: dict[str, tuple[HierarchyNode, RawHost]] = {}
 
     # Pass 1: Internet cloud links for routers and hypervisors
-    for host in hosts:
-        if not host.is_gateway and not host.is_hypervisor:
-            continue
-        host_node = hostname_to_node.get(host.hostname)
-        if host_node is None:
-            continue
-        parent = _find_parent(root, host_node.id)
-        if parent is None:
-            continue
-        internet_cloud = _get_or_create_cloud(
-            parent, f"internet@{parent.id}", "Internet", "internet"
-        )
-        links.append(
-            TopologyLink(
-                source_id=host_node.id,
-                target_id=internet_cloud.id,
-                in_item_id=host.link_in_item_id,
-                out_item_id=host.link_out_item_id,
-                lca_node_id=parent.id,
-            )
-        )
-
-    # Pass 2: Localnet cloud at city level (for routers)
-    for host in hosts:
-        if not host.is_gateway:
-            continue
-        host_node = hostname_to_node.get(host.hostname)
-        if host_node is None:
-            continue
-        city_container = _find_parent(root, host_node.id)
-        if city_container is None:
-            continue
-        city = host.inventory.get("site_city", "")
-        served_subnets = host.host_networks or [
-            s for hyp in city_to_hypervisors.get(city, []) for s in hyp.host_networks
-        ]
-        for subnet in served_subnets:
-            subnet_to_router[subnet] = (host_node, host)
-            localnet_city = _get_or_create_cloud(
-                city_container,
-                f"localnet:{subnet}@{city_container.id}",
-                f"localnet\n{subnet}",
-                "localnet",
+    if connectivity.internet_node:
+        for host in hosts:
+            if not host.is_gateway and not host.is_hypervisor:
+                continue
+            host_node = hostname_to_node.get(host.hostname)
+            if host_node is None:
+                continue
+            parent = _find_parent(root, host_node.id)
+            if parent is None:
+                continue
+            internet_cloud = _get_or_create_cloud(
+                parent, f"internet@{parent.id}", "Internet", "internet"
             )
             links.append(
                 TopologyLink(
                     source_id=host_node.id,
-                    target_id=localnet_city.id,
-                    in_item_id=host.lan_in_item_id,
-                    out_item_id=host.lan_out_item_id,
-                    lca_node_id=city_container.id,
+                    target_id=internet_cloud.id,
+                    in_item_id=host.link_in_item_id,
+                    out_item_id=host.link_out_item_id,
+                    lca_node_id=parent.id,
                 )
             )
-            hyp_container = subnet_to_hyp_container.get(subnet)
-            if hyp_container is not None:
+
+    # Pass 2: Localnet cloud at city level (for routers)
+    if connectivity.localnet_node:
+        for host in hosts:
+            if not host.is_gateway:
+                continue
+            host_node = hostname_to_node.get(host.hostname)
+            if host_node is None:
+                continue
+            city_container = _find_parent(root, host_node.id)
+            if city_container is None:
+                continue
+            city = host.inventory.get("site_city", "")
+            served_subnets = host.host_networks or [
+                s for hyp in city_to_hypervisors.get(city, []) for s in hyp.host_networks
+            ]
+            for subnet in served_subnets:
+                subnet_to_router[subnet] = (host_node, host)
+                localnet_city = _get_or_create_cloud(
+                    city_container,
+                    f"localnet:{subnet}@{city_container.id}",
+                    f"localnet\n{subnet}",
+                    "localnet",
+                )
                 links.append(
                     TopologyLink(
-                        source_id=localnet_city.id,
-                        target_id=hyp_container.id,
-                        in_item_id="",
-                        out_item_id="",
+                        source_id=host_node.id,
+                        target_id=localnet_city.id,
+                        in_item_id=host.lan_in_item_id,
+                        out_item_id=host.lan_out_item_id,
                         lca_node_id=city_container.id,
                     )
                 )
+                hyp_container = subnet_to_hyp_container.get(subnet)
+                if hyp_container is not None:
+                    links.append(
+                        TopologyLink(
+                            source_id=localnet_city.id,
+                            target_id=hyp_container.id,
+                            in_item_id="",
+                            out_item_id="",
+                            lca_node_id=city_container.id,
+                        )
+                    )
 
     # Pass 3: Localnet + router ref inside hypervisor containers
-    for container in _iter_containers(root):
-        vm_pairs: list[tuple[HierarchyNode, RawHost]] = [
-            (c, raw)
-            for c in container.children
-            if c.node_type in ("host", "gateway")
-            for raw in (_vm_raw_host(c),)
-            if raw is not None
-        ]
-        if not vm_pairs:
-            continue
-        first_vm_host = vm_pairs[0][1]
-        if not first_vm_host.host_networks:
-            continue
-        subnet = first_vm_host.host_networks[0]
-        router_entry = subnet_to_router.get(subnet)
-        if router_entry is None:
-            continue
-        router_node, router_raw_host = router_entry
-        localnet_hyp = _get_or_create_cloud(
-            container,
-            f"localnet:{subnet}@{container.id}",
-            f"localnet\n{subnet}",
-            "localnet",
-        )
-        router_ref = _get_or_create_ref(container, router_node, router_raw_host)
-        links.append(
-            TopologyLink(
-                source_id=router_ref.id,
-                target_id=localnet_hyp.id,
-                in_item_id=router_raw_host.lan_in_item_id,
-                out_item_id=router_raw_host.lan_out_item_id,
-                lca_node_id=container.id,
+    if connectivity.localnet_node:
+        for container in _iter_containers(root):
+            vm_pairs: list[tuple[HierarchyNode, RawHost]] = [
+                (c, raw)
+                for c in container.children
+                if c.node_type in ("host", "gateway")
+                for raw in (_vm_raw_host(c),)
+                if raw is not None
+            ]
+            if not vm_pairs:
+                continue
+            first_vm_host = vm_pairs[0][1]
+            if not first_vm_host.host_networks:
+                continue
+            subnet = first_vm_host.host_networks[0]
+            router_entry = subnet_to_router.get(subnet)
+            if router_entry is None:
+                continue
+            router_node, router_raw_host = router_entry
+            localnet_hyp = _get_or_create_cloud(
+                container,
+                f"localnet:{subnet}@{container.id}",
+                f"localnet\n{subnet}",
+                "localnet",
             )
-        )
-        for vm_child, vm_host in vm_pairs:
+            router_ref = _get_or_create_ref(container, router_node, router_raw_host)
             links.append(
                 TopologyLink(
-                    source_id=vm_child.id,
+                    source_id=router_ref.id,
                     target_id=localnet_hyp.id,
-                    in_item_id=vm_host.link_in_item_id,
-                    out_item_id=vm_host.link_out_item_id,
+                    in_item_id=router_raw_host.lan_in_item_id,
+                    out_item_id=router_raw_host.lan_out_item_id,
                     lca_node_id=container.id,
                 )
             )
+            for vm_child, vm_host in vm_pairs:
+                links.append(
+                    TopologyLink(
+                        source_id=vm_child.id,
+                        target_id=localnet_hyp.id,
+                        in_item_id=vm_host.link_in_item_id,
+                        out_item_id=vm_host.link_out_item_id,
+                        lca_node_id=container.id,
+                    )
+                )
 
     return HierarchyTree(root=root, links=links)
