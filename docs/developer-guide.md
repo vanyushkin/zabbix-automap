@@ -1,188 +1,208 @@
 # Developer Guide
 
-## Setup
+Onboarding for contributors. This document is intentionally short — the
+architectural model and authoring details live elsewhere; this is the map.
+
+## Where to start
+
+Read these three docs in order:
+
+1. [`docs/architecture.md`](architecture.md) — the layered pipeline and what
+   each layer does. ~190 lines.
+2. [`docs/contracts.md`](contracts.md) — every typed dataclass / pydantic
+   model that flows between layers. Reference doc; skim once, return often.
+3. [`docs/plugins.md`](plugins.md) — copy-paste authoring guide for the five
+   plugin Protocols (`MonitoringSource`, `MetadataSource`, `TopologyRule`,
+   `MapRenderer`, `PrimitiveFactory`).
+
+`CLAUDE.md` at the repo root is the operational summary (commands, scripts,
+QA gates) and is the canonical source of truth for tooling.
+
+## Local development setup
 
 ```bash
 git clone <repo>
 cd zabbix-automap
 
 python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+source .venv/bin/activate
+.venv/bin/pip install -e ".[dev]"
 .venv/bin/playwright install chromium
 ```
 
-The `.venv` directory is gitignored. All dev tools (`pytest`, `ruff`, `mypy`) are available inside the activated venv.
+**Always use `.venv/bin/`** — never the system `python`, `pytest`, `ruff`, or
+`mypy`. The dev extras pin the exact tool versions used in CI.
 
----
-
-## Project layout
-
-```
-src/zabbix_automap/
-├── main.py                    # CLI entry point (typer): map, generate, metrics commands
-├── models.py                  # Core data structures (RawHost, HierarchyNode, …)
-├── config/
-│   ├── schema.py              # Pydantic config models
-│   └── loader.py              # YAML → AppConfig
-├── collector/
-│   └── zabbix.py              # Zabbix API → list[RawHost]
-├── builder/
-│   ├── graph.py               # build_tree() — topology logic
-│   └── strategies/
-│       ├── base.py            # GroupingStrategy ABC
-│       ├── inventory.py       # InventoryStrategy
-│       └── hostgroup.py       # HostGroupStrategy
-├── layout/
-│   └── engine.py              # Box-packing layout
-├── renderer/
-│   └── zabbix_sysmap.py       # HierarchyTree → Zabbix sysmap API calls
-└── generator/
-    ├── factory.py             # ZabbixFactory (low-level host creation)
-    ├── metadata.py            # Deterministic fake host metadata + OS type
-    ├── cleanup.py             # Delete generated hosts/maps
-    ├── presets/
-    │   └── topology.py        # TopologyBuilder: YAML-driven host generation
-    ├── topology/
-    │   ├── base.py            # GenerateContext dataclass + TopologyBlock protocol
-    │   ├── hypervisor_cluster.py  # HypervisorCluster block (small/large/shared modes)
-    │   ├── ip_pool.py         # Deterministic IP address allocation
-    │   ├── router.py          # RouterNode block
-    │   └── server_group.py    # ServerGroup block
-    ├── metrics/
-    │   ├── scenario.py        # ScenarioEngine: seed → per-host chaos scenario
-    │   ├── schema.py          # OS-keyed constants (partitions, interfaces, ranges)
-    │   ├── pusher.py          # MetricsPusher: create trapper items + history.push
-    │   └── template_manager.py  # Import synthetic YAML templates into Zabbix
-    └── templates/
-        ├── linux_synthetic.yaml    # Bundled Linux template (agent items → trapper)
-        ├── windows_synthetic.yaml  # Bundled Windows template
-        └── export_templates.py     # Dev script: regenerate YAML from live Zabbix
-
-tests/
-├── conftest.py                # make_host() factory function
-├── unit/
-│   ├── builder/               # test_graph.py, strategies/
-│   ├── collector/             # test_zabbix.py
-│   ├── config/                # test_schema.py, test_loader.py
-│   ├── generator/             # test_metadata.py, test_pusher.py, test_scenario.py,
-│   │                          #   test_template_manager.py, test_topology_blocks.py,
-│   │                          #   test_ip_pool.py, test_topology_builder.py
-│   ├── layout/                # test_engine.py (includes Hypothesis property tests)
-│   └── renderer/              # test_zabbix_sysmap.py
-└── integration/
-    ├── README.md
-    ├── conftest.py            # Docker lifecycle + credential fixtures
-    ├── screenshots/           # PNG outputs (gitignored)
-    ├── test_generator.py      # TopologyBuilder + cleanup integration tests
-    ├── test_pipeline.py       # Full pipeline + metrics snapshot test
-    └── test_visual.py         # Playwright visual tests
-```
-
----
-
-## Running tests
-
-### Unit tests
-
-No Zabbix connection required. Zabbix API is mocked at the `collector` boundary.
+Verify:
 
 ```bash
-pytest tests/unit/ -v
+.venv/bin/pytest tests/unit/ -q
+.venv/bin/ruff check src tests
+.venv/bin/mypy src tests
 ```
 
-### Integration tests
+If any of those fail on a fresh checkout, the setup is broken — do not start
+working until it's green.
 
-Docker must be running. The test suite manages the Zabbix stack automatically.
+## The pipeline at a glance
 
-```bash
-pytest tests/integration/ -v
+```
+AppConfig
+    → ZabbixMonitoringSource         (sources/)
+    → MetadataEnricher               (enrichment/)
+    → ClientScope                    (client_scope.py)
+    → TopologyEngine                 (topology/)
+    → AdaptiveLayoutAlgorithm        (layout/)
+    → RenderPolicy                   (render_policy/)
+    → ZabbixSysmapRenderer           (renderers/)
 ```
 
-After the run, screenshots are saved to `tests/integration/screenshots/` for visual inspection.
+`Pipeline` (`src/zabbix_automap/pipeline.py`) is the only orchestrator. The
+CLI (`main.py`) constructs `Pipeline(cfg, zapi=...)` and calls `.run()`.
+Tests construct it with `source=FakeMonitoringSource(...)` for hermetic
+coverage with no Docker.
 
-Override defaults with env vars if needed (e.g. for a non-Docker Zabbix):
+See `docs/architecture.md` for the full diagram and per-layer
+responsibilities.
 
-```bash
-ZABBIX_URL=https://zabbix.example.com ZABBIX_TOKEN=mytoken pytest tests/integration/ -v
+## How to add a topology rule
+
+Full walkthrough in `docs/plugins.md` §1. Quick checklist:
+
+1. New file under `src/zabbix_automap/topology/rules/<name>.py`.
+2. Class with `name: str`, `priority: int`, `description: str`,
+   `applies_to(hosts) -> bool`, `execute(ctx, params) -> None`.
+3. Pydantic `Params` model for config-driven parameters.
+4. Register in `topology/rules/__init__.py::RULES` and
+   `pipeline.py::_PARAMS_FOR`.
+5. Mirror unit test in `tests/unit/topology/rules/test_<name>.py`.
+
+The rule mutates the `TopologyTree` via the `TopologyContext` DSL — never by
+poking nodes directly.
+
+## How to add a metadata source
+
+Full walkthrough in `docs/plugins.md` §2. Quick checklist:
+
+1. New file under `src/zabbix_automap/enrichment/sources/<name>.py`.
+2. Class with `type_name: str`, `default_confidence: float`,
+   `resolve(host) -> ResolvedField[object] | None`.
+3. For YAML-driven configuration: add a config model to
+   `config/enrichment.py` and a builder lambda in
+   `pipeline.py::_METADATA_SOURCE_BUILDERS`.
+4. Mirror unit test in `tests/unit/enrichment/sources/test_<name>.py`.
+
+A resolver chain returns the first non-`None` value (or all of them when
+`multi: true`).
+
+## How to add a primitive factory
+
+Full walkthrough in `docs/plugins.md` §3. Quick checklist:
+
+1. Extend `contracts/primitives.py` with the new
+   `TopologyPrimitive` subclass and add it to
+   `TopologyPrimitiveUnion`.
+2. New factory under
+   `src/zabbix_automap/generator/factories/<name>.py` implementing
+   `PrimitiveFactory`.
+3. Register in `generator/factories/__init__.py::FACTORIES`.
+4. Add a matching `TopologyRule` so the builder can reconstruct the
+   primitive from its tags on round-trip.
+5. Mirror tests under `tests/unit/generator/factories/`.
+
+The factory MUST stamp `automap.primitive=<type>` on every host it creates —
+that's the contract that makes round-trip detection work.
+
+## How to add a monitoring source / renderer
+
+Full walkthrough in `docs/plugins.md` §4 and §5. Quick checklist:
+
+- `MonitoringSource` — implement `fetch_hosts`, `fetch_items`,
+  `resolve_macro`, `health_check`. Register in
+  `sources/__init__.py::SOURCES`. Pass via `Pipeline(cfg, source=...)` for
+  ad-hoc use.
+- `MapRenderer` — implement `render`, `cleanup`, `capabilities`. Register
+  in `renderers/__init__.py::RENDERERS`. Pass via
+  `Pipeline(cfg, renderer=...)` for ad-hoc use. `cleanup(marker)` MUST
+  only delete maps carrying the marker (audit-safety contract).
+
+## Testing strategy
+
+| Layer | What | Where | Notes |
+|---|---|---|---|
+| Unit | Per-rule, per-source, per-factory, per-policy logic | `tests/unit/` | No Docker. Mock at adapter boundary (`MonitoringSource`, `MapRenderer`), never inside `topology/` / `layout/` / `render_policy/`. |
+| Property | Layout invariants (no-overlap, children-within-parent) | `tests/unit/layout/` | Hypothesis-driven. |
+| Round-trip | Generator factory → builder rule parity | `tests/unit/test_round_trip.py` | Catches drift between tag patterns factories write and the patterns rules expect. |
+| Integration | Live Zabbix API contract | `tests/integration/` | Auto-managed Docker stack (Zabbix 7.x). |
+| Visual | Rendered map DOM geometry | `tests/integration/test_visual.py` | Playwright (Chromium); screenshots saved to `tests/integration/screenshots/`. |
+
+Every file in `topology/rules/` and `enrichment/sources/` MUST have a
+matching test file. Coverage gate is 90% (`pytest --cov-fail-under=90`).
+
+Use `FakeMonitoringSource` (`sources/_testing.py`) and the capturing
+renderer in `renderers/_testing.py` for fast hermetic tests.
+
+## No-suppressions hard rule
+
+The following are **forbidden** anywhere in `src/`:
+
+- `# type: ignore[...]`
+- `# noqa[...]`
+- `# pylint: disable=...`
+- `# nosec`
+- `# pragma: no cover`
+
+If a tool complains, you fix the underlying issue or update the rule
+globally in `pyproject.toml`. There is no "this one case is fine" — that's
+how suppressions metastasize.
+
+Tests get a single relaxation (looser typing on fixtures) declared in
+`[[tool.mypy.overrides]]` in `pyproject.toml`. Don't add new ones.
+
+When you hit a tool that seems wrong:
+
+1. Re-read the warning — it's usually right.
+2. If it's genuinely a false positive, update the global config so
+   everyone benefits.
+3. If you can't think how to satisfy the tool, ask before suppressing.
+
+## QA gates
+
+`scripts/qa.sh` is the source of truth for "is this branch shippable?". It
+runs, in order:
+
+```
+ruff check src tests
+ruff format --check src tests
+mypy src tests
+pylint src/ tests/
+bandit -r src/ -ll
+vulture src/ vulture_whitelist.py --min-confidence 80
+pip-audit                       # advisories don't block; reviewed manually
+deptry src/
+pytest -q --cov=zabbix_automap --cov-fail-under=90
 ```
 
-### All QA gates
+All must pass before merging. `scripts/check.sh` runs the fast subset
+(lint + mypy + unit tests) for inner-loop development.
 
-```bash
-ruff check .
-ruff format --check .
-mypy .
-pylint src/zabbix_automap
-pytest tests/unit/
+`--cov-fail-under=90` means 90% line coverage across the whole package.
+New code is expected to land with tests that keep coverage at or above the
+gate.
+
+## Conventional commits + commit-per-task pattern
+
+Commit messages follow the `<type>: <short summary> (Task X.Y)` pattern.
+Allowed types: `feat`, `fix`, `refactor`, `test`, `chore`, `docs`.
+
+```
+feat(topology): add localnet placement rule (Task 4.10)
+refactor(config): migrate config.local.yaml to new AppConfig schema (Task 9.3)
+docs: rewrite developer-guide + add contracts.md (Tasks 10.2, 10.7)
 ```
 
-All five must pass before merging. `ruff format` (without `--check`) auto-fixes formatting. `scripts/check.sh` runs all gates in one shot.
+For multi-task batches the trailer block lists what landed and why. Bodies
+focus on the **why**, not the **what** (the diff already shows the what).
 
----
-
-## Code style
-
-- **Python 3.11+** syntax throughout; `from __future__ import annotations` at the top of every module.
-- **mypy strict** — no implicit `Any`, all functions annotated.
-- **ruff** — E, F, I, UP, B, SIM rule sets; line length 100.
-- **No comments** unless the *why* is non-obvious. Well-named identifiers carry the what.
-- **No docstrings** on internal functions.
-
----
-
-## Testing conventions
-
-- Unit tests mock Zabbix at the `collector` boundary — never mock internals of `builder` or `layout`.
-- Use `make_host()` from `tests/conftest.py` to construct `RawHost` instances in tests.
-- Each strategy in `builder/strategies/` has its own test file.
-- `layout/` tests include Hypothesis property tests asserting no-overlap and children-within-parent invariants.
-- `TopologyBuilder` is covered by unit tests with mocked `ZabbixFactory`; its full integration is verified by `tests/integration/test_generator.py`.
-- `MetricsPusher` and `ScenarioEngine` are unit-tested with `MagicMock` at the `zapi` boundary; `_ensure_metric_items` helpers and scenario logic are verified directly.
-- `TemplateManager` is unit-tested with `MagicMock`; note that `configuration.import` is a Python keyword and must be accessed via `getattr`.
-
----
-
-## Adding a grouping strategy
-
-1. Create `src/zabbix_automap/builder/strategies/<name>.py`.
-2. Subclass `GroupingStrategy` and implement `get_path(host: RawHost) -> list[str]`.
-3. Register it in `src/zabbix_automap/builder/graph.py` in `_make_strategy()`.
-4. Add `"<name>"` to the `Literal` type in `GroupingConfig.strategy` in `config/schema.py`.
-5. Write a test file `tests/unit/builder/test_<name>_strategy.py`.
-
----
-
-## Adding a topology block type
-
-New block types extend the generator without changing any Python outside `config/schema.py` and
-`generator/presets/topology.py`.
-
-1. Create `src/zabbix_automap/generator/topology/<name>.py` implementing the `TopologyBlock` protocol
-   (`generate(ctx: GenerateContext) -> list[str]`).
-2. Add a Pydantic model `<Name>BlockConfig` to `config/schema.py` with `type: Literal["<name>"]`
-   and add it to the `BlockConfig` discriminated union.
-3. Add an `isinstance` branch for the new config model in `TopologyBuilder._make_block()` in
-   `generator/presets/topology.py`.
-4. Write a unit test in `tests/unit/generator/test_topology_blocks.py` covering the new block.
-
-Users can then reference `type: <name>` in `config.yaml` under any city's `blocks:` list.
-
----
-
-## Committing
-
-- Run all QA gates before committing.
-- Commit messages: `<type>: <short description>` (feat, fix, refactor, test, chore, docs).
-- Keep commits small and focused — one logical change per commit.
-
----
-
-## Architecture constraints
-
-- **Only `collector/` and `renderer/` import `zabbix_utils`.**  `builder/` and `layout/` must remain monitoring-system-agnostic.
-- **`HierarchyTree` is the only data structure crossing layer boundaries.** No `RawHost` objects in the renderer; no Zabbix IDs in the layout engine.
-- **`builder/` does not perform API calls.** All Zabbix data must arrive via `list[RawHost]`.
-- **`layout/` does not know about Zabbix.** Coordinates are plain integers.
-
-Violating these constraints breaks the testability and layering guarantees of the pipeline.
+One logical change per commit. If you're tempted to title a commit "and",
+split it.

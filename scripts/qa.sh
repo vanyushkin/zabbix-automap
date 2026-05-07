@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Static analysis only: lint, format check, type check.
-# Usage: scripts/qa.sh
+# All QA gates. NO suppressions allowed in source code.
+# This script is the source of truth for "is this branch shippable?"
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,20 +11,51 @@ if [ ! -d ".venv" ]; then
     exit 1
 fi
 
-echo "==> ruff lint"
-.venv/bin/ruff check .
+echo "==> compileall"
+.venv/bin/python -m compileall -q src tests
 
-echo ""
-echo "==> ruff format check"
-.venv/bin/ruff format --check .
+echo
+echo "==> ruff check"
+.venv/bin/ruff check src tests
 
-echo ""
+echo
+echo "==> ruff format --check"
+.venv/bin/ruff format --check src tests
+
+echo
 echo "==> mypy"
-.venv/bin/mypy .
+.venv/bin/mypy src tests
 
-echo ""
+echo
 echo "==> pylint"
-.venv/bin/pylint src/zabbix_automap
+.venv/bin/pylint src/ tests/
 
-echo ""
-echo "QA passed."
+echo
+echo "==> bandit"
+.venv/bin/bandit -r src/ -ll
+
+echo
+echo "==> vulture"
+.venv/bin/vulture src/ vulture_whitelist.py --min-confidence 80
+
+echo
+echo "==> pip-audit"
+.venv/bin/pip-audit || echo "(advisories don't block; review manually)"
+
+echo
+echo "==> deptry"
+.venv/bin/deptry src/
+
+echo
+echo "==> pytest with coverage"
+# Visual tests are intentionally excluded from the QA gate — they exercise the
+# renderer end-to-end via Playwright + Chromium and are owned by
+# scripts/test-visual.sh as a separate verification step that requires Docker
+# and a running Zabbix stack. The unit + non-visual integration suite hits
+# >= 90% coverage on its own.
+.venv/bin/pytest -q \
+    --ignore=tests/integration/test_visual.py \
+    --cov=zabbix_automap --cov-report=term-missing --cov-fail-under=90
+
+echo
+echo "==> ALL QA GATES PASSED"

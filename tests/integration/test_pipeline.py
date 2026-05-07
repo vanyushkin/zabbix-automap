@@ -1,119 +1,104 @@
-# tests/integration/test_pipeline.py
+"""Integration tests for the new Pipeline against a live Zabbix.
+
+These tests exercise the full path:
+
+    TopologyGenerator (writes hosts) → Pipeline (reads hosts, renders maps)
+
+The fixtures in :mod:`tests.integration.conftest` provide a session-scoped
+Zabbix stack (via Docker) plus an ``AppConfig`` with two clients and four
+rendered maps (one per client + admin overview).
+"""
+
 from __future__ import annotations
 
+import time
 from collections.abc import Generator
 
 import pytest
 from zabbix_utils import ZabbixAPI
 
-from zabbix_automap.builder.graph import build_tree
-from zabbix_automap.collector.zabbix import collect_hosts
-from zabbix_automap.config.schema import (
-    AppConfig,
-    CityConfig,
-    HypervisorBlockConfig,
-    RouterBlockConfig,
-    ServerGroupConfig,
-)
-from zabbix_automap.generator.cleanup import cleanup_generated
-from zabbix_automap.generator.factory import ZabbixFactory
-from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.cleanup.automap_cleanup import run_cleanup
+from zabbix_automap.config.app import AppConfig
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
-from zabbix_automap.generator.presets.topology import TopologyBuilder
-from zabbix_automap.layout.adaptive import AdaptiveLayoutEngine
-from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
+from zabbix_automap.generator.orchestrator import TopologyGenerator
+from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
+from zabbix_automap.pipeline import Pipeline
+from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
-TAG = "test-automap-generated"
-
-# 3-city topology used by all pipeline tests
-_TOPOLOGY = [
-    CityConfig(
-        location="Russia",
-        city="Moscow",
-        blocks=[
-            RouterBlockConfig(peer_cities=["SPb"]),
-            HypervisorBlockConfig(mode="small", vms_per_subnet=3),
-            ServerGroupConfig(count=2),
-        ],
-    ),
-    CityConfig(
-        location="Russia",
-        city="SPb",
-        blocks=[
-            RouterBlockConfig(peer_cities=["Frankfurt"]),
-            HypervisorBlockConfig(mode="large", vms_per_subnet=3),
-        ],
-    ),
-    CityConfig(
-        location="Germany",
-        city="Frankfurt",
-        blocks=[
-            RouterBlockConfig(peer_cities=["Moscow"]),
-            HypervisorBlockConfig(mode="shared", vms_per_subnet=3, subnet_count=5),
-            ServerGroupConfig(count=2),
-        ],
-    ),
-]
+TAG = "test-pipeline-generated"
 
 
 @pytest.fixture(autouse=True)
 def cleanup_after(zapi: ZabbixAPI, app_config: AppConfig) -> Generator[None, None, None]:
     yield
-    cleanup_generated(zapi, TAG, app_config.map.name_prefix)
+    renderer = ZabbixSysmapRenderer(
+        zapi=zapi,
+        automap_name_prefix=app_config.renderer.automap_name_prefix,
+        automap_description_marker=app_config.renderer.automap_description_marker,
+    )
+    run_cleanup(
+        zapi,
+        renderer,
+        map_marker=app_config.renderer.automap_description_marker,
+        host_tag_key=TAG,
+        host_tag_value_prefix="true",
+    )
+
+
+def _generate_hosts(zapi: ZabbixAPI, app_config: AppConfig) -> None:
+    assert app_config.topology_spec is not None
+    writer = ZabbixHostWriter(zapi=zapi)
+    TopologyGenerator(writer=writer, tag_prefix=TAG).generate(app_config.topology_spec)
 
 
 def test_full_pipeline_creates_maps(zapi: ZabbixAPI, app_config: AppConfig) -> None:
-    factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=42)
-    TopologyBuilder(factory, gen, _TOPOLOGY).generate(TAG)
+    _generate_hosts(zapi, app_config)
 
-    hosts = collect_hosts(app_config.zabbix, app_config.connectivity)
-    tree = build_tree(hosts, app_config.grouping, app_config.connectivity)
-    result = AdaptiveLayoutEngine().compute(tree, app_config.layout, app_config.map)
+    pipeline = Pipeline(app_config, zapi=zapi)
+    report = pipeline.run()
 
-    renderer = ZabbixSysmapRenderer(zapi=zapi, map_cfg=app_config.map, layout_cfg=app_config.layout)
-    renderer.render_global(tree, result)
-    renderer.render_hierarchical(tree, result)
+    assert not report.errors, f"Pipeline reported errors: {report.errors}"
+    assert report.rendered, "Pipeline produced no maps"
 
-    maps: list[dict[str, str]] = zapi.map.get(
-        filter={"name": app_config.map.global_map_name}, output=["sysmapid"]
-    )
-    assert len(maps) == 1
+    # Confirm each rendered map exists in Zabbix.
+    for rendered in report.rendered:
+        zmaps: list[dict[str, str]] = zapi.map.get(
+            filter={"sysmapid": rendered.target_id}, output=["sysmapid", "name"]
+        )
+        assert len(zmaps) == 1
+        assert zmaps[0]["name"] == rendered.name
 
 
 def test_pipeline_idempotent(zapi: ZabbixAPI, app_config: AppConfig) -> None:
-    factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=42)
-    TopologyBuilder(factory, gen, _TOPOLOGY).generate(TAG)
+    """Two consecutive runs must converge to the same map count (no duplicates)."""
+    _generate_hosts(zapi, app_config)
 
-    for _ in range(2):
-        hosts = collect_hosts(app_config.zabbix, app_config.connectivity)
-        tree = build_tree(hosts, app_config.grouping, app_config.connectivity)
-        result = AdaptiveLayoutEngine().compute(tree, app_config.layout, app_config.map)
-        renderer = ZabbixSysmapRenderer(
-            zapi=zapi, map_cfg=app_config.map, layout_cfg=app_config.layout
-        )
-        renderer.render_global(tree, result)
-        renderer.render_hierarchical(tree, result)
+    first = Pipeline(app_config, zapi=zapi).run()
+    second = Pipeline(app_config, zapi=zapi).run()
 
+    assert {m.name for m in first.rendered} == {m.name for m in second.rendered}
+    assert {m.target_id for m in first.rendered} == {m.target_id for m in second.rendered}
+
+    prefix = app_config.renderer.automap_name_prefix
     maps: list[dict[str, str]] = zapi.map.get(
-        search={"name": app_config.map.name_prefix},
+        search={"name": prefix},
         searchWildcardsEnabled=True,
         output=["sysmapid", "name"],
     )
     names = [m["name"] for m in maps]
-    assert len(names) == len(set(names))
+    assert len(names) == len(set(names)), f"duplicate map names: {names}"
 
 
 def test_metrics_snapshot_pushes_values(zapi: ZabbixAPI, app_config: AppConfig) -> None:
-    factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=42)
-    TopologyBuilder(factory, gen, _TOPOLOGY).generate(TAG)
+    _generate_hosts(zapi, app_config)
 
     pusher = MetricsPusher(zapi=zapi, seed=50, tag_prefix=TAG)
+    # First push creates trapper items; the Zabbix server's config cache may
+    # not yet know about them, so history.push may reject the values with
+    # "No permissions to referred object or it does not exist". A second push
+    # after the server's config cache refresh succeeds.
     pusher.push_snapshot()
 
-    # Verify history exists for at least one generated host
     hosts: list[dict[str, str]] = zapi.host.get(
         tags=[{"tag": TAG, "value": "true"}],
         output=["hostid"],
@@ -129,10 +114,25 @@ def test_metrics_snapshot_pushes_values(zapi: ZabbixAPI, app_config: AppConfig) 
     )
     assert items, "Expected metric items on generated host"
 
-    # MetricsPusher only pushes history for keys it knows about; check all items.
-    history: list[dict[str, str]] = zapi.history.get(
-        itemids=[i["itemid"] for i in items],
-        output="extend",
-        limit=1,
-    )
+    item_ids = [i["itemid"] for i in items]
+    # Zabbix history is per-value-type table (0=float, 3=uint). Probe both.
+    # Retry across the server's config-cache refresh window (default 10-60s)
+    # by re-pushing each iteration: once the server has picked up the new
+    # items, history.push succeeds and history.get returns rows.
+    history: list[dict[str, str]] = []
+    deadline = time.monotonic() + 90.0
+    while time.monotonic() < deadline:
+        pusher.push_snapshot()
+        for history_type in (0, 3):
+            history = zapi.history.get(
+                itemids=item_ids,
+                output="extend",
+                history=history_type,
+                limit=1,
+            )
+            if history:
+                break
+        if history:
+            break
+        time.sleep(5)
     assert history, "Expected at least one history entry after push_snapshot"

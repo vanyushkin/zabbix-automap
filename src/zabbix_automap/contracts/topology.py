@@ -1,0 +1,77 @@
+"""Topology tree types. Output of TopologyEngine."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from enum import StrEnum
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from zabbix_automap.contracts.enriched import EnrichedHost
+    from zabbix_automap.contracts.layout import Geometry
+
+
+class NodeType(StrEnum):
+    CONTAINER = "container"
+    HOST = "host"
+    GATEWAY = "gateway"
+    INTERNET = "internet"
+    LOCALNET = "localnet"
+    REFERENCE = "reference"
+
+
+class LabelPlacement(StrEnum):
+    """Where a link's metric label is displayed.
+
+    Topology decision (router→cloud semantically wants link-line label,
+    VM→cloud wants node label) — NOT a rendering hint.
+    """
+
+    NODE = "node"
+    LINK_LINE = "link_line"
+    NONE = "none"
+
+
+@dataclass
+class NodeMetadata:
+    """Typed metadata. Replaces dict[str, object] from old models.HierarchyNode."""
+
+    host: EnrichedHost | None = None
+    source_node_id: str | None = None
+    applied_rules: list[str] = field(default_factory=list)
+
+
+@dataclass
+class HierarchyNode:
+    id: str
+    label: str
+    node_type: NodeType
+    children: list[HierarchyNode] = field(default_factory=list)
+    metadata: NodeMetadata = field(default_factory=NodeMetadata)
+    geometry: Geometry | None = None
+
+
+@dataclass(frozen=True)
+class ItemRef:
+    """Reference to a metric item, resolved by Source for use in macros."""
+
+    item_id: str
+    technical_host: str
+    key: str
+
+
+@dataclass
+class TopologyLink:
+    source_id: str
+    target_id: str
+    lca_node_id: str
+    in_metric: ItemRef | None
+    out_metric: ItemRef | None
+    label_placement: LabelPlacement = LabelPlacement.NONE
+    applied_rules: list[str] = field(default_factory=list)
+
+
+@dataclass
+class TopologyTree:
+    root: HierarchyNode
+    links: list[TopologyLink] = field(default_factory=list)

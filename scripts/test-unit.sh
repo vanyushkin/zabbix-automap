@@ -4,7 +4,7 @@
 # Examples:
 #   scripts/test-unit.sh                          # all unit tests
 #   scripts/test-unit.sh -v                       # verbose
-#   scripts/test-unit.sh tests/unit/builder/      # specific module
+#   scripts/test-unit.sh tests/unit/topology/     # specific module
 #   scripts/test-unit.sh --cov --cov-report=term  # with coverage
 set -euo pipefail
 

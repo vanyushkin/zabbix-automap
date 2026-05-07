@@ -1,3 +1,16 @@
+"""CLI entry point for zabbix-automap.
+
+Three commands are exposed:
+
+* ``map`` — runs :class:`~zabbix_automap.pipeline.Pipeline` end-to-end against
+  :class:`~zabbix_automap.config.app.AppConfig`.
+* ``generate`` — walks the declarative ``topology_spec`` via
+  :class:`~zabbix_automap.generator.orchestrator.TopologyGenerator`. ``--cleanup``
+  removes generated hosts and maps via :mod:`zabbix_automap.cleanup`.
+* ``metrics`` — pushes synthetic metric values to generated hosts. Targets the
+  same hosts the ``generate`` command created (matched by ``--tag-prefix``).
+"""
+
 from __future__ import annotations
 
 import logging
@@ -5,36 +18,61 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+import yaml
 from zabbix_utils import ZabbixAPI
 
-from zabbix_automap.builder.graph import build_tree
-from zabbix_automap.collector.zabbix import collect_hosts
-from zabbix_automap.config.loader import load_config
-from zabbix_automap.config.schema import AppConfig
-from zabbix_automap.generator.cleanup import cleanup_generated
-from zabbix_automap.generator.factory import ZabbixFactory
-from zabbix_automap.generator.metadata import HostMetadataGenerator
+from zabbix_automap.cleanup.automap_cleanup import run_cleanup
+from zabbix_automap.config.app import AppConfig
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
-from zabbix_automap.generator.presets.topology import TopologyBuilder
-from zabbix_automap.layout.adaptive import AdaptiveLayoutEngine
-from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
+from zabbix_automap.generator.orchestrator import TopologyGenerator
+from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
+from zabbix_automap.pipeline import Pipeline
+from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
 app = typer.Typer(help="Auto-generate Zabbix network maps from host metadata.")
 
+# Default tag-prefix used by ``generate`` and ``metrics`` to scope all
+# generator-created hosts. Callers can override per-invocation via the
+# ``--tag-prefix`` flag on either command.
+_DEFAULT_TAG_PREFIX = "test-"
 
-def _setup_logging(level: str) -> None:
+
+def _setup_logging(level: str = "INFO") -> None:
     logging.basicConfig(
         level=getattr(logging, level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
 
 
-def _connect(cfg: AppConfig) -> ZabbixAPI:
-    zapi = ZabbixAPI(url=cfg.zabbix.url)
-    if cfg.zabbix.api_token:
-        zapi.login(token=cfg.zabbix.api_token)
+def _load_app_config(path: Path) -> AppConfig:
+    if not path.exists():
+        typer.echo(f"Config file not found: {path}", err=True)
+        raise typer.Exit(code=1)
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        typer.echo(f"Invalid YAML in {path}: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    try:
+        return AppConfig.model_validate(data)
+    except ValueError as exc:
+        typer.echo(f"Invalid config: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+def _connect_app(cfg: AppConfig) -> ZabbixAPI:
+    """Build a logged-in ``ZabbixAPI`` from ``AppConfig.source``."""
+    zapi = ZabbixAPI(url=cfg.source.url)
+    if cfg.source.api_token:
+        zapi.login(token=cfg.source.api_token)
+    elif cfg.source.user and cfg.source.password:
+        zapi.login(user=cfg.source.user, password=cfg.source.password)
     else:
-        zapi.login(user=cfg.zabbix.user, password=cfg.zabbix.password)
+        typer.echo(
+            "source config requires api_token or both user and password",
+            err=True,
+        )
+        raise typer.Exit(code=1)
     return zapi
 
 
@@ -47,34 +85,27 @@ def build_map(
         bool, typer.Option("--dry-run", help="Print actions without writing")
     ] = False,
 ) -> None:
-    """Build Zabbix network maps from host inventory."""
-    if not config.exists():
-        typer.echo(f"Config file not found: {config}", err=True)
-        raise typer.Exit(code=1)
+    """Build network maps via the Pipeline."""
+    cfg = _load_app_config(config)
+    _setup_logging()
 
-    cfg = load_config(config)
-    if dry_run:
-        cfg.dry_run = True
-    _setup_logging(cfg.log_level)
-
-    typer.echo(f"Collecting hosts from {cfg.zabbix.url}...")
-    hosts = collect_hosts(cfg.zabbix, cfg.connectivity)
-    typer.echo(f"  {len(hosts)} hosts collected.")
-
-    tree = build_tree(hosts, cfg.grouping, cfg.connectivity)
-    result = AdaptiveLayoutEngine().compute(tree, cfg.layout, cfg.map)
-
-    zapi = _connect(cfg)
+    zapi = _connect_app(cfg)
     try:
-        renderer = ZabbixSysmapRenderer(
-            zapi=zapi, map_cfg=cfg.map, layout_cfg=cfg.layout, dry_run=cfg.dry_run
-        )
-        if cfg.map.generate_global:
-            typer.echo("Rendering global map...")
-            renderer.render_global(tree, result)
-        typer.echo("Rendering hierarchical maps...")
-        renderer.render_hierarchical(tree, result)
-        typer.echo("Done.")
+        if dry_run:
+            typer.echo("Dry-run not yet implemented for new pipeline; skipping.")
+            return
+
+        pipeline = Pipeline(cfg, zapi=zapi)
+        report = pipeline.run()
+
+        typer.echo(f"Rendered {len(report.rendered)} maps")
+        for rendered in report.rendered:
+            typer.echo(f"  - {rendered.name} (id={rendered.target_id})")
+        if report.errors:
+            typer.echo(f"\n{len(report.errors)} errors:", err=True)
+            for err in report.errors:
+                typer.echo(f"  ! {err}", err=True)
+            raise typer.Exit(code=1)
     finally:
         zapi.logout()
 
@@ -84,50 +115,59 @@ def generate(
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
     cleanup: Annotated[bool, typer.Option("--cleanup")] = False,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Confirm destructive cleanup")] = False,
-    seed: Annotated[int | None, typer.Option("--seed")] = None,
+    seed: Annotated[int | None, typer.Option("--seed", "-s")] = None,
+    tag_prefix: Annotated[
+        str, typer.Option("--tag-prefix", help="Tag key used to mark generated hosts")
+    ] = _DEFAULT_TAG_PREFIX,
 ) -> None:
-    """Generate or remove test data in Zabbix."""
-    if not config.exists():
-        typer.echo(f"Config file not found: {config}", err=True)
-        raise typer.Exit(code=1)
+    """Generate or remove test data per the declarative ``topology_spec``."""
+    del seed  # legacy parameter retained for CLI parity; new generator is fully deterministic
+    cfg = _load_app_config(config)
+    _setup_logging()
 
-    cfg = load_config(config)
-    _setup_logging(cfg.log_level)
-
-    if cleanup:
-        if not yes:
+    zapi = _connect_app(cfg)
+    try:
+        if cleanup:
+            if not yes:
+                typer.echo(
+                    "This will delete all generated hosts and maps. Re-run with --yes to confirm.",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+            renderer = ZabbixSysmapRenderer(
+                zapi=zapi,
+                automap_name_prefix=cfg.renderer.automap_name_prefix,
+                automap_description_marker=cfg.renderer.automap_description_marker,
+            )
+            report = run_cleanup(
+                zapi,
+                renderer,
+                map_marker=cfg.renderer.automap_description_marker,
+                host_tag_key=tag_prefix,
+                host_tag_value_prefix="true",
+            )
             typer.echo(
-                "This will delete all generated hosts and maps. Re-run with --yes to confirm.",
+                f"Cleanup complete: removed {len(report.map_report.removed_maps)} maps, "
+                f"{report.hosts_removed} hosts."
+            )
+            if report.errors:
+                for err in report.errors:
+                    typer.echo(f"  ! {err}", err=True)
+                raise typer.Exit(code=1)
+            return
+
+        if cfg.topology_spec is None:
+            typer.echo(
+                "config has no topology_spec; cannot generate. "
+                "Add a topology_spec block to the config and retry.",
                 err=True,
             )
             raise typer.Exit(code=1)
-        zapi = _connect(cfg)
-        try:
-            cleanup_generated(zapi, cfg.generator.tag_prefix, cfg.map.name_prefix)
-            typer.echo("Cleanup complete.")
-        finally:
-            zapi.logout()
-        return
 
-    if not cfg.generator.topology:
-        typer.echo(
-            "generator.topology is empty — add at least one city block to config.yaml", err=True
-        )
-        raise typer.Exit(code=1)
-
-    active_seed = seed if seed is not None else cfg.generator.seed
-
-    zapi = _connect(cfg)
-    try:
-        factory = ZabbixFactory(zapi)
-        gen = HostMetadataGenerator(seed=active_seed)
-        builder = TopologyBuilder(factory, gen, cfg.generator.topology)
-        typer.echo(
-            f"Generating topology: {len(cfg.generator.topology)} cities, "
-            f"tag_prefix={cfg.generator.tag_prefix!r}..."
-        )
-        hostids = builder.generate(cfg.generator.tag_prefix)
-        typer.echo(f"Created {len(hostids)} hosts.")
+        writer = ZabbixHostWriter(zapi=zapi)
+        generator_obj = TopologyGenerator(writer=writer, tag_prefix=tag_prefix)
+        results = generator_obj.generate(cfg.topology_spec)
+        typer.echo(f"Created {len(results)} hosts.")
     finally:
         zapi.logout()
 
@@ -137,43 +177,33 @@ def push_metrics(
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
     snapshot: Annotated[bool, typer.Option("--snapshot", help="Push one snapshot")] = False,
     loop: Annotated[bool, typer.Option("--loop", help="Push continuously")] = False,
-    interval: Annotated[int | None, typer.Option("--interval")] = None,
-    seed: Annotated[int | None, typer.Option("--seed", help="Chaos seed 0-100")] = None,
+    interval: Annotated[int, typer.Option("--interval", help="Loop interval in seconds")] = 60,
+    seed: Annotated[int, typer.Option("--seed", help="Chaos seed 0-100")] = 0,
+    tag_prefix: Annotated[
+        str, typer.Option("--tag-prefix", help="Tag key used to find generated hosts")
+    ] = _DEFAULT_TAG_PREFIX,
 ) -> None:
     """Push synthetic metrics to generated hosts."""
-    if not config.exists():
-        typer.echo(f"Config file not found: {config}", err=True)
-        raise typer.Exit(code=1)
+    cfg = _load_app_config(config)
+    _setup_logging()
+
     if not snapshot and not loop:
         typer.echo("Specify --snapshot and/or --loop", err=True)
         raise typer.Exit(code=1)
 
-    cfg = load_config(config)
-    _setup_logging(cfg.log_level)
+    if not 0 <= seed <= 100:
+        typer.echo(f"--seed must be 0-100, got {seed}", err=True)
+        raise typer.Exit(code=1)
 
-    if seed is not None:
-        if not 0 <= seed <= 100:
-            typer.echo(f"--seed must be 0–100, got {seed}", err=True)
-            raise typer.Exit(code=1)
-        raw_seed = seed
-    elif cfg.generator.metrics_seed is not None:
-        raw_seed = cfg.generator.metrics_seed
-    else:
-        raw_seed = cfg.generator.seed or 0
-    active_seed = max(0, min(100, raw_seed))
-    active_interval = interval if interval is not None else cfg.generator.metrics_interval
-
-    zapi = _connect(cfg)
+    zapi = _connect_app(cfg)
     try:
-        pusher = MetricsPusher(zapi=zapi, seed=active_seed, tag_prefix=cfg.generator.tag_prefix)
+        pusher = MetricsPusher(zapi=zapi, seed=seed, tag_prefix=tag_prefix)
         if snapshot:
             typer.echo("Pushing metrics snapshot...")
             pusher.push_snapshot()
             typer.echo("Snapshot complete.")
         if loop:
-            typer.echo(
-                f"Starting metrics loop (interval={active_interval}s, seed={active_seed})..."
-            )
-            pusher.push_loop(active_interval)
+            typer.echo(f"Starting metrics loop (interval={interval}s, seed={seed})...")
+            pusher.push_loop(interval)
     finally:
         zapi.logout()

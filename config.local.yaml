@@ -1,83 +1,99 @@
-zabbix:
+source:
+  type: zabbix
   url: "http://localhost:8080"
   user: "Admin"
   password: "zabbix"
 
-map:
-  root_name: "Network Overview"
-  name_prefix: "automap"
-  width: 1920
-  height: 1080
-  update_existing: true
-  generate_global: true
-  global_map_name: "Network Global"
+renderer:
+  type: zabbix_sysmap
+  automap_name_prefix: "automap-"
+  automap_description_marker: "[automap-managed]"
 
-grouping:
-  strategy: "inventory"
-  levels:
-    - inventory_field: "location"
-    - inventory_field: "site_city"
-    - inventory_field: "tag"
-      fallback_to_parent: true
-    - inventory_field: "alias"
-      fallback_to_parent: true
-  fallback_label: "Unknown"
+enrichment:
+  resolvers:
+    location:
+      sources:
+        - type: inventory_field
+          field: location
+        - type: default
+          value: Unknown
+    city:
+      sources:
+        - type: inventory_field
+          field: site_city
+    role:
+      sources:
+        - type: inventory_field
+          field: type
+        - type: host_group
+          map:
+            Routers: router
+            Hypervisors: hypervisor
+    clients:
+      sources:
+        - type: tag_namespace
+          tag: client
+      multi: true
+    networks:
+      sources:
+        - type: inventory_field
+          field: host_networks
+          format: csv
 
-connectivity:
-  internet_node: true
-  gateway_group: "Routers"
-  peer_macro: "{$AUTOMAP_PEER}"
-  peer_inventory_field: "notes"
-  link_in_item: "net.if.in[{$LINK_IF}]"
-  link_out_item: "net.if.out[{$LINK_IF}]"
+topology:
+  rules:
+    - rule: initial_placement
+      params:
+        grouping_field_path: ["location", "city", "role"]
+    - rule: hypervisor.subnet_subblocks
+    - rule: router.inner_placement
+    - rule: internet.clouds
+    - rule: internet.peer_links
+    - rule: router.outer_connectivity
+    - rule: localnet.placement
+    - rule: router.subnet_references
 
-layout:
-  padding: 40
-  host_size: 48
-  min_container_width: 200
-  min_container_height: 150
-  max_columns: 6
+topology_spec:
+  clients:
+    - name: "demo-client"
+      cities:
+        - location: "Russia"
+          city: "Moscow"
+          blocks:
+            - type: router
+              peer_cities: ["Paris"]
+              os_type: snmp
+            - type: hypervisor_cluster
+              mode: large
+              vms_per_subnet: 3
+        - location: "Russia"
+          city: "SPb"
+          blocks:
+            - type: router
+              peer_cities: ["Paris"]
+            - type: server_group
+              count: 5
+        - location: "Germany"
+          city: "Frankfurt"
+          blocks:
+            - type: router
+              peer_cities: ["Paris"]
+            - type: hypervisor_cluster
+              mode: small
+              vms_per_subnet: 3
+            - type: server_group
+              count: 3
+        - location: "France"
+          city: "Paris"
+          blocks:
+            - type: router
+              peer_cities: ["Moscow", "SPb", "Frankfurt"]
+            - type: server_group
+              count: 2
 
-generator:
-  tag_prefix: "automap-generated"
-  seed: 42
-  topology:
-    - location: Russia
-      city: Moscow
-      blocks:
-        - type: router
-          peer_cities: [Paris]
-          os_type: snmp
-        - type: hypervisor_cluster
-          mode: large
-          vms_per_subnet: 3
+render_policy: {}
 
-    - location: Russia
-      city: SPb
-      blocks:
-        - type: router
-          peer_cities: [Paris]
-        - type: server_group
-          count: 5
-
-    - location: Germany
-      city: Frankfurt
-      blocks:
-        - type: router
-          peer_cities: [Paris]
-        - type: hypervisor_cluster
-          mode: small
-          vms_per_subnet: 3
-        - type: server_group
-          count: 3
-
-    - location: France
-      city: Paris
-      blocks:
-        - type: router
-          peer_cities: [Moscow, SPb, Frankfurt]
-        - type: server_group
-          count: 2
-
-dry_run: false
-log_level: "INFO"
+output:
+  per_client_maps: true
+  admin_overview: true
+  unscoped_map: false

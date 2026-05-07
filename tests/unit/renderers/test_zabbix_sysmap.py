@@ -1,0 +1,616 @@
+"""Unit tests for ZabbixSysmapRenderer behavior that doesn't require live Zabbix.
+
+The full API contract is verified in tests/integration/test_zabbix_renderer.py.
+Unit tests here cover input validation, payload translation, and capabilities
+reporting.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from tests.fixtures.enriched_hosts import build_enriched
+from zabbix_automap.contracts import (
+    ElementVisual,
+    Geometry,
+    HierarchyNode,
+    LayoutResult,
+    LinkVisual,
+    MapDescriptor,
+    NodeMetadata,
+    NodeType,
+    RenderPlan,
+    TopologyTree,
+)
+from zabbix_automap.renderers.base import MapRenderer
+from zabbix_automap.renderers.zabbix_sysmap import (
+    SELEM_HOST,
+    SELEM_IMAGE,
+    SHAPE_RECT,
+    RenderError,
+    ZabbixSysmapRenderer,
+)
+
+# ─── helpers ──────────────────────────────────────────────────────────────────
+
+
+def _zapi_with_image(image_id: str = "55") -> MagicMock:
+    """A MagicMock ZabbixAPI that returns a single image for image.get."""
+    zapi = MagicMock()
+    zapi.image.get.return_value = [{"imageid": image_id}]
+    zapi.map.get.return_value = []
+    zapi.map.create.return_value = {"sysmapids": ["1"]}
+    return zapi
+
+
+def _root_only_plan(name: str = "automap-empty") -> RenderPlan:
+    tree = TopologyTree(
+        root=HierarchyNode(
+            id="root",
+            label="root",
+            node_type=NodeType.CONTAINER,
+            geometry=Geometry(x=0, y=0, width=400, height=300),
+        )
+    )
+    layout = LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=400, height=300),
+        icon_size=48,
+        scale=1.0,
+    )
+    return RenderPlan(
+        descriptor=MapDescriptor(
+            name=name,
+            dimensions=Geometry(x=0, y=0, width=400, height=300),
+            automap_marker="[automap-managed]",
+        ),
+        layout=layout,
+    )
+
+
+def _plan_with(
+    *,
+    children: list[HierarchyNode],
+    element_visuals: dict[str, ElementVisual] | None = None,
+    link_visuals: dict[tuple[str, str], LinkVisual] | None = None,
+    canvas_w: int = 400,
+    canvas_h: int = 300,
+    scale: float = 1.0,
+    icon_size: int = 48,
+    name: str = "automap-test",
+) -> RenderPlan:
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=children,
+        geometry=Geometry(x=0, y=0, width=canvas_w, height=canvas_h),
+    )
+    tree = TopologyTree(root=root)
+    layout = LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=canvas_w, height=canvas_h),
+        icon_size=icon_size,
+        scale=scale,
+    )
+    return RenderPlan(
+        descriptor=MapDescriptor(
+            name=name,
+            dimensions=Geometry(x=0, y=0, width=canvas_w, height=canvas_h),
+            automap_marker="[automap-managed]",
+        ),
+        layout=layout,
+        element_visuals=element_visuals or {},
+        link_visuals=link_visuals or {},
+    )
+
+
+def _host_node(
+    *,
+    node_id: str,
+    host_id: str = "10",
+    label: str = "h",
+    node_type: NodeType = NodeType.HOST,
+    geometry: Geometry | None = None,
+) -> HierarchyNode:
+    enriched = build_enriched(host_id=host_id, technical_name=label)
+    return HierarchyNode(
+        id=node_id,
+        label=label,
+        node_type=node_type,
+        metadata=NodeMetadata(host=enriched),
+        geometry=geometry or Geometry(x=10, y=20, width=48, height=48),
+    )
+
+
+def _capture_payload(zapi: MagicMock) -> dict[str, Any]:
+    """Pull the payload that the renderer passed to map.create."""
+    assert zapi.map.create.call_count == 1, "expected exactly one map.create call"
+    args, _kwargs = zapi.map.create.call_args
+    payload: dict[str, Any] = args[0]
+    return payload
+
+
+# ─── existing tests (preserved) ───────────────────────────────────────────────
+
+
+def test_implements_protocol() -> None:
+    zapi = MagicMock()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+    assert isinstance(renderer, MapRenderer)
+
+
+def test_render_rejects_name_without_prefix() -> None:
+    zapi = MagicMock()
+    renderer = ZabbixSysmapRenderer(zapi=zapi, automap_name_prefix="automap-")
+
+    with pytest.raises(RenderError, match="must start with prefix"):
+        renderer.render(_root_only_plan("user-named-map"))
+
+    zapi.map.create.assert_not_called()
+    zapi.map.update.assert_not_called()
+
+
+def test_render_with_correct_prefix_proceeds() -> None:
+    zapi = _zapi_with_image()
+    zapi.map.create.return_value = {"sysmapids": ["42"]}
+    renderer = ZabbixSysmapRenderer(zapi=zapi, automap_name_prefix="automap-")
+
+    result = renderer.render(_root_only_plan("automap-test"))
+
+    assert result.target_id == "42"
+    zapi.map.create.assert_called_once()
+
+
+def test_render_existing_map_updates_in_place() -> None:
+    zapi = _zapi_with_image()
+    zapi.map.get.return_value = [{"sysmapid": "99"}]
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    result = renderer.render(_root_only_plan("automap-existing"))
+
+    assert result.target_id == "99"
+    zapi.map.create.assert_not_called()
+    zapi.map.update.assert_called_once()
+
+
+def test_capabilities_declares_zabbix_features() -> None:
+    zapi = MagicMock()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+    caps = renderer.capabilities()
+    assert caps.supports_nested_maps is True
+    assert caps.supports_macros_in_labels is True
+    assert caps.max_elements_per_map == 500
+
+
+# ─── _build_payload: empty + structural cases ────────────────────────────────
+
+
+def test_empty_tree_yields_empty_payload() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    renderer.render(_root_only_plan())
+
+    payload = _capture_payload(zapi)
+    assert payload["selements"] == []
+    assert payload["links"] == []
+    assert payload["shapes"] == []
+    assert payload["description"] == "[automap-managed]"
+
+
+def test_root_node_is_never_emitted() -> None:
+    """The synthetic root container must not appear in shapes or selements."""
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+    renderer.render(_root_only_plan())
+
+    payload = _capture_payload(zapi)
+    assert all(s.get("text") != "root" for s in payload["shapes"])
+    assert all(s.get("label") != "root" for s in payload["selements"])
+
+
+# ─── _build_payload: hosts ────────────────────────────────────────────────────
+
+
+def test_single_host_becomes_one_selem_no_links_no_shapes() -> None:
+    zapi = _zapi_with_image(image_id="77")
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    host = _host_node(
+        node_id="h1",
+        host_id="123",
+        label="vm-01",
+        geometry=Geometry(x=10, y=20, width=48, height=48),
+    )
+    plan = _plan_with(
+        children=[host],
+        element_visuals={"h1": ElementVisual(icon_id="Server", label_text="vm-01\n10.0.0.1")},
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert payload["shapes"] == []
+    assert payload["links"] == []
+    assert len(payload["selements"]) == 1
+
+    selem = payload["selements"][0]
+    assert selem["elementtype"] == SELEM_HOST
+    assert selem["iconid_off"] == "77"
+    assert selem["label"] == "vm-01\n10.0.0.1"
+    assert selem["x"] == 10
+    assert selem["y"] == 20
+    assert selem["elements"] == [{"hostid": "123"}]
+
+
+def test_host_without_visual_is_skipped() -> None:
+    """No element_visual entry for a leaf → no selement emitted."""
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    host = _host_node(node_id="h1")  # no visual provided
+    plan = _plan_with(children=[host])
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert payload["selements"] == []
+
+
+def test_node_without_geometry_is_skipped() -> None:
+    """A leaf with no geometry computed cannot be rendered."""
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    enriched = build_enriched(host_id="1", technical_name="ungeo")
+    host = HierarchyNode(
+        id="h1",
+        label="ungeo",
+        node_type=NodeType.HOST,
+        metadata=NodeMetadata(host=enriched),
+        geometry=None,
+    )
+    plan = _plan_with(
+        children=[host],
+        element_visuals={"h1": ElementVisual(icon_id="Server", label_text="ungeo")},
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert payload["selements"] == []
+
+
+# ─── _build_payload: containers (shapes) ─────────────────────────────────────
+
+
+def test_container_with_host_yields_one_shape_and_one_selem() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    host = _host_node(node_id="h1", geometry=Geometry(x=20, y=30, width=48, height=48))
+    container = HierarchyNode(
+        id="city:msk",
+        label="Moscow",
+        node_type=NodeType.CONTAINER,
+        children=[host],
+        geometry=Geometry(x=10, y=10, width=200, height=150),
+    )
+    plan = _plan_with(
+        children=[container],
+        element_visuals={
+            "city:msk": ElementVisual(
+                icon_id="",
+                label_text="Moscow",
+                background_color="EAF4FF",
+                border_color="5A8AC6",
+            ),
+            "h1": ElementVisual(icon_id="Server", label_text="h\n10.0.0.1"),
+        },
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert len(payload["shapes"]) == 1
+    shape = payload["shapes"][0]
+    assert shape["type"] == SHAPE_RECT
+    assert shape["text"] == "Moscow"
+    assert shape["background_color"] == "EAF4FF"
+    assert shape["border_color"] == "5A8AC6"
+    assert shape["x"] == 10
+    assert shape["width"] == 200
+
+    assert len(payload["selements"]) == 1
+    assert payload["selements"][0]["elementtype"] == SELEM_HOST
+
+
+def test_container_without_visual_falls_back_to_default_colors() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    container = HierarchyNode(
+        id="grp",
+        label="Some Group",
+        node_type=NodeType.CONTAINER,
+        children=[],
+        geometry=Geometry(x=0, y=0, width=100, height=80),
+    )
+    plan = _plan_with(children=[container])  # no visuals
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert len(payload["shapes"]) == 1
+    shape = payload["shapes"][0]
+    assert shape["background_color"] == "EAF4FF"
+    assert shape["border_color"] == "5A8AC6"
+    assert shape["text"] == "Some Group"
+
+
+# ─── _build_payload: links ───────────────────────────────────────────────────
+
+
+def test_two_hosts_with_link_emit_link_payload() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    h1 = _host_node(node_id="h1", host_id="1")
+    h2 = _host_node(node_id="h2", host_id="2", geometry=Geometry(x=100, y=100, width=48, height=48))
+    plan = _plan_with(
+        children=[h1, h2],
+        element_visuals={
+            "h1": ElementVisual(icon_id="Server", label_text="h1"),
+            "h2": ElementVisual(icon_id="Server", label_text="h2"),
+        },
+        link_visuals={("h1", "h2"): LinkVisual(label_text="↑1Mbps", style="solid")},
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert len(payload["selements"]) == 2
+    ids = {s["selementid"] for s in payload["selements"]}
+    assert ids == {"1", "2"}
+
+    assert len(payload["links"]) == 1
+    link = payload["links"][0]
+    assert link["selementid1"] in ids
+    assert link["selementid2"] in ids
+    assert link["selementid1"] != link["selementid2"]
+    assert link["label"] == "↑1Mbps"
+
+
+def test_link_to_missing_endpoint_is_dropped() -> None:
+    """Link visuals referencing a node that didn't make it into selements are skipped."""
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    h1 = _host_node(node_id="h1")
+    plan = _plan_with(
+        children=[h1],
+        element_visuals={"h1": ElementVisual(icon_id="Server", label_text="h1")},
+        link_visuals={("h1", "ghost"): LinkVisual(label_text="x", style="solid")},
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert payload["links"] == []
+
+
+# ─── _build_payload: special node types ──────────────────────────────────────
+
+
+def test_internet_node_emits_image_elementtype() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    cloud = HierarchyNode(
+        id="net:internet",
+        label="Internet",
+        node_type=NodeType.INTERNET,
+        geometry=Geometry(x=5, y=5, width=48, height=48),
+    )
+    plan = _plan_with(
+        children=[cloud],
+        element_visuals={"net:internet": ElementVisual(icon_id="Cloud", label_text="Internet")},
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert len(payload["selements"]) == 1
+    selem = payload["selements"][0]
+    assert selem["elementtype"] == SELEM_IMAGE
+    assert selem["elements"] == []
+
+
+def test_localnet_node_emits_image_elementtype() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    local = HierarchyNode(
+        id="net:lan",
+        label="LAN\n10.1.0.0/24",
+        node_type=NodeType.LOCALNET,
+        geometry=Geometry(x=5, y=5, width=48, height=48),
+    )
+    plan = _plan_with(
+        children=[local],
+        element_visuals={"net:lan": ElementVisual(icon_id="Cloud", label_text="LAN\n10.1.0.0/24")},
+    )
+    renderer.render(plan)
+
+    selem = _capture_payload(zapi)["selements"][0]
+    assert selem["elementtype"] == SELEM_IMAGE
+
+
+def test_reference_with_host_renders_as_host_element() -> None:
+    """REFERENCE nodes carry metadata.host from their source — render as SELEM_HOST."""
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    enriched = build_enriched(host_id="42", technical_name="orig")
+    ref = HierarchyNode(
+        id="ref:orig@grp",
+        label="orig",
+        node_type=NodeType.REFERENCE,
+        metadata=NodeMetadata(host=enriched, source_node_id="orig"),
+        geometry=Geometry(x=5, y=5, width=48, height=48),
+    )
+    plan = _plan_with(
+        children=[ref],
+        element_visuals={"ref:orig@grp": ElementVisual(icon_id="Router", label_text="orig")},
+    )
+    renderer.render(plan)
+
+    selem = _capture_payload(zapi)["selements"][0]
+    assert selem["elementtype"] == SELEM_HOST
+    assert selem["elements"] == [{"hostid": "42"}]
+
+
+def test_reference_without_host_falls_back_to_image() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    ref = HierarchyNode(
+        id="ref:phantom",
+        label="?",
+        node_type=NodeType.REFERENCE,
+        metadata=NodeMetadata(host=None, source_node_id="phantom"),
+        geometry=Geometry(x=0, y=0, width=48, height=48),
+    )
+    plan = _plan_with(
+        children=[ref],
+        element_visuals={"ref:phantom": ElementVisual(icon_id="Router", label_text="?")},
+    )
+    renderer.render(plan)
+
+    selem = _capture_payload(zapi)["selements"][0]
+    assert selem["elementtype"] == SELEM_IMAGE
+
+
+# ─── _build_payload: scaling ─────────────────────────────────────────────────
+
+
+def test_scaling_is_applied_to_coordinates() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    host = _host_node(node_id="h1", geometry=Geometry(x=100, y=200, width=48, height=48))
+    container = HierarchyNode(
+        id="grp",
+        label="grp",
+        node_type=NodeType.CONTAINER,
+        children=[host],
+        geometry=Geometry(x=50, y=50, width=300, height=400),
+    )
+    plan = _plan_with(
+        children=[container],
+        element_visuals={
+            "grp": ElementVisual(icon_id="", label_text="grp"),
+            "h1": ElementVisual(icon_id="Server", label_text="h"),
+        },
+        scale=0.5,
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    # Origin is root.geometry = (0, 0); host (100, 200) at scale 0.5 → (50, 100).
+    assert payload["selements"][0]["x"] == 50
+    assert payload["selements"][0]["y"] == 100
+    # Container geometry (50, 50, 300x400) at scale 0.5 → (25, 25, 150x200).
+    shape = payload["shapes"][0]
+    assert shape["x"] == 25
+    assert shape["y"] == 25
+    assert shape["width"] == 150
+    assert shape["height"] == 200
+
+
+# ─── _resolve_icon ───────────────────────────────────────────────────────────
+
+
+def test_icon_resolution_uses_sized_form_first() -> None:
+    """Renderer queries 'Server_(48)' before bare 'Server'."""
+    zapi = MagicMock()
+    zapi.image.get.return_value = [{"imageid": "200"}]
+    zapi.map.get.return_value = []
+    zapi.map.create.return_value = {"sysmapids": ["1"]}
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    host = _host_node(node_id="h1", geometry=Geometry(x=0, y=0, width=48, height=48))
+    plan = _plan_with(
+        children=[host],
+        element_visuals={"h1": ElementVisual(icon_id="Server", label_text="h")},
+        icon_size=48,
+    )
+    renderer.render(plan)
+
+    # First call must have queried the sized form.
+    first_call = zapi.image.get.call_args_list[0]
+    assert first_call.kwargs["filter"]["name"] == "Server_(48)"
+
+
+def test_icon_resolution_falls_back_to_bare_name_when_sized_missing() -> None:
+    zapi = MagicMock()
+    # First lookup (sized) returns nothing; second (bare) returns an imageid.
+    zapi.image.get.side_effect = [[], [{"imageid": "300"}]]
+    zapi.map.get.return_value = []
+    zapi.map.create.return_value = {"sysmapids": ["1"]}
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    host = _host_node(node_id="h1", geometry=Geometry(x=0, y=0, width=48, height=48))
+    plan = _plan_with(
+        children=[host],
+        element_visuals={"h1": ElementVisual(icon_id="Server", label_text="h")},
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert payload["selements"][0]["iconid_off"] == "300"
+
+
+def test_icon_resolution_uses_hardcoded_fallback_when_image_missing() -> None:
+    zapi = MagicMock()
+    zapi.image.get.return_value = []  # neither sized nor bare exists
+    zapi.map.get.return_value = []
+    zapi.map.create.return_value = {"sysmapids": ["1"]}
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    host = _host_node(node_id="h1", geometry=Geometry(x=0, y=0, width=48, height=48))
+    plan = _plan_with(
+        children=[host],
+        element_visuals={"h1": ElementVisual(icon_id="MissingIcon", label_text="h")},
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert payload["selements"][0]["iconid_off"] == "149"
+
+
+def test_icon_resolution_caches_repeat_lookups() -> None:
+    zapi = _zapi_with_image(image_id="77")
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    h1 = _host_node(node_id="h1", host_id="1", geometry=Geometry(x=0, y=0, width=48, height=48))
+    h2 = _host_node(node_id="h2", host_id="2", geometry=Geometry(x=60, y=0, width=48, height=48))
+    plan = _plan_with(
+        children=[h1, h2],
+        element_visuals={
+            "h1": ElementVisual(icon_id="Server", label_text="h1"),
+            "h2": ElementVisual(icon_id="Server", label_text="h2"),
+        },
+    )
+    renderer.render(plan)
+
+    # Two hosts but same icon name+size → image.get called only once.
+    assert zapi.image.get.call_count == 1
+
+
+def test_dimensions_propagated_to_payload() -> None:
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+    plan = _plan_with(children=[], canvas_w=1024, canvas_h=768)
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert payload["width"] == 1024
+    assert payload["height"] == 768
+    assert payload["name"] == "automap-test"

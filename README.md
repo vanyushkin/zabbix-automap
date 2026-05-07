@@ -1,14 +1,29 @@
 # zabbix-automap
 
-CLI tool that automatically generates and maintains Zabbix network maps from host inventory fields, host groups, and macros. Produces hierarchical drill-down maps and a single global overview map.
+CLI tool that auto-generates and maintains Zabbix network maps from host
+metadata. The codebase is structured as a layered, plugin-extensible
+pipeline so the topology rules, layout, visual policy, and render target
+can each be swapped independently.
 
 ## Features
 
-- **Two grouping strategies** — group hosts by inventory fields (location/city/VLAN) or by slash-separated host groups
-- **Hierarchical drill-down maps** — each container level becomes a separate Zabbix map linked from its parent
-- **Topology links** — inter-gateway links with live bps labels resolved via `{$AUTOMAP_PEER}` macro, inventory field, or fallback to Internet node
-- **Idempotent** — re-running updates existing maps in place, never creates duplicates
-- **Test data generator** — populate a Zabbix instance with realistic multi-datacenter topology for testing
+- **Layered pipeline** — `MonitoringSource → Enrichment → ClientScope →
+  TopologyEngine → Layout → RenderPolicy → MapRenderer`, every boundary
+  typed and statically checked by mypy in strict mode.
+- **Plugin extension points** — five `Protocol` classes (`MonitoringSource`,
+  `MetadataSource`, `TopologyRule`, `MapRenderer`, `PrimitiveFactory`)
+  each with a one-line registry; new plugins are typically a single file.
+- **Multi-tenant** — `ClientScope` slices the same enriched-host list per
+  client to produce per-tenant maps plus an admin overview, with a single
+  consistent visual style across them.
+- **Topology-driven test data** — declarative `topology_spec` in YAML
+  drives the generator; the same vocabulary (`RouterPrimitive`,
+  `HypervisorClusterPrimitive`, `ServerGroupPrimitive`) is what builder
+  rules detect on round-trip.
+- **Idempotent maps** — every map carries an `[automap-managed]` marker;
+  re-running updates in place, cleanup only deletes maps it created.
+- **Provenance everywhere** — every resolved field, node, and link
+  carries a source / confidence / applied-rules trail.
 
 ## Requirements
 
@@ -21,91 +36,74 @@ CLI tool that automatically generates and maintains Zabbix network maps from hos
 git clone <repo>
 cd zabbix-automap
 
-# Install (editable, includes dev tools)
+# Install (editable; dev extras include all QA tools)
 python3 -m venv .venv
-source .venv/bin/activate        # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+.venv/bin/pip install -e ".[dev]"
 
 # Configure
 cp config.example.yaml config.yaml
-# Edit config.yaml — set zabbix.url and api_token
+$EDITOR config.yaml                # set source.url + source.api_token
 
 # Build maps
-python -m zabbix_automap map --config config.yaml
+.venv/bin/python -m zabbix_automap map --config config.yaml
 ```
+
+For a fully self-contained demo against a local Zabbix Docker stack:
+
+```bash
+scripts/demo.sh
+```
+
+This brings up Zabbix, generates test infrastructure from `topology_spec`,
+pushes synthetic metrics, builds the maps, and tears down on Ctrl+C.
 
 ## CLI reference
 
-### `map` — build network maps
+| Command | Purpose |
+|---|---|
+| `python -m zabbix_automap map` | Run the full pipeline and upsert maps |
+| `python -m zabbix_automap generate` | Create test infrastructure per `topology_spec` |
+| `python -m zabbix_automap generate --cleanup --yes` | Remove generated hosts + automap-managed maps |
+| `python -m zabbix_automap metrics --snapshot` | Push one synthetic metrics snapshot |
+| `python -m zabbix_automap metrics --loop --interval 60` | Push metrics continuously |
 
-```
-python -m zabbix_automap map [OPTIONS]
-```
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--config`, `-c` | `config.yaml` | Path to YAML config |
-| `--dry-run` | false | Print actions without writing to Zabbix |
-
-### `generate` — create test data
-
-```
-python -m zabbix_automap generate [OPTIONS]
-```
-
-| Option | Default | Description |
-|--------|---------|-------------|
-| `--config`, `-c` | `config.yaml` | Path to YAML config |
-| `--preset` | from config | `datacenter` / `flat` / `mixed` |
-| `--count` | from config | Number of hosts to generate |
-| `--seed` | from config | Integer seed for reproducible output |
-| `--cleanup` | false | Delete all generated hosts and maps |
-| `--yes`, `-y` | false | Skip confirmation prompt for `--cleanup` |
+Full option reference: [docs/user-guide.md](docs/user-guide.md).
 
 ## Configuration
 
-Copy `config.example.yaml` and edit. Minimal required fields:
+`config.example.yaml` is the canonical reference. Top-level sections
+mirror `AppConfig` (`src/zabbix_automap/config/app.py`):
 
-```yaml
-zabbix:
-  url: "https://zabbix.example.com"
-  api_token: "your-api-token"   # or use user + password
-
-grouping:
-  strategy: "inventory"
-  levels:
-    - inventory_field: "location"
-    - inventory_field: "site_city"
-    - inventory_field: "tag"
-```
-
-Full reference: [docs/user-guide.md](docs/user-guide.md)
+- `source` — monitoring backend selection + connection
+- `renderer` — map renderer backend selection
+- `enrichment` — per-field metadata resolver chains
+- `topology` — topology rules to run
+- `topology_spec` — optional declarative topology for the generator
+- `render_policy` — visual rules (icons, colors, labels)
+- `output` — per-client / admin / unscoped map toggles
 
 ## Documentation
 
 | Document | Contents |
-|----------|----------|
-| [docs/user-guide.md](docs/user-guide.md) | Installation, config reference, usage examples |
-| [docs/architecture.md](docs/architecture.md) | System design, data flow, module responsibilities |
-| [docs/developer-guide.md](docs/developer-guide.md) | Dev setup, testing, extending the tool |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | Pipeline diagram, layer responsibilities, plugin extension points |
+| [docs/contracts.md](docs/contracts.md) | Reference for every typed contract (`RawHostFacts`, `EnrichedHost`, `TopologyTree`, `RenderPlan`, …) |
+| [docs/plugins.md](docs/plugins.md) | Copy-paste authoring guide for the 5 plugin Protocols |
+| [docs/user-guide.md](docs/user-guide.md) | Install, configure, run; full `AppConfig` reference |
+| [docs/developer-guide.md](docs/developer-guide.md) | Contributor onboarding, testing strategy, no-suppressions hard rule |
 
 ## Running tests
 
 ```bash
-# Unit tests (no Zabbix required)
-pytest tests/unit/ -v
-
-# Integration tests (requires a running Zabbix instance)
-docker compose -f docker-compose.test.yml up -d
-export ZABBIX_URL=http://localhost:8080
-export ZABBIX_TOKEN=<token>
-pytest tests/integration/ -v
-
-# Lint + type check
-ruff check .
-ruff format --check .
-mypy .
+.venv/bin/pytest tests/unit/                  # no Docker
+.venv/bin/pytest tests/integration/           # Docker stack auto-managed
+scripts/qa.sh                                 # full QA gate before merging
 ```
+
+`scripts/qa.sh` runs ruff + mypy + pylint + bandit + vulture + deptry +
+pip-audit + pytest (with `--cov-fail-under=90`). All gates must pass for
+a merge.
 
 ## License
 
