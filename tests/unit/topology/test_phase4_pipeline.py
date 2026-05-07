@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from pydantic import BaseModel
 
 from tests.fixtures.enriched_hosts import build_enriched
-from zabbix_automap.contracts import HierarchyNode, TopologyTree
+from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
 from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
@@ -265,3 +265,34 @@ def test_pipeline_link_provenance_records_creating_rule() -> None:
     # At least one of these must be by localnet.placement (others can be from
     # router.outer_connectivity for orphan-subnet routers, but here we have a VM).
     assert any("localnet.placement" in link.applied_rules for link in localnet_links)
+
+
+def test_pipeline_leaves_no_empty_containers() -> None:
+    """After pipeline runs, no CONTAINER node (except root) should be empty."""
+    router = build_enriched(
+        host_id="1",
+        role="router",
+        location="Russia",
+        city="Moscow",
+        networks=["10.0.0.0/24"],
+    )
+    vm = build_enriched(
+        host_id="2",
+        role="vm",
+        location="Russia",
+        city="Moscow",
+        networks=["10.0.0.0/24"],
+    )
+    engine = TopologyEngine(_all_rule_entries())
+    tree = engine.build([router, vm])
+
+    def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
+        yield node
+        for c in node.children:
+            yield from _walk(c)
+
+    for node in _walk(tree.root):
+        if node.id == "root":
+            continue
+        if node.node_type == NodeType.CONTAINER:
+            assert node.children, f"empty container leaked: {node.id} (label={node.label!r})"

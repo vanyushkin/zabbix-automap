@@ -25,7 +25,7 @@ from zabbix_automap.contracts import (
     TopologyTree,
 )
 from zabbix_automap.topology.context import TopologyContext
-from zabbix_automap.topology.lca import finalize_links
+from zabbix_automap.topology.lca import finalize_links, prune_empty_containers
 from zabbix_automap.topology.rules.base import TopologyRule
 
 logger = logging.getLogger(__name__)
@@ -80,7 +80,11 @@ class TopologyEngine:
                 with ctx.rule(entry.rule.name):
                     entry.rule.execute(ctx, entry.params)
             except (ValueError, KeyError, RuntimeError) as exc:
-                logger.error("rule %r failed: %s", entry.rule.name, exc)
+                logger.error("rule %r failed: %s", entry.rule.name, exc, exc_info=True)
 
         finalize_links(tree)
+        # Prune AFTER finalize_links: empty containers cannot be the LCA of any
+        # link by construction (they have no descendants), so LCA computation
+        # is unaffected by removing them afterwards.
+        prune_empty_containers(tree)
         return tree
