@@ -1,0 +1,174 @@
+"""Tests for AdaptiveLayoutAlgorithm against the new typed contracts.
+
+These tests exercise the LayoutAlgorithm Protocol implementation that consumes
+TopologyTree (from contracts) and writes Geometry to HierarchyNode.geometry.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+
+from zabbix_automap.contracts import (
+    HierarchyNode,
+    LayoutResult,
+    NodeType,
+    RendererCapabilities,
+    TopologyTree,
+)
+from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
+from zabbix_automap.layout.base import LayoutAlgorithm
+
+
+def _caps(*, max_elements: int | None = None) -> RendererCapabilities:
+    return RendererCapabilities(
+        supports_nested_maps=True,
+        supports_link_labels=True,
+        supports_macros_in_labels=True,
+        max_elements_per_map=max_elements,
+        supports_dynamic_metrics=False,
+        supports_explicit_layout=True,
+    )
+
+
+def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
+    yield node
+    for child in node.children:
+        yield from _walk(child)
+
+
+def _container(node_id: str, label: str, children: list[HierarchyNode]) -> HierarchyNode:
+    return HierarchyNode(id=node_id, label=label, node_type=NodeType.CONTAINER, children=children)
+
+
+def _host(node_id: str, label: str) -> HierarchyNode:
+    return HierarchyNode(id=node_id, label=label, node_type=NodeType.HOST)
+
+
+def _gateway(node_id: str, label: str) -> HierarchyNode:
+    return HierarchyNode(id=node_id, label=label, node_type=NodeType.GATEWAY)
+
+
+def test_satisfies_layout_algorithm_protocol() -> None:
+    assert isinstance(AdaptiveLayoutAlgorithm(), LayoutAlgorithm)
+
+
+def test_name_attribute_is_adaptive() -> None:
+    assert AdaptiveLayoutAlgorithm().name == "adaptive"
+
+
+def test_empty_tree_returns_layout_result_with_geometry_on_root() -> None:
+    tree = TopologyTree(root=HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER))
+    result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    assert isinstance(result, LayoutResult)
+    assert result.tree is tree
+    assert tree.root.geometry is not None
+    # Empty container still has positive (min) dimensions.
+    assert tree.root.geometry.width > 0
+    assert tree.root.geometry.height > 0
+
+
+def test_single_host_gets_geometry() -> None:
+    host = _host("h:1", "server-01")
+    tree = TopologyTree(root=_container("root", "Root", [_container("c", "C", [host])]))
+    result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    assert host.geometry is not None
+    assert result.icon_size > 0
+    assert host.geometry.width == result.icon_size
+    assert host.geometry.height == result.icon_size
+
+
+def test_every_node_gets_geometry_assigned() -> None:
+    hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(5)]
+    russia = _container("c:russia", "Russia", hosts)
+    tree = TopologyTree(root=_container("root", "Root", [russia]))
+    AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    for node in _walk(tree.root):
+        assert node.geometry is not None, f"{node.id} missing geometry"
+
+
+def test_canvas_dimensions_match_default_canvas_for_small_topology() -> None:
+    """Without an explicit canvas the algorithm uses defaults; the LayoutResult
+    canvas dimensions must be positive integers.
+    """
+    hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(3)]
+    russia = _container("c:russia", "Russia", hosts)
+    tree = TopologyTree(root=_container("root", "Root", [russia]))
+    result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    assert result.canvas.width > 0
+    assert result.canvas.height > 0
+
+
+def test_scale_above_one_for_tiny_topology_on_default_canvas() -> None:
+    """3 hosts on a 1920x1080 canvas → scale > 1.0 (per CLAUDE.md design note)."""
+    hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(3)]
+    russia = _container("c:russia", "Russia", hosts)
+    tree = TopologyTree(root=_container("root", "Root", [russia]))
+    result = AdaptiveLayoutAlgorithm(map_width=1920, map_height=1080).compute(tree, _caps())
+    assert result.scale > 1.0
+
+
+def test_scale_at_or_below_one_for_large_topology_on_small_canvas() -> None:
+    """200 hosts on 400x300 canvas → scale ≤ 1.0 (will likely overflow)."""
+    hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(200)]
+    russia = _container("c:russia", "Russia", hosts)
+    tree = TopologyTree(root=_container("root", "Root", [russia]))
+    result = AdaptiveLayoutAlgorithm(map_width=400, map_height=300).compute(tree, _caps())
+    assert result.scale <= 1.0
+
+
+def test_no_overlap_among_sibling_host_geometries() -> None:
+    hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(8)]
+    russia = _container("c:russia", "Russia", hosts)
+    tree = TopologyTree(root=_container("root", "Root", [russia]))
+    AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    for i, a in enumerate(hosts):
+        for b in hosts[i + 1 :]:
+            assert a.geometry is not None
+            assert b.geometry is not None
+            overlap_x = (
+                a.geometry.x < b.geometry.x + b.geometry.width
+                and b.geometry.x < a.geometry.x + a.geometry.width
+            )
+            overlap_y = (
+                a.geometry.y < b.geometry.y + b.geometry.height
+                and b.geometry.y < a.geometry.y + a.geometry.height
+            )
+            assert not (overlap_x and overlap_y), (
+                f"{a.label} overlaps {b.label}: {a.geometry} vs {b.geometry}"
+            )
+
+
+def test_children_within_parent_bounds() -> None:
+    hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(6)]
+    russia = _container("c:russia", "Russia", hosts)
+    tree = TopologyTree(root=_container("root", "Root", [russia]))
+    AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    assert russia.geometry is not None
+    for h in hosts:
+        assert h.geometry is not None
+        assert h.geometry.x >= russia.geometry.x
+        assert h.geometry.y >= russia.geometry.y
+        assert h.geometry.x + h.geometry.width <= russia.geometry.x + russia.geometry.width
+        assert h.geometry.y + h.geometry.height <= russia.geometry.y + russia.geometry.height
+
+
+def test_auto_size_canvas_matches_root_dimensions() -> None:
+    hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(4)]
+    russia = _container("c:russia", "Russia", hosts)
+    tree = TopologyTree(root=_container("root", "Root", [russia]))
+    result = AdaptiveLayoutAlgorithm(auto_size=True).compute(tree, _caps())
+    assert result.scale == 1.0
+    assert tree.root.geometry is not None
+    assert result.canvas.width == tree.root.geometry.width
+    assert result.canvas.height == tree.root.geometry.height
+
+
+def test_gateway_placed_below_regular_siblings() -> None:
+    web = _host("h:web", "web-01")
+    gw = _gateway("h:gw", "router-01")
+    russia = _container("c:russia", "Russia", [web, gw])
+    tree = TopologyTree(root=_container("root", "Root", [russia]))
+    AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    assert web.geometry is not None
+    assert gw.geometry is not None
+    assert gw.geometry.y > web.geometry.y
