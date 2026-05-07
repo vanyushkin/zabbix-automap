@@ -97,11 +97,12 @@ class TopologyContext:
         return self._node_index.get(node_id)
 
     def ensure_container(self, parent_id: str, label: str) -> HierarchyNode:
-        """Return the existing container with ``label`` under ``parent_id`` or create one."""
-        if "/" in label:
-            raise ValueError(
-                f"Container label {label!r} cannot contain '/'; it is the id separator"
-            )
+        """Return the existing container with ``label`` under ``parent_id`` or create one.
+
+        ``label`` may contain ``/`` (e.g. CIDRs like ``"10.0.0.0/24"``); the id
+        is constructed verbatim as ``"<parent_id>/<label>"``. Callers are
+        responsible for not introducing collisions.
+        """
         parent = self._node_index[parent_id]
         for child in parent.children:
             if child.node_type == NodeType.CONTAINER and child.label == label:
@@ -148,6 +149,14 @@ class TopologyContext:
             if any(c.id == child_id for c in node.children):
                 return node
         return None
+
+    def parent_of(self, node_id: str) -> HierarchyNode | None:
+        """Return the parent of ``node_id`` or ``None`` for the root / orphans / unknown ids.
+
+        Public wrapper around the internal parent lookup so rules can find
+        a node's container without reaching into private internals.
+        """
+        return self._find_parent(node_id)
 
     def create_reference(self, source_id: str, parent_id: str) -> HierarchyNode:
         """Create (or return) a REFERENCE node pointing to ``source_id`` under ``parent_id``."""

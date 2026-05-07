@@ -162,10 +162,20 @@ class TestEnsureContainer:
         assert ru is not kz
         assert {c.id for c in ctx.tree.root.children} == {ru.id, kz.id}
 
-    def test_ensure_container_rejects_label_with_slash(self) -> None:
+    def test_ensure_container_allows_label_with_slash(self) -> None:
+        """Slash-bearing labels (e.g. CIDRs like '10.0.0.0/24') are permitted.
+
+        The id is constructed verbatim as ``"<parent_id>/<label>"`` so callers
+        must not pass labels that would cause id collisions with other
+        containers under the same parent.
+        """
         ctx = TopologyContext(hosts=[], tree=_make_tree())
-        with pytest.raises(ValueError, match="/"):
-            ctx.ensure_container("root", "Asia/Pacific")
+        container = ctx.ensure_container("root", "10.0.0.0/24")
+        assert container.id == "root/10.0.0.0/24"
+        assert container.label == "10.0.0.0/24"
+        # Idempotent — re-call returns the same instance
+        again = ctx.ensure_container("root", "10.0.0.0/24")
+        assert again is container
 
 
 class TestAddNode:
@@ -343,3 +353,21 @@ class TestInitialIndexing:
         ctx = TopologyContext(hosts=[], tree=tree)
         assert ctx.get_node("pre") is host
         assert ctx.get_node("root") is tree.root
+
+
+class TestParentOf:
+    def test_returns_parent_node(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        container = ctx.ensure_container("root", "A")
+        host = HierarchyNode(id="h", label="h", node_type=NodeType.HOST)
+        ctx.add_node(host, parent_id=container.id)
+        parent = ctx.parent_of("h")
+        assert parent is container
+
+    def test_returns_none_for_root(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        assert ctx.parent_of("root") is None
+
+    def test_returns_none_for_unknown_id(self) -> None:
+        ctx = TopologyContext(hosts=[], tree=_make_tree())
+        assert ctx.parent_of("does-not-exist") is None
