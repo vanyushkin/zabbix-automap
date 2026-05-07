@@ -49,7 +49,7 @@ HierarchyNode(id, label, node_type, children, metadata, x, y, width, height)
 TopologyLink(source_id, target_id, in_item_id, out_item_id)
 ```
 
-Node types: `container` | `host` | `gateway` | `internet`
+Node types: `container` | `host` | `gateway` | `internet` | `localnet`
 
 ## Python Environment
 
