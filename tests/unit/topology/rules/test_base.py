@@ -38,14 +38,19 @@ def test_protocol_rejects_missing_method() -> None:
 
         def applies_to(self, hosts: list[EnrichedHost]) -> bool:
             return True
+
         # missing execute()
 
     assert not isinstance(IncompleteRule(), TopologyRule)
 
 
-def test_registry_starts_empty() -> None:
-    """Built-in rules will register in Tasks 4.4-4.11. At Task 4.2 it's empty."""
-    assert RULES == {}
+def test_registry_is_a_dict() -> None:
+    """Built-in rules register in Tasks 4.4-4.11; the registry is a dict
+    keyed by rule name. The exact contents grow as rules ship."""
+    assert isinstance(RULES, dict)
+    for rule_name, rule_cls in RULES.items():
+        assert isinstance(rule_name, str)
+        assert isinstance(rule_cls(), TopologyRule)
 
 
 def test_registry_accepts_rule_class_registration() -> None:
