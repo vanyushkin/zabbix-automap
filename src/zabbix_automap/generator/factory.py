@@ -1,3 +1,7 @@
+"""ZabbixFactory — DEPRECATED. Use generator.zabbix_host_writer.ZabbixHostWriter
+for new code. This file is kept until Phase 9 cleanup removes generator/topology/.
+"""
+
 from __future__ import annotations
 
 import logging

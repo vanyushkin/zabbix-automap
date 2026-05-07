@@ -12,6 +12,27 @@ from zabbix_automap.generator.factories.base import (
 )
 
 
+class _StubWriter:
+    """Minimal MonitoringHostWriter stub used by GeneratorContext tests."""
+
+    def ensure_group(self, name: str) -> str:
+        return "g"
+
+    def create_host(
+        self,
+        *,
+        hostname: str,
+        visible_name: str,
+        group_ids: list[str],
+        inventory: dict[str, str],
+        macros: dict[str, str],
+        tag_prefix: str,
+        ip: str,
+        template_ids: list[str],
+    ) -> str:
+        return "h"
+
+
 class TestCreatedHost:
     def test_construction(self) -> None:
         h = CreatedHost(host_id="42", technical_name="vm-mos-00")
@@ -22,7 +43,7 @@ class TestCreatedHost:
 class TestGeneratorContext:
     def test_construction_with_client(self) -> None:
         ctx = GeneratorContext(
-            writer=object(),
+            writer=_StubWriter(),
             location="Russia",
             city="Moscow",
             client="acme",
@@ -33,7 +54,7 @@ class TestGeneratorContext:
 
     def test_construction_shared_no_client(self) -> None:
         ctx = GeneratorContext(
-            writer=object(),
+            writer=_StubWriter(),
             location="Russia",
             city="Moscow",
             client=None,
@@ -43,7 +64,7 @@ class TestGeneratorContext:
 
     def test_next_host_id_increments(self) -> None:
         ctx = GeneratorContext(
-            writer=object(),
+            writer=_StubWriter(),
             location="L",
             city="C",
             client=None,
@@ -92,7 +113,13 @@ def test_factory_can_dispatch_on_primitive_type() -> None:
         RouterPrimitive: RouterStub(),
         HypervisorClusterPrimitive: HypStub(),
     }
-    ctx = GeneratorContext(writer=object(), location="L", city="C", client=None, tag_prefix="")
+    ctx = GeneratorContext(
+        writer=_StubWriter(),
+        location="L",
+        city="C",
+        client=None,
+        tag_prefix="",
+    )
 
     rp = RouterPrimitive()
     hp = HypervisorClusterPrimitive()
