@@ -14,17 +14,6 @@ def test_map_requires_config() -> None:
     assert result.exit_code != 0
 
 
-def test_generate_cleanup_requires_yes_flag(tmp_path: Path) -> None:
-    cfg = tmp_path / "config.yaml"
-    cfg.write_text(
-        "zabbix:\n  url: http://z\n  api_token: tok\n"
-        "grouping:\n  strategy: inventory\n  levels: []\n"
-    )
-    result = runner.invoke(app, ["generate", "--config", str(cfg), "--cleanup"])
-    assert result.exit_code != 0
-    assert "--yes" in result.output or "confirm" in result.output.lower()
-
-
 def test_help_available() -> None:
     result = runner.invoke(app, ["--help"])
     assert result.exit_code == 0

@@ -1,3 +1,18 @@
+"""CLI entry point for zabbix-automap.
+
+Three commands are exposed:
+
+* ``map`` — runs the new :class:`~zabbix_automap.pipeline.Pipeline` end-to-end
+  against the new :class:`~zabbix_automap.config.app.AppConfig` schema (Phase 8).
+* ``generate`` — walks the new ``topology_spec`` via
+  :class:`~zabbix_automap.generator.orchestrator.TopologyGenerator`. ``--cleanup``
+  still delegates to the legacy
+  :func:`~zabbix_automap.generator.cleanup.cleanup_generated`; Phase 9 will
+  migrate this to the new cleanup module.
+* ``metrics`` — synthetic metrics push, still wired against the legacy schema
+  until Phase 10 migrates it.
+"""
+
 from __future__ import annotations
 
 import logging
@@ -5,31 +20,61 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+import yaml
 from zabbix_utils import ZabbixAPI
 
-from zabbix_automap.builder.graph import build_tree
-from zabbix_automap.collector.zabbix import collect_hosts
-from zabbix_automap.config.loader import load_config
-from zabbix_automap.config.schema import AppConfig
+from zabbix_automap.config.app import AppConfig
+from zabbix_automap.config.loader import load_config as load_legacy_config
+from zabbix_automap.config.schema import AppConfig as LegacyAppConfig
 from zabbix_automap.generator.cleanup import cleanup_generated
-from zabbix_automap.generator.factory import ZabbixFactory
-from zabbix_automap.generator.metadata import HostMetadataGenerator
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
-from zabbix_automap.generator.presets.topology import TopologyBuilder
-from zabbix_automap.layout.adaptive import AdaptiveLayoutEngine
-from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
+from zabbix_automap.generator.orchestrator import TopologyGenerator
+from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
+from zabbix_automap.pipeline import Pipeline
 
 app = typer.Typer(help="Auto-generate Zabbix network maps from host metadata.")
 
 
-def _setup_logging(level: str) -> None:
+def _setup_logging(level: str = "INFO") -> None:
     logging.basicConfig(
         level=getattr(logging, level.upper(), logging.INFO),
         format="%(asctime)s %(levelname)s %(name)s %(message)s",
     )
 
 
-def _connect(cfg: AppConfig) -> ZabbixAPI:
+def _load_app_config(path: Path) -> AppConfig:
+    if not path.exists():
+        typer.echo(f"Config file not found: {path}", err=True)
+        raise typer.Exit(code=1)
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        typer.echo(f"Invalid YAML in {path}: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+    try:
+        return AppConfig.model_validate(data)
+    except ValueError as exc:
+        typer.echo(f"Invalid config: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+
+def _connect_app(cfg: AppConfig) -> ZabbixAPI:
+    """Build a logged-in ``ZabbixAPI`` from a new-style ``AppConfig.source``."""
+    zapi = ZabbixAPI(url=cfg.source.url)
+    if cfg.source.api_token:
+        zapi.login(token=cfg.source.api_token)
+    elif cfg.source.user and cfg.source.password:
+        zapi.login(user=cfg.source.user, password=cfg.source.password)
+    else:
+        typer.echo(
+            "source config requires api_token or both user and password",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+    return zapi
+
+
+def _connect_legacy(cfg: LegacyAppConfig) -> ZabbixAPI:
     zapi = ZabbixAPI(url=cfg.zabbix.url)
     if cfg.zabbix.api_token:
         zapi.login(token=cfg.zabbix.api_token)
@@ -47,34 +92,27 @@ def build_map(
         bool, typer.Option("--dry-run", help="Print actions without writing")
     ] = False,
 ) -> None:
-    """Build Zabbix network maps from host inventory."""
-    if not config.exists():
-        typer.echo(f"Config file not found: {config}", err=True)
-        raise typer.Exit(code=1)
+    """Build network maps via the new Pipeline (Phase 8)."""
+    cfg = _load_app_config(config)
+    _setup_logging()
 
-    cfg = load_config(config)
-    if dry_run:
-        cfg.dry_run = True
-    _setup_logging(cfg.log_level)
-
-    typer.echo(f"Collecting hosts from {cfg.zabbix.url}...")
-    hosts = collect_hosts(cfg.zabbix, cfg.connectivity)
-    typer.echo(f"  {len(hosts)} hosts collected.")
-
-    tree = build_tree(hosts, cfg.grouping, cfg.connectivity)
-    result = AdaptiveLayoutEngine().compute(tree, cfg.layout, cfg.map)
-
-    zapi = _connect(cfg)
+    zapi = _connect_app(cfg)
     try:
-        renderer = ZabbixSysmapRenderer(
-            zapi=zapi, map_cfg=cfg.map, layout_cfg=cfg.layout, dry_run=cfg.dry_run
-        )
-        if cfg.map.generate_global:
-            typer.echo("Rendering global map...")
-            renderer.render_global(tree, result)
-        typer.echo("Rendering hierarchical maps...")
-        renderer.render_hierarchical(tree, result)
-        typer.echo("Done.")
+        if dry_run:
+            typer.echo("Dry-run not yet implemented for new pipeline; skipping.")
+            return
+
+        pipeline = Pipeline(cfg, zapi=zapi)
+        report = pipeline.run()
+
+        typer.echo(f"Rendered {len(report.rendered)} maps")
+        for rendered in report.rendered:
+            typer.echo(f"  - {rendered.name} (id={rendered.target_id})")
+        if report.errors:
+            typer.echo(f"\n{len(report.errors)} errors:", err=True)
+            for err in report.errors:
+                typer.echo(f"  ! {err}", err=True)
+            raise typer.Exit(code=1)
     finally:
         zapi.logout()
 
@@ -84,50 +122,42 @@ def generate(
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
     cleanup: Annotated[bool, typer.Option("--cleanup")] = False,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Confirm destructive cleanup")] = False,
-    seed: Annotated[int | None, typer.Option("--seed")] = None,
+    seed: Annotated[int | None, typer.Option("--seed", "-s")] = None,
 ) -> None:
-    """Generate or remove test data in Zabbix."""
-    if not config.exists():
-        typer.echo(f"Config file not found: {config}", err=True)
-        raise typer.Exit(code=1)
+    """Generate or remove test data per the new ``topology_spec``."""
+    del seed  # legacy generator consumed this; new TopologyGenerator does not
+    cfg = _load_app_config(config)
+    _setup_logging()
 
-    cfg = load_config(config)
-    _setup_logging(cfg.log_level)
+    zapi = _connect_app(cfg)
+    try:
+        if cleanup:
+            if not yes:
+                typer.echo(
+                    "This will delete all generated hosts and maps. Re-run with --yes to confirm.",
+                    err=True,
+                )
+                raise typer.Exit(code=1)
+            cleanup_generated(
+                zapi,
+                tag_prefix="test-",
+                name_prefix=cfg.renderer.automap_name_prefix,
+            )
+            typer.echo("Cleanup complete.")
+            return
 
-    if cleanup:
-        if not yes:
+        if cfg.topology_spec is None:
             typer.echo(
-                "This will delete all generated hosts and maps. Re-run with --yes to confirm.",
+                "config has no topology_spec; cannot generate. "
+                "Add a topology_spec block to the config and retry.",
                 err=True,
             )
             raise typer.Exit(code=1)
-        zapi = _connect(cfg)
-        try:
-            cleanup_generated(zapi, cfg.generator.tag_prefix, cfg.map.name_prefix)
-            typer.echo("Cleanup complete.")
-        finally:
-            zapi.logout()
-        return
 
-    if not cfg.generator.topology:
-        typer.echo(
-            "generator.topology is empty — add at least one city block to config.yaml", err=True
-        )
-        raise typer.Exit(code=1)
-
-    active_seed = seed if seed is not None else cfg.generator.seed
-
-    zapi = _connect(cfg)
-    try:
-        factory = ZabbixFactory(zapi)
-        gen = HostMetadataGenerator(seed=active_seed)
-        builder = TopologyBuilder(factory, gen, cfg.generator.topology)
-        typer.echo(
-            f"Generating topology: {len(cfg.generator.topology)} cities, "
-            f"tag_prefix={cfg.generator.tag_prefix!r}..."
-        )
-        hostids = builder.generate(cfg.generator.tag_prefix)
-        typer.echo(f"Created {len(hostids)} hosts.")
+        writer = ZabbixHostWriter(zapi=zapi)
+        generator = TopologyGenerator(writer=writer, tag_prefix="test-")
+        results = generator.generate(cfg.topology_spec)
+        typer.echo(f"Created {len(results)} hosts.")
     finally:
         zapi.logout()
 
@@ -140,7 +170,7 @@ def push_metrics(
     interval: Annotated[int | None, typer.Option("--interval")] = None,
     seed: Annotated[int | None, typer.Option("--seed", help="Chaos seed 0-100")] = None,
 ) -> None:
-    """Push synthetic metrics to generated hosts."""
+    """Push synthetic metrics to generated hosts (legacy schema)."""
     if not config.exists():
         typer.echo(f"Config file not found: {config}", err=True)
         raise typer.Exit(code=1)
@@ -148,7 +178,7 @@ def push_metrics(
         typer.echo("Specify --snapshot and/or --loop", err=True)
         raise typer.Exit(code=1)
 
-    cfg = load_config(config)
+    cfg = load_legacy_config(config)
     _setup_logging(cfg.log_level)
 
     if seed is not None:
@@ -163,7 +193,7 @@ def push_metrics(
     active_seed = max(0, min(100, raw_seed))
     active_interval = interval if interval is not None else cfg.generator.metrics_interval
 
-    zapi = _connect(cfg)
+    zapi = _connect_legacy(cfg)
     try:
         pusher = MetricsPusher(zapi=zapi, seed=active_seed, tag_prefix=cfg.generator.tag_prefix)
         if snapshot:

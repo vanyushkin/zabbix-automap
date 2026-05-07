@@ -144,16 +144,10 @@ _METADATA_SOURCE_BUILDERS: dict[type, Callable[[Any], MetadataSource]] = {
     InventoryFieldSourceConfig: lambda cfg: InventoryFieldSource(
         InventoryFieldConfig(field=cfg.field, format=cfg.format)
     ),
-    TagNamespaceSourceConfig: lambda cfg: TagNamespaceSource(
-        TagNamespaceConfig(tag=cfg.tag)
-    ),
-    MacroSourceConfig: lambda cfg: MacroSource(
-        MacroConfig(macro=cfg.macro, format=cfg.format)
-    ),
+    TagNamespaceSourceConfig: lambda cfg: TagNamespaceSource(TagNamespaceConfig(tag=cfg.tag)),
+    MacroSourceConfig: lambda cfg: MacroSource(MacroConfig(macro=cfg.macro, format=cfg.format)),
     HostGroupSourceConfig: lambda cfg: HostGroupSource(HostGroupConfig(map=cfg.map)),
-    SubnetRuleSourceConfig: lambda cfg: SubnetRuleSource(
-        SubnetRuleConfig(rules=cfg.rules)
-    ),
+    SubnetRuleSourceConfig: lambda cfg: SubnetRuleSource(SubnetRuleConfig(rules=cfg.rules)),
     HostnamePatternSourceConfig: lambda cfg: HostnamePatternSource(
         HostnamePatternConfig(
             pattern=cfg.pattern,
@@ -166,9 +160,7 @@ _METADATA_SOURCE_BUILDERS: dict[type, Callable[[Any], MetadataSource]] = {
     YamlOverrideSourceConfig: lambda cfg: YamlOverrideSource(
         YamlOverrideConfig(overrides=dict(cfg.overrides))
     ),
-    DefaultValueSourceConfig: lambda cfg: DefaultValueSource(
-        DefaultValueConfig(value=cfg.value)
-    ),
+    DefaultValueSourceConfig: lambda cfg: DefaultValueSource(DefaultValueConfig(value=cfg.value)),
 }
 
 
