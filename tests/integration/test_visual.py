@@ -1,3 +1,17 @@
+"""Visual integration tests — drives the full new Pipeline against a live Zabbix.
+
+These tests:
+
+1. Generate a topology via :class:`TopologyGenerator` (the same path the
+   ``zabbix-automap generate`` CLI uses);
+2. Run :class:`Pipeline` end-to-end against the generated hosts;
+3. Open every rendered map in a real browser via Playwright and verify
+   layout integrity (icon overlaps, label clipping, label-icon coverage).
+
+Cleanup runs after the suite via :func:`run_cleanup`, which deletes the
+generated hosts (by tag) and any maps written with the test marker.
+"""
+
 from __future__ import annotations
 
 import os
@@ -11,15 +25,14 @@ import pytest
 from playwright.sync_api import Page
 from zabbix_utils import ZabbixAPI
 
-from zabbix_automap.builder.graph import build_tree
-from zabbix_automap.collector.zabbix import collect_hosts
-from zabbix_automap.config.schema import AppConfig
-from zabbix_automap.generator.cleanup import cleanup_generated
-from zabbix_automap.generator.factory import ZabbixFactory
-from zabbix_automap.generator.metadata import HostMetadataGenerator
-from zabbix_automap.generator.presets.topology import TopologyBuilder
-from zabbix_automap.layout.adaptive import AdaptiveLayoutEngine
-from zabbix_automap.renderer.zabbix_sysmap import ZabbixSysmapRenderer
+from zabbix_automap.cleanup.automap_cleanup import run_cleanup
+from zabbix_automap.config.app import AppConfig
+from zabbix_automap.contracts import RenderedMap
+from zabbix_automap.generator.metrics.pusher import MetricsPusher
+from zabbix_automap.generator.orchestrator import TopologyGenerator
+from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
+from zabbix_automap.pipeline import Pipeline
+from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
 _ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8080")
 _ZABBIX_USER = os.getenv("ZABBIX_USER", "Admin")
@@ -30,43 +43,34 @@ _TAG = "test-visual-generated"
 
 
 @pytest.fixture(scope="session")
-def generated_maps(zapi: ZabbixAPI, app_config: AppConfig) -> Generator[dict[str, str], None, None]:
-    factory = ZabbixFactory(zapi)
-    gen = HostMetadataGenerator(seed=app_config.generator.seed)
-    TopologyBuilder(factory, gen, app_config.generator.topology).generate(_TAG)
+def generated_maps(
+    zapi: ZabbixAPI,
+    app_config: AppConfig,
+) -> Generator[dict[str, str], None, None]:
+    """Generate hosts + run the pipeline; yield {map-name: sysmapid}."""
+    assert app_config.topology_spec is not None, "test fixture requires topology_spec"
+    writer = ZabbixHostWriter(zapi=zapi)
+    TopologyGenerator(writer=writer, tag_prefix=_TAG).generate(app_config.topology_spec)
 
-    # Filter to generated hosts only; Zabbix default hosts (e.g. "Zabbix server")
-    # have no inventory fields and produce spurious "Unknown" containers that
-    # are unrelated to what the visual test is checking.
-    generated_hostids: set[str] = {
-        h["hostid"]
-        for h in zapi.host.get(
-            tags=[{"tag": _TAG, "value": "true"}],
-            output=["hostid"],
-        )
-    }
-    hosts = [
-        h
-        for h in collect_hosts(app_config.zabbix, app_config.connectivity)
-        if h.host_id in generated_hostids
-    ]
-    tree = build_tree(hosts, app_config.grouping, app_config.connectivity)
-    result = AdaptiveLayoutEngine().compute(tree, app_config.layout, app_config.map)
+    pipeline = Pipeline(app_config, zapi=zapi)
+    report = pipeline.run()
+    assert not report.errors, f"Pipeline reported errors: {report.errors}"
+    assert report.rendered, "Pipeline rendered no maps"
 
-    renderer = ZabbixSysmapRenderer(zapi=zapi, map_cfg=app_config.map, layout_cfg=app_config.layout)
-    renderer.render_global(tree, result)
-    renderer.render_hierarchical(tree, result)
+    yield {m.name: m.target_id for m in report.rendered}
 
-    all_maps: list[dict[str, str]] = zapi.map.get(output=["sysmapid", "name"])
-    prefix = app_config.map.name_prefix
-    global_name = app_config.map.global_map_name
-    root_name = app_config.map.root_name
-    yield {
-        m["name"]: str(m["sysmapid"])
-        for m in all_maps
-        if m["name"].startswith(f"{prefix}:") or m["name"] == global_name or m["name"] == root_name
-    }
-    cleanup_generated(zapi, _TAG, app_config.map.name_prefix)
+    renderer = ZabbixSysmapRenderer(
+        zapi=zapi,
+        automap_name_prefix=app_config.renderer.automap_name_prefix,
+        automap_description_marker=app_config.renderer.automap_description_marker,
+    )
+    run_cleanup(
+        zapi,
+        renderer,
+        map_marker=app_config.renderer.automap_description_marker,
+        host_tag_key=_TAG,
+        host_tag_value_prefix="true",
+    )
 
 
 @pytest.fixture
@@ -181,10 +185,6 @@ def _check_layout_integrity(page: Page, name: str) -> None:
             )
 
     # ── 2. All labels must lie fully within the SVG viewport ─────────────────
-    # EDGE_TOP is larger than the horizontal edges because Zabbix renders link
-    # indicator values ("Unknown") at the midpoint of connectivity lines; when a
-    # line runs near the top of the canvas the label can sit a few pixels above
-    # the SVG origin without being a real layout defect.
     EDGE = 4.0
     EDGE_TOP = 16.0
     for t, lbl in zip(texts, labels, strict=True):
@@ -194,9 +194,6 @@ def _check_layout_integrity(page: Page, name: str) -> None:
         assert t["y"] + t["h"] <= svgH + EDGE, f"Map '{name}': {lbl!r} clipped on bottom"
 
     # ── 3. No two text labels should overlap each other ──────────────────────
-    # Exception: link-line speed labels (↑/↓ throughput values) are placed by
-    # Zabbix at line midpoints — their positions are not under our layout control,
-    # so overlaps between two speed labels on parallel links are acceptable.
     _speed_re = re.compile(r"[↑↓]")
 
     for i in range(len(texts)):
@@ -208,8 +205,6 @@ def _check_layout_integrity(page: Page, name: str) -> None:
             )
 
     # ── 4. No label may be significantly covered by a host icon ──────────────
-    # Primary target: link-line indicator values (throughput, status) rendered along
-    # connectivity lines should remain legible.
     COVER_MAX = 0.55
     for ti, t in enumerate(texts):
         for img in images:
@@ -238,27 +233,27 @@ def _screenshot(page: Page, name: str) -> None:
     page.screenshot(path=str(_SCREENSHOTS / f"{safe}.png"))
 
 
-def _push_metrics(zapi: ZabbixAPI, app_config: AppConfig, seed: int) -> None:
-    from zabbix_automap.generator.metrics.pusher import MetricsPusher
-
-    pusher = MetricsPusher(
-        zapi=zapi,
-        seed=seed,
-        tag_prefix=_TAG,
-    )
+def _push_metrics(zapi: ZabbixAPI, seed: int) -> None:
+    pusher = MetricsPusher(zapi=zapi, seed=seed, tag_prefix=_TAG)
     pusher.push_snapshot()
 
 
+def _admin_overview_name(app_config: AppConfig) -> str:
+    return f"{app_config.renderer.automap_name_prefix}admin-overview"
+
+
 @pytest.mark.parametrize("metrics_seed", [42, 90])
-def test_global_map(
+def test_admin_overview_map(
     logged_in_page: Page,
     generated_maps: dict[str, str],
     app_config: AppConfig,
     zapi: ZabbixAPI,
     metrics_seed: int,
 ) -> None:
-    _push_metrics(zapi, app_config, metrics_seed)
-    sysmapid = generated_maps[app_config.map.global_map_name]
+    """The admin-overview map collapses every host into a single view."""
+    _push_metrics(zapi, metrics_seed)
+    name = _admin_overview_name(app_config)
+    sysmapid = generated_maps[name]
     logged_in_page.goto(f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=100")
     logged_in_page.wait_for_selector("svg", timeout=10_000)
 
@@ -267,19 +262,21 @@ def test_global_map(
     assert svg.locator("polyline, line, path").count() >= 1, "Expected topology links"
     assert logged_in_page.locator(".msg-bad").count() == 0, "Error element found"
 
-    _screenshot(logged_in_page, f"{app_config.map.global_map_name}_seed{metrics_seed}")
-    _check_layout_integrity(logged_in_page, app_config.map.global_map_name)
+    _screenshot(logged_in_page, f"{name}_seed{metrics_seed}")
+    _check_layout_integrity(logged_in_page, name)
 
 
 @pytest.mark.parametrize("metrics_seed", [42, 90])
-def test_hierarchical_maps(
+def test_per_client_maps(
     logged_in_page: Page,
     generated_maps: dict[str, str],
     app_config: AppConfig,
     zapi: ZabbixAPI,
     metrics_seed: int,
 ) -> None:
-    _push_metrics(zapi, app_config, metrics_seed)
+    """Every client map plus the admin overview should render without errors."""
+    del app_config  # not used directly; map names come from the rendered set
+    _push_metrics(zapi, metrics_seed)
     for name, sysmapid in generated_maps.items():
         logged_in_page.goto(
             f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=100"
@@ -292,3 +289,27 @@ def test_hierarchical_maps(
 
         _screenshot(logged_in_page, f"{name}_seed{metrics_seed}")
         _check_layout_integrity(logged_in_page, name)
+
+
+def test_pipeline_returns_rendered_maps_for_each_client(
+    generated_maps: dict[str, str], app_config: AppConfig
+) -> None:
+    """One map per client (per ``output.per_client_maps``) plus the admin overview."""
+    assert app_config.topology_spec is not None
+    expected_clients = {client.name for client in app_config.topology_spec.clients}
+    prefix = app_config.renderer.automap_name_prefix
+
+    expected_client_maps = {f"{prefix}{c}" for c in expected_clients}
+    assert expected_client_maps.issubset(generated_maps.keys())
+    assert _admin_overview_name(app_config) in generated_maps
+
+
+def test_rendered_maps_carry_target_ids(generated_maps: dict[str, str]) -> None:
+    """Every rendered map should expose a non-empty Zabbix sysmapid."""
+    for name, sysmapid in generated_maps.items():
+        assert sysmapid, f"map {name!r} has empty target_id"
+
+
+# Suppress unused-import warnings — RenderedMap is exported as part of the
+# public Pipeline API and keeping the symbol here documents that.
+_ = RenderedMap

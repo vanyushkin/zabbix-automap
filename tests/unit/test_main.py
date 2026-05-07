@@ -1,11 +1,31 @@
 # tests/unit/test_main.py
+"""Smoke tests for the CLI scaffolding (help text, missing-config errors).
+
+Behaviour-level coverage of each command lives in :mod:`tests.unit.test_cli`.
+"""
+
 from pathlib import Path
 
+import yaml
 from typer.testing import CliRunner
 
 from zabbix_automap.main import app
 
 runner = CliRunner()
+
+
+def _minimal_app_config_dict() -> dict[str, object]:
+    return {
+        "source": {"type": "zabbix", "url": "http://fake/api", "api_token": "tok"},
+        "renderer": {"type": "zabbix_sysmap"},
+        "topology": {"rules": []},
+    }
+
+
+def _write_config(tmp_path: Path) -> Path:
+    cfg = tmp_path / "config.yaml"
+    cfg.write_text(yaml.safe_dump(_minimal_app_config_dict()))
+    return cfg
 
 
 def test_map_requires_config() -> None:
@@ -33,22 +53,14 @@ def test_metrics_requires_config() -> None:
 
 
 def test_metrics_requires_snapshot_or_loop(tmp_path: Path) -> None:
-    cfg = tmp_path / "config.yaml"
-    cfg.write_text(
-        "zabbix:\n  url: http://z\n  api_token: tok\n"
-        "grouping:\n  strategy: inventory\n  levels: []\n"
-    )
+    cfg = _write_config(tmp_path)
     result = runner.invoke(app, ["metrics", "--config", str(cfg)])
     assert result.exit_code != 0
     assert "snapshot" in result.output.lower() or "loop" in result.output.lower()
 
 
 def test_metrics_seed_out_of_range_rejected(tmp_path: Path) -> None:
-    cfg = tmp_path / "config.yaml"
-    cfg.write_text(
-        "zabbix:\n  url: http://z\n  api_token: tok\n"
-        "grouping:\n  strategy: inventory\n  levels: []\n"
-    )
+    cfg = _write_config(tmp_path)
     result = runner.invoke(app, ["metrics", "--config", str(cfg), "--snapshot", "--seed", "200"])
     assert result.exit_code != 0
     assert "0" in result.output and "100" in result.output

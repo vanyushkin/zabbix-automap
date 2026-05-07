@@ -232,7 +232,7 @@ def test_generate_cleanup_requires_yes_flag(tmp_path: Path) -> None:
     fake_zapi = MagicMock()
     with (
         patch("zabbix_automap.main.ZabbixAPI", return_value=fake_zapi),
-        patch("zabbix_automap.main.cleanup_generated") as cleanup_fn,
+        patch("zabbix_automap.main.run_cleanup") as cleanup_fn,
     ):
         result = runner.invoke(app, ["generate", "--config", str(cfg), "--cleanup"])
 
@@ -240,16 +240,23 @@ def test_generate_cleanup_requires_yes_flag(tmp_path: Path) -> None:
     cleanup_fn.assert_not_called()
 
 
-def test_generate_cleanup_with_yes_invokes_legacy_cleanup(tmp_path: Path) -> None:
+def test_generate_cleanup_with_yes_invokes_run_cleanup(tmp_path: Path) -> None:
     cfg = _write_config(tmp_path, _minimal_app_config_dict())
 
     fake_zapi = MagicMock()
+    fake_report = MagicMock()
+    fake_report.map_report.removed_maps = []
+    fake_report.hosts_removed = 0
+    fake_report.errors = []
+
     with (
         patch("zabbix_automap.main.ZabbixAPI", return_value=fake_zapi),
-        patch("zabbix_automap.main.cleanup_generated") as cleanup_fn,
+        patch("zabbix_automap.main.ZabbixSysmapRenderer") as renderer_cls,
+        patch("zabbix_automap.main.run_cleanup", return_value=fake_report) as cleanup_fn,
     ):
         result = runner.invoke(app, ["generate", "--config", str(cfg), "--cleanup", "--yes"])
 
     assert result.exit_code == 0, result.output
+    renderer_cls.assert_called_once()
     cleanup_fn.assert_called_once()
     fake_zapi.logout.assert_called_once()

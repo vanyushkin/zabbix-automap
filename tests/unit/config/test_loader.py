@@ -1,4 +1,5 @@
-# tests/unit/config/test_loader.py
+"""Tests for :func:`zabbix_automap.config.loader.load_config`."""
+
 import textwrap
 from pathlib import Path
 
@@ -12,18 +13,19 @@ def test_load_valid_config(tmp_path: Path) -> None:
     cfg_file = tmp_path / "config.yaml"
     cfg_file.write_text(
         textwrap.dedent("""\
-        zabbix:
+        source:
+          type: zabbix
           url: "http://zabbix.test"
           api_token: "abc123"
-        grouping:
-          strategy: inventory
-          levels:
-            - inventory_field: location
+        renderer:
+          type: zabbix_sysmap
+        topology:
+          rules: []
     """)
     )
     cfg = load_config(cfg_file)
-    assert cfg.zabbix.url == "http://zabbix.test"
-    assert cfg.grouping.strategy == "inventory"
+    assert cfg.source.url == "http://zabbix.test"
+    assert cfg.source.api_token == "abc123"
 
 
 def test_load_missing_file_raises(tmp_path: Path) -> None:
@@ -33,6 +35,6 @@ def test_load_missing_file_raises(tmp_path: Path) -> None:
 
 def test_load_invalid_yaml_raises(tmp_path: Path) -> None:
     cfg_file = tmp_path / "bad.yaml"
-    cfg_file.write_text("zabbix: {url: !!invalid}")
+    cfg_file.write_text("source: {url: !!invalid}")
     with pytest.raises(yaml.YAMLError):
         load_config(cfg_file)

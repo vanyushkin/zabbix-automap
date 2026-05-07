@@ -2,15 +2,13 @@
 
 Three commands are exposed:
 
-* ``map`` — runs the new :class:`~zabbix_automap.pipeline.Pipeline` end-to-end
-  against the new :class:`~zabbix_automap.config.app.AppConfig` schema (Phase 8).
-* ``generate`` — walks the new ``topology_spec`` via
+* ``map`` — runs :class:`~zabbix_automap.pipeline.Pipeline` end-to-end against
+  :class:`~zabbix_automap.config.app.AppConfig`.
+* ``generate`` — walks the declarative ``topology_spec`` via
   :class:`~zabbix_automap.generator.orchestrator.TopologyGenerator`. ``--cleanup``
-  still delegates to the legacy
-  :func:`~zabbix_automap.generator.cleanup.cleanup_generated`; Phase 9 will
-  migrate this to the new cleanup module.
-* ``metrics`` — synthetic metrics push, still wired against the legacy schema
-  until Phase 10 migrates it.
+  removes generated hosts and maps via :mod:`zabbix_automap.cleanup`.
+* ``metrics`` — pushes synthetic metric values to generated hosts. Targets the
+  same hosts the ``generate`` command created (matched by ``--tag-prefix``).
 """
 
 from __future__ import annotations
@@ -23,16 +21,20 @@ import typer
 import yaml
 from zabbix_utils import ZabbixAPI
 
+from zabbix_automap.cleanup.automap_cleanup import run_cleanup
 from zabbix_automap.config.app import AppConfig
-from zabbix_automap.config.loader import load_config as load_legacy_config
-from zabbix_automap.config.schema import AppConfig as LegacyAppConfig
-from zabbix_automap.generator.cleanup import cleanup_generated
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
 from zabbix_automap.pipeline import Pipeline
+from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
 app = typer.Typer(help="Auto-generate Zabbix network maps from host metadata.")
+
+# Default tag-prefix used by ``generate`` and ``metrics`` to scope all
+# generator-created hosts. Callers can override per-invocation via the
+# ``--tag-prefix`` flag on either command.
+_DEFAULT_TAG_PREFIX = "test-"
 
 
 def _setup_logging(level: str = "INFO") -> None:
@@ -59,7 +61,7 @@ def _load_app_config(path: Path) -> AppConfig:
 
 
 def _connect_app(cfg: AppConfig) -> ZabbixAPI:
-    """Build a logged-in ``ZabbixAPI`` from a new-style ``AppConfig.source``."""
+    """Build a logged-in ``ZabbixAPI`` from ``AppConfig.source``."""
     zapi = ZabbixAPI(url=cfg.source.url)
     if cfg.source.api_token:
         zapi.login(token=cfg.source.api_token)
@@ -74,15 +76,6 @@ def _connect_app(cfg: AppConfig) -> ZabbixAPI:
     return zapi
 
 
-def _connect_legacy(cfg: LegacyAppConfig) -> ZabbixAPI:
-    zapi = ZabbixAPI(url=cfg.zabbix.url)
-    if cfg.zabbix.api_token:
-        zapi.login(token=cfg.zabbix.api_token)
-    else:
-        zapi.login(user=cfg.zabbix.user, password=cfg.zabbix.password)
-    return zapi
-
-
 @app.command("map")
 def build_map(
     config: Annotated[Path, typer.Option("--config", "-c", help="Path to config YAML")] = Path(
@@ -92,7 +85,7 @@ def build_map(
         bool, typer.Option("--dry-run", help="Print actions without writing")
     ] = False,
 ) -> None:
-    """Build network maps via the new Pipeline (Phase 8)."""
+    """Build network maps via the Pipeline."""
     cfg = _load_app_config(config)
     _setup_logging()
 
@@ -123,9 +116,12 @@ def generate(
     cleanup: Annotated[bool, typer.Option("--cleanup")] = False,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Confirm destructive cleanup")] = False,
     seed: Annotated[int | None, typer.Option("--seed", "-s")] = None,
+    tag_prefix: Annotated[
+        str, typer.Option("--tag-prefix", help="Tag key used to mark generated hosts")
+    ] = _DEFAULT_TAG_PREFIX,
 ) -> None:
-    """Generate or remove test data per the new ``topology_spec``."""
-    del seed  # legacy generator consumed this; new TopologyGenerator does not
+    """Generate or remove test data per the declarative ``topology_spec``."""
+    del seed  # legacy parameter retained for CLI parity; new generator is fully deterministic
     cfg = _load_app_config(config)
     _setup_logging()
 
@@ -138,12 +134,26 @@ def generate(
                     err=True,
                 )
                 raise typer.Exit(code=1)
-            cleanup_generated(
-                zapi,
-                tag_prefix="test-",
-                name_prefix=cfg.renderer.automap_name_prefix,
+            renderer = ZabbixSysmapRenderer(
+                zapi=zapi,
+                automap_name_prefix=cfg.renderer.automap_name_prefix,
+                automap_description_marker=cfg.renderer.automap_description_marker,
             )
-            typer.echo("Cleanup complete.")
+            report = run_cleanup(
+                zapi,
+                renderer,
+                map_marker=cfg.renderer.automap_description_marker,
+                host_tag_key=tag_prefix,
+                host_tag_value_prefix="true",
+            )
+            typer.echo(
+                f"Cleanup complete: removed {len(report.map_report.removed_maps)} maps, "
+                f"{report.hosts_removed} hosts."
+            )
+            if report.errors:
+                for err in report.errors:
+                    typer.echo(f"  ! {err}", err=True)
+                raise typer.Exit(code=1)
             return
 
         if cfg.topology_spec is None:
@@ -155,8 +165,8 @@ def generate(
             raise typer.Exit(code=1)
 
         writer = ZabbixHostWriter(zapi=zapi)
-        generator = TopologyGenerator(writer=writer, tag_prefix="test-")
-        results = generator.generate(cfg.topology_spec)
+        generator_obj = TopologyGenerator(writer=writer, tag_prefix=tag_prefix)
+        results = generator_obj.generate(cfg.topology_spec)
         typer.echo(f"Created {len(results)} hosts.")
     finally:
         zapi.logout()
@@ -167,43 +177,33 @@ def push_metrics(
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
     snapshot: Annotated[bool, typer.Option("--snapshot", help="Push one snapshot")] = False,
     loop: Annotated[bool, typer.Option("--loop", help="Push continuously")] = False,
-    interval: Annotated[int | None, typer.Option("--interval")] = None,
-    seed: Annotated[int | None, typer.Option("--seed", help="Chaos seed 0-100")] = None,
+    interval: Annotated[int, typer.Option("--interval", help="Loop interval in seconds")] = 60,
+    seed: Annotated[int, typer.Option("--seed", help="Chaos seed 0-100")] = 0,
+    tag_prefix: Annotated[
+        str, typer.Option("--tag-prefix", help="Tag key used to find generated hosts")
+    ] = _DEFAULT_TAG_PREFIX,
 ) -> None:
-    """Push synthetic metrics to generated hosts (legacy schema)."""
-    if not config.exists():
-        typer.echo(f"Config file not found: {config}", err=True)
-        raise typer.Exit(code=1)
+    """Push synthetic metrics to generated hosts."""
+    cfg = _load_app_config(config)
+    _setup_logging()
+
     if not snapshot and not loop:
         typer.echo("Specify --snapshot and/or --loop", err=True)
         raise typer.Exit(code=1)
 
-    cfg = load_legacy_config(config)
-    _setup_logging(cfg.log_level)
+    if not 0 <= seed <= 100:
+        typer.echo(f"--seed must be 0-100, got {seed}", err=True)
+        raise typer.Exit(code=1)
 
-    if seed is not None:
-        if not 0 <= seed <= 100:
-            typer.echo(f"--seed must be 0–100, got {seed}", err=True)
-            raise typer.Exit(code=1)
-        raw_seed = seed
-    elif cfg.generator.metrics_seed is not None:
-        raw_seed = cfg.generator.metrics_seed
-    else:
-        raw_seed = cfg.generator.seed or 0
-    active_seed = max(0, min(100, raw_seed))
-    active_interval = interval if interval is not None else cfg.generator.metrics_interval
-
-    zapi = _connect_legacy(cfg)
+    zapi = _connect_app(cfg)
     try:
-        pusher = MetricsPusher(zapi=zapi, seed=active_seed, tag_prefix=cfg.generator.tag_prefix)
+        pusher = MetricsPusher(zapi=zapi, seed=seed, tag_prefix=tag_prefix)
         if snapshot:
             typer.echo("Pushing metrics snapshot...")
             pusher.push_snapshot()
             typer.echo("Snapshot complete.")
         if loop:
-            typer.echo(
-                f"Starting metrics loop (interval={active_interval}s, seed={active_seed})..."
-            )
-            pusher.push_loop(active_interval)
+            typer.echo(f"Starting metrics loop (interval={interval}s, seed={seed})...")
+            pusher.push_loop(interval)
     finally:
         zapi.logout()

@@ -24,9 +24,10 @@ import re
 import sys
 from pathlib import Path
 
+import yaml
 from zabbix_utils import ZabbixAPI
 
-from zabbix_automap.config.loader import load_config
+from zabbix_automap.config.app import AppConfig
 
 ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -105,12 +106,15 @@ def main() -> None:
     parser.add_argument("--config", default="config.local.yaml")
     args = parser.parse_args()
 
-    cfg = load_config(Path(args.config))
-    zapi = ZabbixAPI(url=cfg.zabbix.url)
-    if cfg.zabbix.api_token:
-        zapi.login(token=cfg.zabbix.api_token)
+    config_data = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
+    cfg = AppConfig.model_validate(config_data)
+    zapi = ZabbixAPI(url=cfg.source.url)
+    if cfg.source.api_token:
+        zapi.login(token=cfg.source.api_token)
+    elif cfg.source.user and cfg.source.password:
+        zapi.login(user=cfg.source.user, password=cfg.source.password)
     else:
-        zapi.login(user=cfg.zabbix.user, password=cfg.zabbix.password)
+        raise SystemExit("source config requires api_token or both user and password")
 
     out_dir = Path(__file__).parent
     try:
