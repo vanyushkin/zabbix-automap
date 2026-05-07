@@ -102,6 +102,7 @@ def app_config() -> AppConfig:
         map=MapConfig(
             name_prefix="test-automap",
             root_name="Test Overview",
+            auto_size=True,
             global_map_name="Test Global",
         ),
         generator=GeneratorConfig(
