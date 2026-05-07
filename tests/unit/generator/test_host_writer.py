@@ -110,3 +110,79 @@ def test_zabbix_host_writer_create_host_omits_templates_when_empty() -> None:
 
     kwargs = zapi.host.create.call_args.kwargs
     assert "templates" not in kwargs
+
+
+def test_zabbix_host_writer_translates_tags_dict_to_zabbix_list() -> None:
+    """Tags dict {key: [v1, v2]} is flattened to Zabbix list-of-objects."""
+    zapi = MagicMock()
+    zapi.host.create.return_value = {"hostids": ["1"]}
+    writer = ZabbixHostWriter(zapi=zapi)
+
+    writer.create_host(
+        hostname="h",
+        visible_name="H",
+        group_ids=["1"],
+        inventory={},
+        macros={},
+        tag_prefix="automap-test",
+        ip="127.0.0.1",
+        template_ids=[],
+        tags={
+            "automap.primitive": ["router"],
+            "client": ["acme"],
+        },
+    )
+
+    kwargs = zapi.host.create.call_args.kwargs
+    assert kwargs["tags"] == [
+        {"tag": "automap-test", "value": "true"},
+        {"tag": "automap.primitive", "value": "router"},
+        {"tag": "client", "value": "acme"},
+    ]
+
+
+def test_zabbix_host_writer_emits_one_row_per_tag_value() -> None:
+    """Multiple values per tag yield separate Zabbix tag rows."""
+    zapi = MagicMock()
+    zapi.host.create.return_value = {"hostids": ["1"]}
+    writer = ZabbixHostWriter(zapi=zapi)
+
+    writer.create_host(
+        hostname="h",
+        visible_name="H",
+        group_ids=["1"],
+        inventory={},
+        macros={},
+        tag_prefix="prefix",
+        ip="127.0.0.1",
+        template_ids=[],
+        tags={"role": ["edge", "core"]},
+    )
+
+    kwargs = zapi.host.create.call_args.kwargs
+    assert kwargs["tags"] == [
+        {"tag": "prefix", "value": "true"},
+        {"tag": "role", "value": "edge"},
+        {"tag": "role", "value": "core"},
+    ]
+
+
+def test_zabbix_host_writer_tags_default_none_keeps_only_prefix() -> None:
+    """Calling without tags=... keeps the legacy single-prefix payload."""
+    zapi = MagicMock()
+    zapi.host.create.return_value = {"hostids": ["1"]}
+    writer = ZabbixHostWriter(zapi=zapi)
+
+    writer.create_host(
+        hostname="h",
+        visible_name="H",
+        group_ids=["1"],
+        inventory={},
+        macros={},
+        tag_prefix="automap-test",
+        ip="127.0.0.1",
+        template_ids=[],
+    )
+
+    kwargs = zapi.host.create.call_args.kwargs
+    assert kwargs["tags"] == [{"tag": "automap-test", "value": "true"}]

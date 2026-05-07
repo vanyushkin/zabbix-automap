@@ -69,8 +69,11 @@ disable = [
 ]
 
 [tool.pylint.design]
-max-args = 9
-max-positional-arguments = 9
+# 10 to accommodate MonitoringHostWriter.create_host (host create needs many
+# kw-only fields: hostname, visible_name, group_ids, inventory, macros,
+# tag_prefix, ip, template_ids, tags, plus self).
+max-args = 10
+max-positional-arguments = 10
 max-locals = 25
 max-branches = 15
 max-attributes = 10

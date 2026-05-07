@@ -28,6 +28,12 @@ class MonitoringHostWriter(Protocol):
         tag_prefix: str,
         ip: str,
         template_ids: list[str],
+        tags: dict[str, list[str]] | None = None,
     ) -> str:
-        """Create a host. Return its monitoring-system id."""
+        """Create a host. Return its monitoring-system id.
+
+        ``tags`` is a mapping of tag-name to list of values; multiple values
+        per tag are emitted as separate Zabbix tag rows. ``tag_prefix`` is
+        always emitted in addition (kept for cleanup-bookkeeping parity).
+        """
         ...

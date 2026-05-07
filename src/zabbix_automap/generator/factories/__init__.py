@@ -8,7 +8,16 @@ from zabbix_automap.generator.factories.base import (
     GeneratorContext,
     PrimitiveFactory,
 )
+from zabbix_automap.generator.factories.router import RouterFactory
 
-FACTORIES: dict[str, type[PrimitiveFactory]] = {}
+FACTORIES: dict[str, type[PrimitiveFactory]] = {
+    "router": RouterFactory,
+}
 
-__all__ = ["PrimitiveFactory", "GeneratorContext", "CreatedHost", "FACTORIES"]
+__all__ = [
+    "PrimitiveFactory",
+    "GeneratorContext",
+    "CreatedHost",
+    "FACTORIES",
+    "RouterFactory",
+]

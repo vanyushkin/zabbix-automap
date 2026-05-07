@@ -46,9 +46,20 @@ class ZabbixHostWriter:
         tag_prefix: str,
         ip: str,
         template_ids: list[str],
+        tags: dict[str, list[str]] | None = None,
     ) -> str:
-        """Create a host and return its hostid."""
-        tags = [{"tag": tag_prefix, "value": "true"}]
+        """Create a host and return its hostid.
+
+        ``tags`` is flattened into Zabbix's list-of-objects tag payload:
+        ``{"a": ["x", "y"]}`` becomes
+        ``[{"tag": "a", "value": "x"}, {"tag": "a", "value": "y"}]``.
+        The ``tag_prefix`` row is always prepended for cleanup bookkeeping.
+        """
+        tag_payload: list[dict[str, str]] = [{"tag": tag_prefix, "value": "true"}]
+        if tags:
+            tag_payload.extend(
+                {"tag": key, "value": value} for key, values in tags.items() for value in values
+            )
         macro_list = [{"macro": k, "value": v} for k, v in macros.items()]
         kwargs: dict[str, Any] = {
             "host": hostname,
@@ -67,7 +78,7 @@ class ZabbixHostWriter:
             "inventory_mode": 1,
             "inventory": inventory,
             "macros": macro_list,
-            "tags": tags,
+            "tags": tag_payload,
         }
         if template_ids:
             kwargs["templates"] = [{"templateid": tid} for tid in template_ids]

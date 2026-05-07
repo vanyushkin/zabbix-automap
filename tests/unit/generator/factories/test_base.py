@@ -29,6 +29,7 @@ class _StubWriter:
         tag_prefix: str,
         ip: str,
         template_ids: list[str],
+        tags: dict[str, list[str]] | None = None,
     ) -> str:
         return "h"
 
