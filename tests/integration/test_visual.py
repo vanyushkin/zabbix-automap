@@ -209,7 +209,7 @@ def _screenshot(page: Page, name: str) -> None:
     _SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     safe = name.replace("/", "_").replace(" ", "_")
     page.locator("svg").first.wait_for(state="visible")
-    # Expand viewport to fit the full SVG, then restore so geometry checks are unaffected.
+    # Expand viewport to fit the full SVG; viewport stays expanded for the geometry check.
     svg_size: Any = page.evaluate("""() => {
         const s = document.querySelector('svg');
         return s ? {w: s.width.baseVal.value, h: s.height.baseVal.value} : null;
@@ -222,7 +222,6 @@ def _screenshot(page: Page, name: str) -> None:
             }
         )
     page.screenshot(path=str(_SCREENSHOTS / f"{safe}.png"))
-    page.set_viewport_size({"width": 1280, "height": 720})
 
 
 def _push_metrics(zapi: ZabbixAPI, app_config: AppConfig, seed: int) -> None:
@@ -246,7 +245,7 @@ def test_global_map(
 ) -> None:
     _push_metrics(zapi, app_config, metrics_seed)
     sysmapid = generated_maps[app_config.map.global_map_name]
-    logged_in_page.goto(f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=50")
+    logged_in_page.goto(f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=100")
     logged_in_page.wait_for_selector("svg", timeout=10_000)
 
     svg = logged_in_page.locator("svg").first
@@ -269,7 +268,7 @@ def test_hierarchical_maps(
     _push_metrics(zapi, app_config, metrics_seed)
     for name, sysmapid in generated_maps.items():
         logged_in_page.goto(
-            f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=50"
+            f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=100"
         )
         logged_in_page.wait_for_selector("svg", timeout=10_000)
 
