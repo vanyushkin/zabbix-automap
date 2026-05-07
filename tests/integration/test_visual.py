@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Generator
 from datetime import datetime
 from pathlib import Path
@@ -159,6 +160,11 @@ def _check_layout_integrity(page: Page, name: str) -> None:
 
     images: list[_Rect] = [_to_rect(d) for d in raw["images"]]
     texts_raw: list[dict[str, Any]] = raw["texts"]
+    # Zabbix renders active-trigger descriptions (e.g. "Linux: High CPU utilization
+    # (over 90% for 5m)") as separate <text> elements next to map elements. These
+    # contain parentheses and natural-language phrases — none of our layout labels
+    # do. Filter them out: their position is determined by Zabbix, not our layout.
+    texts_raw = [d for d in texts_raw if "(" not in str(d["text"])]
     texts: list[_Rect] = [_to_rect(d) for d in texts_raw]
     labels: list[str] = [str(d["text"]) for d in texts_raw]
     svgW: float = float(raw["svgW"])
@@ -188,13 +194,15 @@ def _check_layout_integrity(page: Page, name: str) -> None:
         assert t["y"] + t["h"] <= svgH + EDGE, f"Map '{name}': {lbl!r} clipped on bottom"
 
     # ── 3. No two text labels should overlap each other ──────────────────────
-    # Link speed labels (↑/↓ throughput) on parallel connections legitimately
-    # end up near each other because Zabbix places them at the line midpoint —
-    # skip overlap checks between two link-label texts.
+    # Exception: link-line speed labels (↑/↓ throughput values) are placed by
+    # Zabbix at line midpoints — their positions are not under our layout control,
+    # so overlaps between two speed labels on parallel links are acceptable.
+    _speed_re = re.compile(r"[↑↓]")
+
     for i in range(len(texts)):
         for j in range(i + 1, len(texts)):
-            if labels[i].startswith("↑") and labels[j].startswith("↑"):
-                continue
+            if _speed_re.search(labels[i]) and _speed_re.search(labels[j]):
+                continue  # both are link-speed labels; Zabbix places them, not us
             assert not _overlaps(texts[i], texts[j]), (
                 f"Map '{name}': labels overlap — {labels[i]!r} overlaps {labels[j]!r}"
             )
