@@ -198,3 +198,28 @@ def test_rule_registered_in_registry() -> None:
 
     assert "initial_placement" in RULES
     assert RULES["initial_placement"] is InitialPlacementRule
+
+
+def test_params_rejects_unknown_grouping_field() -> None:
+    """Typo in grouping_field_path is caught at config-load time."""
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError, match="Unknown EnrichedHost field"):
+        InitialPlacementParams(grouping_field_path=["citi"])  # typo
+
+
+def test_params_rejects_unknown_fallback_field() -> None:
+    """Typo in fallback_to_parent_fields is caught at config-load time."""
+    from pydantic import ValidationError
+
+    with pytest.raises(ValidationError):
+        InitialPlacementParams(fallback_to_parent_fields=["wrong_field"])
+
+
+def test_params_accepts_all_known_fields() -> None:
+    """All known EnrichedHost semantic fields are accepted by the validator."""
+    p = InitialPlacementParams(
+        grouping_field_path=["location", "city", "role", "segment"],
+        fallback_to_parent_fields=["segment"],
+    )
+    assert p.grouping_field_path == ["location", "city", "role", "segment"]

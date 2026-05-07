@@ -7,7 +7,7 @@ build_tree() function (lines ~106-145 of builder/graph.py).
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from zabbix_automap.contracts import (
     EnrichedHost,
@@ -16,6 +16,18 @@ from zabbix_automap.contracts import (
     NodeType,
 )
 from zabbix_automap.topology.context import TopologyContext
+from zabbix_automap.topology.rules.base import coerce_params
+
+# Allowed semantic field names that can appear in grouping_field_path.
+# These match the typed fields on EnrichedHost. Module-level so other rules
+# can import it later if needed. extras.* namespaced fields are not validated
+# here — that can be a future extension.
+_KNOWN_GROUPING_FIELDS: set[str] = {
+    "location",
+    "city",
+    "role",
+    "segment",
+}
 
 
 class InitialPlacementParams(BaseModel):
@@ -25,6 +37,17 @@ class InitialPlacementParams(BaseModel):
     fallback_label: str = "Unknown"
     fallback_to_parent_fields: list[str] = Field(default_factory=list)
     gateway_roles: list[str] = Field(default_factory=lambda: ["router"])
+
+    @field_validator("grouping_field_path", "fallback_to_parent_fields")
+    @classmethod
+    def _validate_field_names(cls, v: list[str]) -> list[str]:
+        bad = [f for f in v if f not in _KNOWN_GROUPING_FIELDS]
+        if bad:
+            raise ValueError(
+                f"Unknown EnrichedHost field(s) in path: {bad}. "
+                f"Valid fields: {sorted(_KNOWN_GROUPING_FIELDS)}"
+            )
+        return v
 
 
 def _level_value(host: EnrichedHost, field: str) -> str | None:
@@ -56,22 +79,19 @@ class InitialPlacementRule:
         return len(hosts) > 0
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
-        if not isinstance(params, InitialPlacementParams):
-            raise TypeError(
-                f"initial_placement expected InitialPlacementParams, got {type(params).__name__}"
-            )
+        cfg = coerce_params(params, InitialPlacementParams, self.name)
 
-        gateway_roles = set(params.gateway_roles)
-        fallback_skip = set(params.fallback_to_parent_fields)
+        gateway_roles = set(cfg.gateway_roles)
+        fallback_skip = set(cfg.fallback_to_parent_fields)
 
         for host in ctx.hosts:
             container_id = ctx.tree.root.id
-            for field_name in params.grouping_field_path:
+            for field_name in cfg.grouping_field_path:
                 value = _level_value(host, field_name)
                 if value is None:
                     if field_name in fallback_skip:
                         continue
-                    value = params.fallback_label
+                    value = cfg.fallback_label
                 container = ctx.ensure_container(container_id, value)
                 container_id = container.id
 

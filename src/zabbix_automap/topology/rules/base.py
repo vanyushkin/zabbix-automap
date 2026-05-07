@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-from typing import Protocol, runtime_checkable
+from typing import Protocol, TypeVar, runtime_checkable
 
 from pydantic import BaseModel
 
 from zabbix_automap.contracts import EnrichedHost
 from zabbix_automap.topology.context import TopologyContext
+
+ParamsT = TypeVar("ParamsT", bound=BaseModel)
 
 
 @runtime_checkable
@@ -32,3 +34,15 @@ class TopologyRule(Protocol):
         handled by the engine (it wraps execute() in `with ctx.rule(self.name)`).
         """
         ...
+
+
+def coerce_params(params: BaseModel, expected: type[ParamsT], rule_name: str) -> ParamsT:
+    """Verify params is the expected pydantic type. Returns it typed.
+
+    Each rule's execute() should start with:
+        cfg = coerce_params(params, MyRuleParams, self.name)
+    instead of duplicating an isinstance check.
+    """
+    if not isinstance(params, expected):
+        raise TypeError(f"{rule_name} expected {expected.__name__}, got {type(params).__name__}")
+    return params

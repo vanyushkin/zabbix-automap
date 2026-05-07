@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import pytest
 from pydantic import BaseModel
 
 from zabbix_automap.contracts import EnrichedHost
 from zabbix_automap.topology.context import TopologyContext
 from zabbix_automap.topology.rules import RULES
-from zabbix_automap.topology.rules.base import TopologyRule
+from zabbix_automap.topology.rules.base import TopologyRule, coerce_params
 
 
 def test_protocol_runtime_checkable_with_stub() -> None:
@@ -79,3 +80,29 @@ def test_registry_accepts_rule_class_registration() -> None:
     finally:
         RULES.clear()
         RULES.update(original)
+
+
+def test_coerce_params_returns_typed_instance() -> None:
+    """coerce_params passes through a value matching the expected pydantic type."""
+
+    class MyParams(BaseModel):
+        x: int = 0
+
+    p = MyParams(x=5)
+    result = coerce_params(p, MyParams, "test")
+    assert result.x == 5
+    # Type narrowing: result is MyParams, not BaseModel
+    assert isinstance(result, MyParams)
+
+
+def test_coerce_params_raises_on_wrong_type() -> None:
+    """coerce_params raises TypeError when params is the wrong subclass."""
+
+    class A(BaseModel):
+        pass
+
+    class B(BaseModel):
+        pass
+
+    with pytest.raises(TypeError, match="my_rule expected A"):
+        coerce_params(B(), A, "my_rule")
