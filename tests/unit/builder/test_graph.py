@@ -211,8 +211,9 @@ def test_internet_link_lca_is_parent_container() -> None:
     assert internet_links[0].lca_node_id == "root/Russia/Moscow"
 
 
-def test_localnet_cloud_at_city_level() -> None:
-    # Two hyp containers share the same subnet → outer router → localnet stays at city level.
+def test_outer_router_links_to_hyp_containers_not_city_localnet() -> None:
+    # Two hyp containers → outer router links directly to each hyp container at city
+    # level; no city-level localnet cloud is created (localnet lives inside each hyp block).
     hosts = [
         make_host(
             "1",
@@ -242,12 +243,22 @@ def test_localnet_cloud_at_city_level() -> None:
     tree = build_tree(hosts, grouping, _conn())
     russia = next(n for n in tree.root.children if n.label == "Russia")
     moscow = next(n for n in russia.children if n.label == "Moscow")
-    localnet_nodes = [n for n in moscow.children if n.node_type == "localnet"]
-    assert len(localnet_nodes) == 1
-    assert "10.0.1.0/24" in localnet_nodes[0].label
+    # No city-level localnet clouds
+    assert not any(n.node_type == "localnet" for n in moscow.children)
+    # Router links to both hyp containers at city level with LAN item IDs
+    hyp_links = [
+        lnk
+        for lnk in tree.links
+        if lnk.source_id == "host:1"
+        and lnk.lca_node_id == moscow.id
+        and lnk.target_id.startswith("root/Russia/Moscow/")
+    ]
+    assert len(hyp_links) == 2
+    assert all(lnk.in_item_id == "201" for lnk in hyp_links)
 
 
-def test_localnet_link_from_router_at_city_level() -> None:
+def test_standalone_router_subnet_creates_city_localnet() -> None:
+    # Router with explicit host_networks but no hyp containers → city-level localnet cloud.
     hosts = [
         make_host(
             "1",

@@ -237,7 +237,13 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                     )
                 )
 
-    # ── Pass 2: Localnet at city level (outer routers only) ────────────────────
+    # ── Pass 2: Outer router connectivity ─────────────────────────────────────
+    # For each subnet the outer router serves:
+    #   • If hyp containers exist on that subnet → link router → hyp container
+    #     directly at city level (no city-level localnet cloud; the localnet
+    #     lives inside the hyp block and is handled by Pass 3).
+    #   • If no hyp containers → create a city-level localnet cloud and link
+    #     the router to it (standalone router subnet, nothing else to connect).
     if connectivity.localnet_node:
         for host in hosts:
             if not host.is_gateway:
@@ -255,29 +261,31 @@ def build_tree(  # pylint: disable=too-many-locals,too-many-branches,too-many-st
                 if lan_ip and lan_ip not in host_node.label:
                     host_node.label += f"\n{lan_ip}"
                 subnet_to_router[subnet] = (host_node, host)
-                localnet_city = _get_or_create_cloud(
-                    city_container,
-                    f"localnet:{subnet}@{city_container.id}",
-                    f"localnet\n{subnet}",
-                    "localnet",
-                )
-                links.append(
-                    TopologyLink(
-                        source_id=host_node.id,
-                        target_id=localnet_city.id,
-                        in_item_id=host.lan_in_item_id,
-                        out_item_id=host.lan_out_item_id,
-                        lca_node_id=city_container.id,
+                hyp_containers = subnet_to_unique_hyps.get(subnet, [])
+                if hyp_containers:
+                    for hyp_container in hyp_containers:
+                        links.append(
+                            TopologyLink(
+                                source_id=host_node.id,
+                                target_id=hyp_container.id,
+                                in_item_id=host.lan_in_item_id,
+                                out_item_id=host.lan_out_item_id,
+                                lca_node_id=city_container.id,
+                            )
+                        )
+                else:
+                    localnet_city = _get_or_create_cloud(
+                        city_container,
+                        f"localnet:{subnet}@{city_container.id}",
+                        f"localnet\n{subnet}",
+                        "localnet",
                     )
-                )
-                hyp_container_opt = subnet_to_hyp_container.get(subnet)
-                if hyp_container_opt is not None:
                     links.append(
                         TopologyLink(
-                            source_id=localnet_city.id,
-                            target_id=hyp_container_opt.id,
-                            in_item_id="",
-                            out_item_id="",
+                            source_id=host_node.id,
+                            target_id=localnet_city.id,
+                            in_item_id=host.lan_in_item_id,
+                            out_item_id=host.lan_out_item_id,
                             lca_node_id=city_container.id,
                         )
                     )
