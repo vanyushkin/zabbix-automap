@@ -9,9 +9,11 @@ from zabbix_automap.generator.factories.base import (
     PrimitiveFactory,
 )
 from zabbix_automap.generator.factories.router import RouterFactory
+from zabbix_automap.generator.factories.server_group import ServerGroupFactory
 
 FACTORIES: dict[str, type[PrimitiveFactory]] = {
     "router": RouterFactory,
+    "server_group": ServerGroupFactory,
 }
 
 __all__ = [
@@ -20,4 +22,5 @@ __all__ = [
     "CreatedHost",
     "FACTORIES",
     "RouterFactory",
+    "ServerGroupFactory",
 ]
