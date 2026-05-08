@@ -205,3 +205,25 @@ position the probe right next to the cloud so the visual story is unambiguous.
 A future spec may introduce `NodeType.UPLINK_PROBE` to formalise this
 pattern. Until then, operators handle it via the standard
 `role: probe` + `extras.uplink_for: <cloud-id>` convention.
+
+## Definition of done — topology follow-ups (2026-05-08)
+
+The `feat/topology-followups` branch is shippable when all of the following hold:
+
+- [ ] Every review finding from the post-refactor audit (T1–T11, L1–L7,
+      R1–R3, Z1–Z5, E1–E3, P1–P2, Q1–Q2) is closed or explicitly deferred
+      (Z5 is documentation-only).
+- [ ] `scripts/qa.sh` exits 0, including the visual smoke case.
+- [ ] `pytest --cov-fail-under=90` holds.
+- [ ] No suppressions added to source code (`# type: ignore`, `# noqa`,
+      `# pylint: disable`, `# nosec`, `# pragma: no cover` are all
+      forbidden).
+- [ ] `docs/plugins.md`, `docs/architecture.md`, `docs/contracts.md` are
+      updated to reflect:
+    - declarative rules section in `plugins.md` (Phase D),
+    - LOCALNET/INTERNET healthstate workaround in `architecture.md` (Phase G5),
+    - `NodeMetadata.kind` / `NodeMetadata.extra` / `geometry_hint`
+      conventions in `contracts.md`,
+    - `LinkVisual.metric_template` placeholder syntax in `contracts.md`.
+- [ ] Branch merged to `main` via `--no-ff`, single merge commit, worktree
+      removed.
