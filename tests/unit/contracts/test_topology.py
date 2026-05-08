@@ -125,3 +125,14 @@ class TestNodeMetadataKindExtra:
         c = NodeMetadata(kind="y", extra={"k": "v"})
         assert a == b
         assert a != c
+
+
+class TestGeometryHint:
+    def test_geometry_hint_defaults_to_none(self) -> None:
+        meta = NodeMetadata()
+        assert meta.geometry_hint is None
+
+    def test_geometry_hint_accepts_documented_values(self) -> None:
+        for value in ("bottom", "edge", "center"):
+            meta = NodeMetadata(geometry_hint=value)
+            assert meta.geometry_hint == value

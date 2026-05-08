@@ -48,6 +48,7 @@ class NodeMetadata:
     applied_rules: list[str] = field(default_factory=list)
     kind: str | None = None
     extra: dict[str, str] = field(default_factory=dict)
+    geometry_hint: str | None = None
 
 
 @dataclass

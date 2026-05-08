@@ -12,6 +12,7 @@ from unittest.mock import patch
 from zabbix_automap.contracts import (
     HierarchyNode,
     LayoutResult,
+    NodeMetadata,
     NodeType,
     RendererCapabilities,
     TopologyTree,
@@ -279,3 +280,25 @@ def test_padding_by_depth_clamps_for_deeper_levels() -> None:
         tree, _caps()
     )
     assert leaf.geometry is not None
+
+
+def test_node_with_hint_bottom_placed_below_regular_children() -> None:
+    """A non-gateway HOST node with geometry_hint='bottom' must be placed at
+    the bottom of its parent, regardless of node_type."""
+    regular = HierarchyNode(id="r1", label="r1", node_type=NodeType.HOST, metadata=NodeMetadata())
+    edge = HierarchyNode(
+        id="e1",
+        label="e1",
+        node_type=NodeType.HOST,
+        metadata=NodeMetadata(geometry_hint="bottom"),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="r",
+        node_type=NodeType.CONTAINER,
+        children=[regular, edge],
+    )
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(host_size=48, auto_size=True).compute(tree, _caps())
+    assert regular.geometry is not None and edge.geometry is not None
+    assert edge.geometry.y > regular.geometry.y

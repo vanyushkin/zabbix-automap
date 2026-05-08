@@ -43,6 +43,19 @@ _LEAF_TYPES: frozenset[NodeType] = frozenset(
 )
 
 
+def _is_bottom_hinted(node: ContractsHierarchyNode) -> bool:
+    """A node lays out at the bottom of its parent if it carries
+    ``geometry_hint='bottom'`` OR is a legacy ``NodeType.GATEWAY``.
+
+    The GATEWAY check is retained so existing callers without the hint
+    still get the bottom-row treatment; new producers should set
+    ``geometry_hint='bottom'`` instead.
+    """
+    if node.metadata.geometry_hint == "bottom":
+        return True
+    return node.node_type == NodeType.GATEWAY
+
+
 @dataclass
 class _Rect:
     x: int = 0
@@ -212,8 +225,8 @@ class AdaptiveLayoutAlgorithm:
         for child in node.children:
             self._compute_size(child, rects, host_size, root_max_columns, depth=depth + 1)
 
-        regular = [c for c in node.children if c.node_type != NodeType.GATEWAY]
-        gateways = [c for c in node.children if c.node_type == NodeType.GATEWAY]
+        regular = [c for c in node.children if not _is_bottom_hinted(c)]
+        gateways = [c for c in node.children if _is_bottom_hinted(c)]
         padding = self._padding_at_depth(depth)
 
         def _grid_dims(items: list[ContractsHierarchyNode]) -> tuple[int, int]:
@@ -274,8 +287,8 @@ class AdaptiveLayoutAlgorithm:
         if node.node_type in _LEAF_TYPES:
             return
 
-        regular = [c for c in node.children if c.node_type != NodeType.GATEWAY]
-        gateways = [c for c in node.children if c.node_type == NodeType.GATEWAY]
+        regular = [c for c in node.children if not _is_bottom_hinted(c)]
+        gateways = [c for c in node.children if _is_bottom_hinted(c)]
         padding = self._padding_at_depth(depth)
         node_rect = rects[id(node)]
 

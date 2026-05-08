@@ -96,11 +96,16 @@ class InitialPlacementRule:
                 container_id = container.id
 
             role_value = _level_value(host, "role")
-            node_type = NodeType.GATEWAY if role_value in gateway_roles else NodeType.HOST
+            is_gateway = role_value in gateway_roles
+            node_type = NodeType.GATEWAY if is_gateway else NodeType.HOST
+            metadata = NodeMetadata(
+                host=host,
+                geometry_hint="bottom" if is_gateway else None,
+            )
             node = HierarchyNode(
                 id=f"host:{host.raw.host_id}",
                 label=_host_label(host),
                 node_type=node_type,
-                metadata=NodeMetadata(host=host),
+                metadata=metadata,
             )
             ctx.add_node(node, container_id)
