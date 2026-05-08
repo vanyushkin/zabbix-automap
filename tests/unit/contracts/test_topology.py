@@ -99,3 +99,37 @@ class TestTopologyTree:
         root = HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER)
         tree = TopologyTree(root=root)
         assert tree.links == []
+
+
+class TestNodeMetadataKindExtra:
+    def test_kind_defaults_to_none(self) -> None:
+        from zabbix_automap.contracts.topology import NodeMetadata
+
+        meta = NodeMetadata()
+        assert meta.kind is None
+        assert meta.extra == {}
+
+    def test_kind_and_extra_round_trip(self) -> None:
+        from zabbix_automap.contracts.topology import NodeMetadata
+
+        meta = NodeMetadata(kind="subnet_subblock", extra={"subnet": "10.0.0.0/24"})
+        assert meta.kind == "subnet_subblock"
+        assert meta.extra == {"subnet": "10.0.0.0/24"}
+
+    def test_extra_is_string_only(self) -> None:
+        from zabbix_automap.contracts.topology import NodeMetadata
+
+        # The annotation is dict[str, str]; this constructs a fresh map.
+        meta = NodeMetadata(extra={"a": "b", "c": "d"})
+        for k, v in meta.extra.items():
+            assert isinstance(k, str)
+            assert isinstance(v, str)
+
+    def test_equality_includes_kind_and_extra(self) -> None:
+        from zabbix_automap.contracts.topology import NodeMetadata
+
+        a = NodeMetadata(kind="x", extra={"k": "v"})
+        b = NodeMetadata(kind="x", extra={"k": "v"})
+        c = NodeMetadata(kind="y", extra={"k": "v"})
+        assert a == b
+        assert a != c
