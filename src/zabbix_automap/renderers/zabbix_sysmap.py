@@ -15,6 +15,7 @@ prefetch performed at construction time.
 
 from __future__ import annotations
 
+import base64
 import logging
 import string
 from collections.abc import Iterator
@@ -33,6 +34,11 @@ from zabbix_automap.contracts import (
     RenderedMap,
     RendererCapabilities,
     RenderPlan,
+)
+from zabbix_automap.renderers._assets import (
+    WAYPOINT_IMAGE_NAME,
+    WAYPOINT_SIZES,
+    waypoint_png_bytes,
 )
 
 logger = logging.getLogger(__name__)
@@ -70,6 +76,7 @@ class ZabbixSysmapRenderer:
         self._name_prefix = automap_name_prefix
         self._marker = automap_description_marker
         self._image_index: dict[str, list[tuple[int, str]]] = self._prefetch_images()
+        self._waypoint_image_ensured: bool = False
 
     def _prefetch_images(self) -> dict[str, list[tuple[int, str]]]:
         """Fetch every icon image once. Index by base name -> sorted [(size, imageid)].
@@ -101,7 +108,32 @@ class ZabbixSysmapRenderer:
                 return name, 0
         return name, 0
 
+    def _ensure_waypoint_image(self) -> None:
+        """Idempotently upload the ``Automap_Waypoint`` PNG variants.
+
+        Cached on the instance via ``_waypoint_image_ensured``: only runs once
+        per renderer life. Sizes already present in Zabbix don't trigger a
+        new ``image.create``. Called at the start of :meth:`render` so each
+        pipeline invocation pays at most one round-trip per missing variant.
+        """
+        if getattr(self, "_waypoint_image_ensured", False):
+            return
+        for size in WAYPOINT_SIZES:
+            name = f"{WAYPOINT_IMAGE_NAME}_({size})"
+            existing = self._zapi.image.get(filter={"name": name})
+            if existing:
+                continue
+            self._zapi.image.create(
+                {
+                    "name": name,
+                    "imagetype": 1,
+                    "image": base64.b64encode(waypoint_png_bytes(size)).decode("ascii"),
+                }
+            )
+        self._waypoint_image_ensured = True
+
     def render(self, plan: RenderPlan) -> RenderedMap:
+        self._ensure_waypoint_image()
         if not plan.descriptor.name.startswith(self._name_prefix):
             raise RenderError(
                 f"Map name {plan.descriptor.name!r} must start with prefix "
@@ -285,6 +317,7 @@ class ZabbixSysmapRenderer:
             "x": self._scaled(geom.x, ox, scale),
             "y": self._scaled(geom.y, oy, scale),
             "label": self._element_label(visual),
+            "label_location": visual.label_location,
             "elements": [],
         }
         if elementtype == SELEM_HOST:

@@ -606,6 +606,7 @@ def test_icon_resolution_uses_hardcoded_fallback_when_image_missing() -> None:
 def test_icon_resolution_caches_repeat_lookups() -> None:
     zapi = _zapi_with_image(image_id="77")
     renderer = ZabbixSysmapRenderer(zapi=zapi)
+    initial_calls = zapi.image.get.call_count  # 1 for prefetch
 
     h1 = _host_node(node_id="h1", host_id="1", geometry=Geometry(x=0, y=0, width=48, height=48))
     h2 = _host_node(node_id="h2", host_id="2", geometry=Geometry(x=60, y=0, width=48, height=48))
@@ -618,8 +619,16 @@ def test_icon_resolution_caches_repeat_lookups() -> None:
     )
     renderer.render(plan)
 
-    # Prefetch happens once at construction; rendering does not re-hit the API.
-    assert zapi.image.get.call_count == 1
+    # Prefetch happens once at construction; icon resolution during render
+    # does not re-hit the API. The waypoint-image ensure step issues one
+    # image.get per WAYPOINT_SIZES variant, but this is independent of the
+    # icon-resolution cache being asserted here.
+    from zabbix_automap.renderers._assets import WAYPOINT_SIZES
+
+    assert zapi.image.get.call_count == initial_calls + len(WAYPOINT_SIZES)
+    # Re-rendering does not re-issue the waypoint ensure calls.
+    renderer.render(plan)
+    assert zapi.image.get.call_count == initial_calls + len(WAYPOINT_SIZES)
 
 
 def test_dimensions_propagated_to_payload() -> None:
@@ -948,3 +957,122 @@ def test_leaf_selement_label_unchanged_when_no_metric_template() -> None:
     )
 
     assert selement["label"] == "vm-x\n10.0.0.10"
+
+
+# ─── Task 11: waypoint image upload + label_location propagation ──────────────
+
+
+def test_ensure_waypoint_image_creates_missing_sizes() -> None:
+    """All five WAYPOINT_SIZES must trigger image.create when absent."""
+    from zabbix_automap.renderers._assets import WAYPOINT_SIZES
+
+    zapi = MagicMock()
+    zapi.image.get.return_value = []
+    renderer = ZabbixSysmapRenderer(
+        zapi=zapi,
+        automap_name_prefix="x",
+        automap_description_marker="m",
+    )
+    renderer._ensure_waypoint_image()
+    assert zapi.image.create.call_count == len(WAYPOINT_SIZES)
+
+
+def test_ensure_waypoint_image_skips_existing_sizes() -> None:
+    zapi = MagicMock()
+
+    def _get_side_effect(**kwargs: Any) -> list[dict[str, str]]:
+        name = kwargs.get("filter", {}).get("name")
+        if name in ("Automap_Waypoint_(24)", "Automap_Waypoint_(48)"):
+            return [{"imageid": "1"}]
+        return []
+
+    zapi.image.get.side_effect = _get_side_effect
+    renderer = ZabbixSysmapRenderer(
+        zapi=zapi,
+        automap_name_prefix="x",
+        automap_description_marker="m",
+    )
+    renderer._ensure_waypoint_image()
+    assert zapi.image.create.call_count == 3  # 72, 96, 128
+
+
+def test_label_location_propagates_to_selement() -> None:
+    """ElementVisual.label_location is written into selement payload."""
+    geom = Geometry(x=10, y=10, width=24, height=24)
+    node = HierarchyNode(
+        id="wp:1",
+        label="",
+        node_type=NodeType.WAYPOINT,
+        geometry=geom,
+    )
+    visual = ElementVisual(
+        icon_id="Automap_Waypoint",
+        label_text="↑1Mbps\n↓2Mbps",
+        label_location=0,
+    )
+    zapi = MagicMock()
+    # Pre-seed the icon prefetch with a sized Automap_Waypoint variant so
+    # _resolve_icon returns a real imageid instead of the fallback warning.
+    zapi.image.get.return_value = [{"imageid": "img_1", "name": "Automap_Waypoint_(24)"}]
+    renderer = ZabbixSysmapRenderer(
+        zapi=zapi,
+        automap_name_prefix="x",
+        automap_description_marker="m",
+    )
+    sel = renderer._leaf_selement(
+        selementid="1",
+        node=node,
+        geom=geom,
+        visual=visual,
+        ox=0,
+        oy=0,
+        scale=1.0,
+        icon_size=24,
+    )
+    assert sel["label_location"] == 0
+
+
+def test_multi_segment_polyline_yields_separate_link_records() -> None:
+    """Each (source_id, target_id) entry in link_visuals becomes one Zabbix link.
+
+    The EdgeRouter (Tasks 8-9) emits one link_visuals entry per polyline
+    segment, so a 3-segment path renders as 3 distinct ``links`` records —
+    each with its own endpoints, label, and drawtype.
+    """
+    zapi = _zapi_with_image()
+    renderer = ZabbixSysmapRenderer(zapi=zapi)
+
+    h1 = _host_node(node_id="h1", host_id="1", geometry=Geometry(x=0, y=0, width=48, height=48))
+    wp1 = HierarchyNode(
+        id="wp1",
+        label="",
+        node_type=NodeType.WAYPOINT,
+        geometry=Geometry(x=80, y=0, width=24, height=24),
+    )
+    wp2 = HierarchyNode(
+        id="wp2",
+        label="",
+        node_type=NodeType.WAYPOINT,
+        geometry=Geometry(x=160, y=0, width=24, height=24),
+    )
+    h2 = _host_node(node_id="h2", host_id="2", geometry=Geometry(x=240, y=0, width=48, height=48))
+    plan = _plan_with(
+        children=[h1, wp1, wp2, h2],
+        element_visuals={
+            "h1": ElementVisual(icon_id="Server", label_text="h1"),
+            "wp1": ElementVisual(icon_id="Server", label_text="", label_location=0),
+            "wp2": ElementVisual(icon_id="Server", label_text="", label_location=0),
+            "h2": ElementVisual(icon_id="Server", label_text="h2"),
+        },
+        link_visuals={
+            ("h1", "wp1"): LinkVisual(label_text="seg-1", style="solid"),
+            ("wp1", "wp2"): LinkVisual(label_text="seg-2", style="solid"),
+            ("wp2", "h2"): LinkVisual(label_text="seg-3", style="solid"),
+        },
+    )
+    renderer.render(plan)
+
+    payload = _capture_payload(zapi)
+    assert len(payload["links"]) == 3
+    labels = sorted(link["label"] for link in payload["links"])
+    assert labels == ["seg-1", "seg-2", "seg-3"]
