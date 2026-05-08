@@ -53,13 +53,22 @@ def default_render_policy() -> RenderPolicyConfig:
             ),
             ElementRule(
                 name="internet_cloud",
-                match_node_type=NodeType.INTERNET,
-                visual=ElementVisualSpec(label_template="Internet"),
+                match_node_metadata_kind="internet_cloud",
+                visual=ElementVisualSpec(icon_id="Cloud", label_template="Internet"),
             ),
             ElementRule(
                 name="localnet_cloud",
-                match_node_type=NodeType.LOCALNET,
-                visual=ElementVisualSpec(label_template="${label}"),
+                match_node_metadata_kind="subnet_localnet",
+                visual=ElementVisualSpec(icon_id="Cloud", label_template="${label}"),
+            ),
+            ElementRule(
+                name="dedicated_servers_container",
+                match_node_metadata_kind="dedicated_servers",
+                visual=ElementVisualSpec(
+                    label_template="${label}",
+                    background_color="F4F0FF",
+                    border_color="9070C0",
+                ),
             ),
             ElementRule(
                 name="container",

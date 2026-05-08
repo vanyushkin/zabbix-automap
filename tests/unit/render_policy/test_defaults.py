@@ -35,6 +35,7 @@ def test_default_element_rules_present() -> None:
         "gateway_with_ip",
         "internet_cloud",
         "localnet_cloud",
+        "dedicated_servers_container",
         "container",
     }.issubset(rule_names)
 
@@ -62,8 +63,30 @@ def test_default_link_line_rule_uses_metric_template() -> None:
     assert rule.visual.metric_template == "${in}\n${out}"
 
 
-def test_default_internet_cloud_rule_label() -> None:
+def test_default_internet_cloud_rule_matches_kind() -> None:
     cfg = default_render_policy()
     rule = next(r for r in cfg.element_rules if r.name == "internet_cloud")
-    assert rule.match_node_type == NodeType.INTERNET
+    assert rule.match_node_metadata_kind == "internet_cloud"
     assert rule.visual.label_template == "Internet"
+    assert rule.visual.icon_id == "Cloud"
+
+
+def test_default_localnet_cloud_rule_matches_kind() -> None:
+    cfg = default_render_policy()
+    rule = next(r for r in cfg.element_rules if r.name == "localnet_cloud")
+    assert rule.match_node_metadata_kind == "subnet_localnet"
+
+
+def test_default_dedicated_servers_container_rule_present() -> None:
+    cfg = default_render_policy()
+    rule = next(r for r in cfg.element_rules if r.name == "dedicated_servers_container")
+    assert rule.match_node_metadata_kind == "dedicated_servers"
+    assert rule.visual.background_color == "F4F0FF"
+    assert rule.visual.border_color == "9070C0"
+
+
+def test_default_dedicated_servers_rule_precedes_container_rule() -> None:
+    """dedicated_servers must match before the generic CONTAINER fallback."""
+    cfg = default_render_policy()
+    names = [r.name for r in cfg.element_rules]
+    assert names.index("dedicated_servers_container") < names.index("container")
