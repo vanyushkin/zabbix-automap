@@ -17,6 +17,7 @@ from zabbix_automap.contracts import (
     ElementVisual,
     Geometry,
     HierarchyNode,
+    ItemRef,
     LayoutResult,
     LinkVisual,
     MapDescriptor,
@@ -617,3 +618,37 @@ def test_dimensions_propagated_to_payload() -> None:
     assert payload["width"] == 1024
     assert payload["height"] == 768
     assert payload["name"] == "automap-test"
+
+
+class TestRenderLinkLabel:
+    def test_metric_template_substitutes_zabbix_macros(self) -> None:
+        in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[eth0]")
+        out_ref = ItemRef(item_id="2", technical_host="h1", key="net.if.out[eth0]")
+        visual = LinkVisual(
+            label_text="",
+            style="solid",
+            in_metric=in_ref,
+            out_metric=out_ref,
+            metric_template="${in}\n${out}",
+        )
+        label = ZabbixSysmapRenderer._link_label(visual)
+        assert "{?last(/h1/net.if.in[eth0])}" in label
+        assert "{?last(/h1/net.if.out[eth0])}" in label
+        assert "\n" in label
+
+    def test_literal_label_when_no_metric_template(self) -> None:
+        visual = LinkVisual(label_text="my label", style="solid")
+        assert ZabbixSysmapRenderer._link_label(visual) == "my label"
+
+    def test_metric_template_with_only_in_metric(self) -> None:
+        in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[eth0]")
+        visual = LinkVisual(
+            label_text="",
+            style="solid",
+            in_metric=in_ref,
+            out_metric=None,
+            metric_template="${in}\n${out}",
+        )
+        label = ZabbixSysmapRenderer._link_label(visual)
+        assert "{?last(/h1/net.if.in[eth0])}" in label
+        assert "{?last(/h1/net.if.in[eth0])}\n" in label

@@ -75,7 +75,11 @@ def default_render_policy() -> RenderPolicyConfig:
             LinkRule(
                 name="link_line_speed",
                 match_label_placement=LabelPlacement.LINK_LINE,
-                visual=LinkVisualSpec(label_template="${speed}", style="solid"),
+                visual=LinkVisualSpec(
+                    label_template="",
+                    style="solid",
+                    metric_template="${in}\n${out}",
+                ),
             ),
             LinkRule(
                 name="node_label_no_link_text",

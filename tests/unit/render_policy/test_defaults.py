@@ -55,10 +55,11 @@ def test_default_link_rules_cover_label_placements() -> None:
     assert LabelPlacement.NONE in placements
 
 
-def test_default_link_line_rule_uses_speed_template() -> None:
+def test_default_link_line_rule_uses_metric_template() -> None:
     cfg = default_render_policy()
     rule = next(r for r in cfg.link_rules if r.match_label_placement == LabelPlacement.LINK_LINE)
-    assert rule.visual.label_template == "${speed}"
+    assert rule.visual.label_template == ""
+    assert rule.visual.metric_template == "${in}\n${out}"
 
 
 def test_default_internet_cloud_rule_label() -> None:

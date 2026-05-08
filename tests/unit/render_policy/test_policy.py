@@ -3,6 +3,11 @@
 from __future__ import annotations
 
 from tests.fixtures.enriched_hosts import build_enriched
+from zabbix_automap.config.render_policy import (
+    LinkRule,
+    LinkVisualSpec,
+    RenderPolicyConfig,
+)
 from zabbix_automap.contracts import (
     Geometry,
     HierarchyNode,
@@ -224,8 +229,10 @@ def test_link_line_placement_renders_speed_expression() -> None:
     tree = TopologyTree(root=root, links=[link])
     plan = RenderPolicy(default_render_policy(), _caps()).build_plan(_layout(tree), "m")
     visual = plan.link_visuals[("gw:1", "internet:0")]
-    assert "{?last(/gw-01/net.if.in[eth0])}" in visual.label_text
-    assert "{?last(/gw-01/net.if.out[eth0])}" in visual.label_text
+    # Backend-specific macros now materialise in the renderer, not RenderPolicy.
+    assert visual.in_metric == in_ref
+    assert visual.out_metric == out_ref
+    assert visual.metric_template == "${in}\n${out}"
     assert visual.style == "solid"
 
 
@@ -283,8 +290,6 @@ def test_custom_automap_marker_propagated() -> None:
 
 def test_link_visual_has_no_match_returns_default() -> None:
     # Build a policy with NO link rules, link should get default empty/solid.
-    from zabbix_automap.config.render_policy import RenderPolicyConfig
-
     cfg = RenderPolicyConfig()
     src = HierarchyNode(id="a", label="a", node_type=NodeType.HOST, children=[])
     dst = HierarchyNode(id="b", label="b", node_type=NodeType.HOST, children=[])
@@ -319,3 +324,71 @@ def test_link_with_missing_endpoint_is_skipped() -> None:
     tree = TopologyTree(root=root, links=[link])
     plan = RenderPolicy(default_render_policy(), _caps()).build_plan(_layout(tree), "m")
     assert plan.link_visuals == {}
+
+
+class TestStructuredLinkVisual:
+    def test_link_visual_carries_metrics_and_template(self) -> None:
+        config = RenderPolicyConfig(
+            link_rules=[
+                LinkRule(
+                    name="speed_link",
+                    match_label_placement=LabelPlacement.LINK_LINE,
+                    visual=LinkVisualSpec(
+                        label_template="",
+                        style="solid",
+                        metric_template="${in}\n${out}",
+                    ),
+                )
+            ]
+        )
+        caps = RendererCapabilities(
+            supports_nested_maps=False,
+            supports_link_labels=True,
+            supports_macros_in_labels=True,
+            max_elements_per_map=500,
+            supports_dynamic_metrics=True,
+            supports_explicit_layout=True,
+        )
+        policy = RenderPolicy(config, capabilities=caps)
+        in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[eth0]")
+        out_ref = ItemRef(item_id="2", technical_host="h1", key="net.if.out[eth0]")
+        link = TopologyLink(
+            source_id="a",
+            target_id="b",
+            lca_node_id="root",
+            in_metric=in_ref,
+            out_metric=out_ref,
+            label_placement=LabelPlacement.LINK_LINE,
+        )
+        src = HierarchyNode(id="a", label="a", node_type=NodeType.HOST)
+        tgt = HierarchyNode(id="b", label="b", node_type=NodeType.HOST)
+        visual = policy._link_visual(link, src, tgt)
+        assert visual.in_metric == in_ref
+        assert visual.out_metric == out_ref
+        assert visual.metric_template == "${in}\n${out}"
+        assert visual.label_text == ""
+
+    def test_link_visual_without_metrics_has_empty_template(self) -> None:
+        caps = RendererCapabilities(
+            supports_nested_maps=False,
+            supports_link_labels=True,
+            supports_macros_in_labels=True,
+            max_elements_per_map=500,
+            supports_dynamic_metrics=True,
+            supports_explicit_layout=True,
+        )
+        policy = RenderPolicy(RenderPolicyConfig(), capabilities=caps)
+        link = TopologyLink(
+            source_id="a",
+            target_id="b",
+            lca_node_id="root",
+            in_metric=None,
+            out_metric=None,
+            label_placement=LabelPlacement.NONE,
+        )
+        src = HierarchyNode(id="a", label="a", node_type=NodeType.HOST)
+        tgt = HierarchyNode(id="b", label="b", node_type=NodeType.HOST)
+        visual = policy._link_visual(link, src, tgt)
+        assert visual.in_metric is None
+        assert visual.out_metric is None
+        assert visual.metric_template == ""

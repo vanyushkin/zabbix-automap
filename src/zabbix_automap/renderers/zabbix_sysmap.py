@@ -16,6 +16,7 @@ caches per (name, size) pair.
 from __future__ import annotations
 
 import logging
+import string
 from collections.abc import Iterator
 from typing import Any
 
@@ -269,8 +270,26 @@ class ZabbixSysmapRenderer:
         return {
             "selementid1": src,
             "selementid2": tgt,
-            "label": visual.label_text,
+            "label": ZabbixSysmapRenderer._link_label(visual),
         }
+
+    @staticmethod
+    def _link_label(visual: LinkVisual) -> str:
+        if visual.metric_template:
+            in_macro = (
+                f"{{?last(/{visual.in_metric.technical_host}/{visual.in_metric.key})}}"
+                if visual.in_metric is not None
+                else ""
+            )
+            out_macro = (
+                f"{{?last(/{visual.out_metric.technical_host}/{visual.out_metric.key})}}"
+                if visual.out_metric is not None
+                else ""
+            )
+            return string.Template(visual.metric_template).safe_substitute(
+                {"in": in_macro, "out": out_macro}
+            )
+        return visual.label_text
 
     def _resolve_icon(self, icon_name: str, size: int) -> str:
         """Return the Zabbix imageid for an icon name, cached per (name, size).
