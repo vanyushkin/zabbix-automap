@@ -82,6 +82,7 @@ from zabbix_automap.renderers import MapRenderer
 from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRenderer
 from zabbix_automap.sources import MonitoringSource
 from zabbix_automap.sources.base import HostQuery
+from zabbix_automap.sources.host_traffic_items import resolve_host_traffic_item_keys
 from zabbix_automap.sources.wan_items import resolve_wan_item_keys
 from zabbix_automap.sources.zabbix import ZabbixMonitoringSource
 from zabbix_automap.topology.declarative import DeclarativeRule, DeclarativeRuleSpec
@@ -96,6 +97,10 @@ logger = logging.getLogger(__name__)
 _KNOWN_SEMANTIC_FIELDS: frozenset[str] = frozenset(
     {"location", "city", "role", "segment", "clients", "networks"}
 )
+
+# Roles whose hosts receive LAN-interface item prefetch (vm, server, hypervisor).
+# Routers are excluded: they are handled by ``_prefetch_wan_items`` instead.
+_HOST_TRAFFIC_ROLES: frozenset[str] = frozenset({"vm", "server", "hypervisor"})
 
 # Exception types we treat as "expected, isolate per-map" failures during
 # the per-client / admin / unscoped render loop. Backend transport errors
@@ -359,6 +364,7 @@ class Pipeline:
         raw = source.fetch_hosts(HostQuery())
         enriched = enricher.enrich(raw)
         enriched = self._prefetch_wan_items(enriched, source)
+        enriched = self._prefetch_host_traffic_items(enriched, source)
 
         rendered: list[RenderedMap] = []
         errors: list[str] = []
@@ -452,6 +458,64 @@ class Pipeline:
             )
             new_extras: dict[str, ResolvedField[object]] = dict(h.extras)
             new_extras["wan_items"] = wan_field
+            new_enriched.append(dc_replace(h, extras=new_extras))
+        return new_enriched
+
+    @staticmethod
+    def _prefetch_host_traffic_items(
+        enriched: list[EnrichedHost],
+        source: MonitoringSource,
+    ) -> list[EnrichedHost]:
+        """Fetch eth0 in/out items for non-router hosts, populate extras.
+
+        Mirrors ``_prefetch_wan_items`` but targets vm/server/hypervisor roles
+        (the producers of NODE-placement one-hop links). Failures (auth,
+        network) leave the extras unset and downstream stamping silently skips
+        those hosts — same pattern as ``wan_items``.
+        """
+        per_host_keys: dict[str, tuple[str, str]] = {}
+        all_keys: set[str] = set()
+        for h in enriched:
+            if h.role is None or h.role.value not in _HOST_TRAFFIC_ROLES:
+                continue
+            in_key, out_key = resolve_host_traffic_item_keys(h)
+            per_host_keys[h.raw.host_id] = (in_key, out_key)
+            all_keys.update({in_key, out_key})
+        if not per_host_keys:
+            return enriched
+
+        try:
+            items_by_host = source.fetch_items(
+                host_ids=list(per_host_keys.keys()),
+                key_prefixes=sorted(all_keys),
+            )
+        except (APIRequestError, ProcessingError, OSError) as exc:
+            logger.warning("host traffic item prefetch failed: %s", exc)
+            return enriched
+
+        new_enriched: list[EnrichedHost] = []
+        for h in enriched:
+            keys = per_host_keys.get(h.raw.host_id)
+            if keys is None:
+                new_enriched.append(h)
+                continue
+            in_key, out_key = keys
+            host_items = items_by_host.get(h.raw.host_id, [])
+            in_item = next((i for i in host_items if i.key == in_key), None)
+            out_item = next((i for i in host_items if i.key == out_key), None)
+            if in_item is None or out_item is None:
+                new_enriched.append(h)
+                continue
+            in_ref = ItemRef(item_id=in_item.item_id, technical_host=h.raw.technical_name, key=in_key)
+            out_ref = ItemRef(item_id=out_item.item_id, technical_host=h.raw.technical_name, key=out_key)
+            rf: ResolvedField[object] = ResolvedField[object](
+                value=(in_ref, out_ref),
+                source="zabbix.fetch_items",
+                confidence=1.0,
+                detail=f"host traffic prefetch for {h.raw.host_id}",
+            )
+            new_extras: dict[str, ResolvedField[object]] = dict(h.extras)
+            new_extras["host_traffic_items"] = rf
             new_enriched.append(dc_replace(h, extras=new_extras))
         return new_enriched
 

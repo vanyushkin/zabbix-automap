@@ -616,3 +616,69 @@ def test_pipeline_prefetches_wan_items_for_routers() -> None:
     in_ref, out_ref = refs
     assert isinstance(in_ref, ItemRef) and in_ref.key == "net.if.in[eth0]"
     assert isinstance(out_ref, ItemRef) and out_ref.key == "net.if.out[eth0]"
+
+
+def test_prefetch_host_traffic_items_populates_extras_for_vms() -> None:
+    """Pipeline prefetches eth0 in/out items for vm/server/hypervisor hosts
+    and stores ``(in_ref, out_ref)`` in ``extras['host_traffic_items']``."""
+    from zabbix_automap.contracts import EnrichedHost, HostItem, ResolvedField
+    from zabbix_automap.pipeline import Pipeline
+    from zabbix_automap.sources._testing import FakeMonitoringSource
+    from tests.fixtures.monitoring import build_facts
+
+    raw = build_facts(
+        host_id="1",
+        technical_name="vm-x",
+        macros={"{$AUTOMAP_HOST_IF}": "eth0"},
+        items=[
+            HostItem(item_id="11", key="net.if.in[eth0]", units="bps"),
+            HostItem(item_id="12", key="net.if.out[eth0]", units="bps"),
+        ],
+    )
+    vm = EnrichedHost(
+        raw=raw,
+        location=None,
+        city=None,
+        role=ResolvedField(value="vm", source="t", confidence=1.0),
+        segment=None,
+        clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),
+        networks=ResolvedField(value=[], source="t", confidence=1.0),
+        peers=ResolvedField(value=frozenset(), source="t", confidence=1.0),
+    )
+    src = FakeMonitoringSource(hosts=[raw])
+
+    out = Pipeline._prefetch_host_traffic_items([vm], src)
+
+    assert "host_traffic_items" in out[0].extras
+    pair = out[0].extras["host_traffic_items"].value
+    assert isinstance(pair, tuple)
+    in_ref, out_ref = pair
+    assert in_ref.item_id == "11"
+    assert in_ref.key == "net.if.in[eth0]"
+    assert out_ref.item_id == "12"
+    assert out_ref.key == "net.if.out[eth0]"
+
+
+def test_prefetch_host_traffic_items_skips_routers() -> None:
+    """Routers already get refs via ``_prefetch_wan_items`` — must not double-stamp."""
+    from zabbix_automap.contracts import EnrichedHost, ResolvedField
+    from zabbix_automap.pipeline import Pipeline
+    from zabbix_automap.sources._testing import FakeMonitoringSource
+    from tests.fixtures.monitoring import build_facts
+
+    raw = build_facts(host_id="1", technical_name="r-x")
+    router = EnrichedHost(
+        raw=raw,
+        location=None,
+        city=None,
+        role=ResolvedField(value="router", source="t", confidence=1.0),
+        segment=None,
+        clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),
+        networks=ResolvedField(value=[], source="t", confidence=1.0),
+        peers=ResolvedField(value=frozenset(), source="t", confidence=1.0),
+    )
+    src = FakeMonitoringSource(hosts=[raw])
+
+    out = Pipeline._prefetch_host_traffic_items([router], src)
+
+    assert "host_traffic_items" not in out[0].extras
