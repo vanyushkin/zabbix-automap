@@ -39,7 +39,7 @@ fi
 case "$SUBCMD" in
     unit)
         echo "==> pytest tests/unit/"
-        .venv/bin/pytest tests/unit/ -v "$@"
+        .venv/bin/pytest tests/unit/ "$@"
         ;;
     integration)
         echo "==> Ensuring tests stack is up..."
@@ -47,13 +47,13 @@ case "$SUBCMD" in
         echo "==> pytest tests/integration/ (excluding visual)"
         .venv/bin/pytest tests/integration/ \
             --ignore=tests/integration/test_visual.py \
-            -v "$@"
+            "$@"
         ;;
     visual)
         echo "==> Ensuring tests stack is up..."
         "$ROOT/scripts/stack" up --tests
         echo "==> pytest tests/integration/test_visual.py"
-        .venv/bin/pytest tests/integration/test_visual.py -v "$@"
+        .venv/bin/pytest tests/integration/test_visual.py "$@"
         SCREENSHOTS_BASE="tests/integration/screenshots"
         LATEST_DIR="$(ls -td "$SCREENSHOTS_BASE"/[0-9]* 2>/dev/null | head -1 || true)"
         if [ -n "$LATEST_DIR" ] && ls "$LATEST_DIR"/*.png 2>/dev/null | head -1 > /dev/null; then

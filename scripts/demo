@@ -33,7 +33,7 @@ while [[ $# -gt 0 ]]; do
                       METRICS_SEED="$2";               shift 2 ;;
         --no-cleanup) NO_CLEANUP=1;                    shift   ;;
         --keep-stack) KEEP_STACK=1;                    shift   ;;
-        -h|--help)    sed -n '2,/^set -euo pipefail$/p' "$0" | sed 's/^# //; s/^#$//'; exit 0 ;;
+        -h|--help)    sed -n '2,/^set -euo pipefail$/{/^set -euo pipefail$/!p;}' "$0" | sed 's/^# //; s/^#$//'; exit 0 ;;
         *)            echo "ERROR: unknown flag: $1" >&2; exit 1 ;;
     esac
 done
