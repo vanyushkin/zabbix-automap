@@ -28,12 +28,9 @@ class ZabbixMonitoringSource:
             "selectInventory": "extend",
             "selectTags": ["tag", "value"],
             "selectMacros": ["macro", "value"],
-            # Template-inherited macros (e.g. {$AUTOMAP_HOST_IF}=ens5 set
-            # once on a Linux template and inherited by every host) must
-            # surface in RawHostFacts.macros so resolvers like
-            # resolve_host_traffic_item_keys see them. Host-level macros
-            # take precedence in the merge below per Zabbix semantics.
-            "selectInheritedMacros": ["macro", "value"],
+            # Linked-template ids per host so we can pull template-inherited
+            # macros separately and merge them into RawHostFacts.macros.
+            "selectParentTemplates": ["templateid"],
             "selectInterfaces": ["ip", "main", "type"],
             "selectHostGroups": ["name"],
             "output": ["hostid", "host", "name"],
@@ -57,9 +54,66 @@ class ZabbixMonitoringSource:
                 get_kwargs["tags"] = tag_filters
 
         raw_hosts: list[dict[str, Any]] = self._zapi.host.get(**get_kwargs)
-        return [self._to_facts(h) for h in raw_hosts]
+        # Template-inherited macros (e.g. {$AUTOMAP_HOST_IF}=ens5 set on a
+        # Linux template and inherited by every linked host) are NOT returned
+        # by host.get's selectMacros — Zabbix only includes host-level entries
+        # there. Walk parentTemplates and pull each template's macros via
+        # usermacro.get so resolvers like resolve_host_traffic_item_keys see
+        # them through RawHostFacts.macros.
+        host_template_ids: dict[str, list[str]] = {}
+        all_template_ids: set[str] = set()
+        for h in raw_hosts:
+            tids = [str(t["templateid"]) for t in h.get("parentTemplates", [])]
+            host_template_ids[str(h["hostid"])] = tids
+            all_template_ids.update(tids)
+        template_macros = self._fetch_template_macros(sorted(all_template_ids))
 
-    def _to_facts(self, h: dict[str, Any]) -> RawHostFacts:
+        return [
+            self._to_facts(
+                h,
+                self._merge_template_macros(host_template_ids, template_macros, str(h["hostid"])),
+            )
+            for h in raw_hosts
+        ]
+
+    def _fetch_template_macros(self, template_ids: list[str]) -> dict[str, dict[str, str]]:
+        """Return ``{template_id: {macro: value}}`` for every requested template.
+
+        In Zabbix's data model templateid IS a hostid for ``usermacro.get`` —
+        passing the linked-template ids returns those templates' user macros
+        directly, which is what gets inherited by linked hosts.
+        """
+        if not template_ids:
+            return {}
+        raw: list[dict[str, Any]] = self._zapi.usermacro.get(
+            hostids=template_ids,
+            output=["hostid", "macro", "value"],
+        )
+        result: dict[str, dict[str, str]] = {}
+        for entry in raw:
+            tid = str(entry["hostid"])
+            result.setdefault(tid, {})[str(entry["macro"])] = str(entry["value"])
+        return result
+
+    @staticmethod
+    def _merge_template_macros(
+        host_templates: dict[str, list[str]],
+        template_macros: dict[str, dict[str, str]],
+        host_id: str,
+    ) -> dict[str, str]:
+        """Aggregate macros across every template linked to ``host_id``.
+
+        Templates are merged in their parentTemplates order; when two
+        templates define the same macro the last one wins. Recursive
+        template-of-template inheritance is not chased — direct parents
+        cover the common deployment shape.
+        """
+        result: dict[str, str] = {}
+        for tid in host_templates.get(host_id, []):
+            result.update(template_macros.get(tid, {}))
+        return result
+
+    def _to_facts(self, h: dict[str, Any], inherited_macros: dict[str, str]) -> RawHostFacts:
         interfaces = [
             HostInterface(
                 name=str(i.get("type", "")),
@@ -75,11 +129,10 @@ class ZabbixMonitoringSource:
         for tag_obj in h.get("tags", []):
             tags.setdefault(tag_obj["tag"], []).append(tag_obj["value"])
 
-        # Merge template-inherited macros first, then host-level so host
-        # values override the inherited defaults (Zabbix host > template).
-        inherited = {m["macro"]: m["value"] for m in h.get("inheritedMacros", [])}
+        # Template-inherited macros provide the defaults; host-level entries
+        # override them per Zabbix semantics (host > template).
         host_level = {m["macro"]: m["value"] for m in h.get("macros", [])}
-        macros = {**inherited, **host_level}
+        macros = {**inherited_macros, **host_level}
         groups = [g["name"] for g in h.get("hostgroups", [])]
 
         return RawHostFacts(
