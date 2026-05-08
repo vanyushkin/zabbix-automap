@@ -18,7 +18,6 @@ class MetricStampingParams(BaseModel):
     """YAML-configurable knobs."""
 
     extras_key: str = "wan_items"
-    metric_template: str = "${in}\n${out}"
 
 
 def _wan_items_pair(host: EnrichedHost, extras_key: str) -> tuple[ItemRef, ItemRef] | None:
@@ -67,3 +66,5 @@ class MetricStampingRule:
                 continue
             link.in_metric = in_ref
             link.out_metric = out_ref
+            if self.name not in link.applied_rules:
+                link.applied_rules.append(self.name)

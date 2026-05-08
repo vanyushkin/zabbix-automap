@@ -141,3 +141,12 @@ def test_metric_stamping_skips_when_link_missing() -> None:
     # No :wan node, no link. The rule must not raise.
     MetricStampingRule().execute(ctx, MetricStampingParams())
     assert ctx.tree.links == []
+
+
+def test_metric_stamping_records_provenance() -> None:
+    h = _router_with_extras(with_items=True)
+    ctx = _ctx_with_router_and_wan(h)
+    MetricStampingRule().execute(ctx, MetricStampingParams())
+    link = ctx.find_link("host:100", "internet:Moscow:wan")
+    assert link is not None
+    assert "metric_stamping" in link.applied_rules
