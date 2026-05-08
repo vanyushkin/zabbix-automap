@@ -168,7 +168,7 @@ When you hit a tool that seems wrong:
 
 ## QA gates
 
-`scripts/qa.sh` is the source of truth for "is this branch shippable?". It
+`scripts/qa` is the source of truth for "is this branch shippable?". It
 runs, in order:
 
 ```
@@ -183,7 +183,7 @@ deptry src/
 pytest -q --cov=zabbix_automap --cov-fail-under=90
 ```
 
-All must pass before merging. `scripts/check.sh` runs the fast subset
+All must pass before merging. `scripts/qa quick` runs the fast subset
 (lint + mypy + unit tests) for inner-loop development.
 
 `--cov-fail-under=90` means 90% line coverage across the whole package.

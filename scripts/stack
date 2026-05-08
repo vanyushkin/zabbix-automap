@@ -1,0 +1,136 @@
+#!/usr/bin/env bash
+# Manage the local Zabbix Docker stacks.
+#
+# Two physical stacks (never collide):
+#   demo   port 8080  project zabbix-automap-demo   docker-compose.demo.yml
+#   tests  port 8081  project zabbix-automap-tests  docker-compose.test.yml
+#
+# Usage:
+#   scripts/stack up                  # demo stack
+#   scripts/stack up --tests          # tests stack
+#   scripts/stack down [--tests]
+#   scripts/stack status              # both stacks
+#   scripts/stack reset [--tests]     # down + up (drops volumes)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+if ! command -v docker &> /dev/null; then
+    echo "ERROR: docker not found. Install Docker Desktop." >&2
+    exit 1
+fi
+
+# ── Subcommand parsing ────────────────────────────────────────────────────────
+SUBCMD="${1:-}"
+case "$SUBCMD" in
+    up|down|status|reset) shift ;;
+    -h|--help|"") cat <<USAGE
+scripts/stack — manage demo (8080) and tests (8081) Zabbix Docker stacks
+
+Subcommands:
+  up         bring up the stack (idempotent — exit 0 if already healthy)
+  down       stop and remove the stack (drops volumes)
+  status     show both stacks regardless of --tests
+  reset      down + up (forces a clean rebuild)
+
+Flags:
+  --tests    operate on the tests stack (8081) instead of demo (8080)
+USAGE
+        exit 0 ;;
+    *) echo "ERROR: unknown subcommand: $SUBCMD" >&2; exit 1 ;;
+esac
+
+USE_TESTS=0
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --tests) USE_TESTS=1; shift ;;
+        *) echo "ERROR: unknown flag: $1" >&2; exit 1 ;;
+    esac
+done
+
+if [ "$USE_TESTS" -eq 1 ]; then
+    PROJECT="zabbix-automap-tests"
+    COMPOSE="docker-compose.test.yml"
+    PORT=8081
+    LABEL="tests"
+else
+    PROJECT="zabbix-automap-demo"
+    COMPOSE="docker-compose.demo.yml"
+    PORT=8080
+    LABEL="demo"
+fi
+
+API_URL="http://localhost:${PORT}/api_jsonrpc.php"
+
+# ── Helpers ───────────────────────────────────────────────────────────────────
+_is_healthy() {
+    curl -sf -X POST -H 'Content-Type: application/json' \
+        -d '{"jsonrpc":"2.0","method":"apiinfo.version","id":1,"params":{}}' \
+        "$API_URL" 2>/dev/null | grep -q '"result"'
+}
+
+_wait_until_ready() {
+    local deadline=$((SECONDS + 300))
+    while [ $SECONDS -lt $deadline ]; do
+        if _is_healthy; then return 0; fi
+        printf "."
+        sleep 2
+    done
+    echo ""
+    echo "ERROR: ${LABEL} stack did not become ready within 300s." >&2
+    return 1
+}
+
+_compose() {
+    docker compose -p "$PROJECT" -f "$COMPOSE" "$@"
+}
+
+# ── Subcommand bodies ─────────────────────────────────────────────────────────
+do_up() {
+    if _is_healthy; then
+        echo "${LABEL} stack already up (port ${PORT})."
+        return 0
+    fi
+    echo "==> Starting ${LABEL} stack..."
+    _compose up -d
+    echo -n "==> Waiting for ${LABEL} API at ${API_URL} "
+    _wait_until_ready
+    echo ""
+    echo "==> ${LABEL} ready at http://localhost:${PORT}  (Admin / zabbix)"
+}
+
+do_down() {
+    if ! docker ps --filter "name=^${PROJECT}-" --format '{{.Names}}' | grep -q .; then
+        echo "${LABEL} stack already down."
+        return 0
+    fi
+    echo "==> Stopping ${LABEL} stack..."
+    _compose down -v
+    echo "==> ${LABEL} stack stopped."
+}
+
+do_status() {
+    for tuple in "demo:zabbix-automap-demo:8080" "tests:zabbix-automap-tests:8081"; do
+        IFS=":" read -r tlabel tproject tport <<< "$tuple"
+        if curl -sf -X POST -H 'Content-Type: application/json' \
+            -d '{"jsonrpc":"2.0","method":"apiinfo.version","id":1,"params":{}}' \
+            "http://localhost:${tport}/api_jsonrpc.php" 2>/dev/null | grep -q '"result"'; then
+            printf "%-6s (%d): up\n" "$tlabel" "$tport"
+        else
+            printf "%-6s (%d): down\n" "$tlabel" "$tport"
+        fi
+    done
+}
+
+do_reset() {
+    do_down
+    do_up
+}
+
+case "$SUBCMD" in
+    up) do_up ;;
+    down) do_down ;;
+    status) do_status ;;
+    reset) do_reset ;;
+esac

@@ -36,9 +36,10 @@ from zabbix_automap.contracts import HypervisorClusterPrimitive, RouterPrimitive
 
 _PROJECT_ROOT = Path(__file__).parents[2]
 _COMPOSE_FILE = str(_PROJECT_ROOT / "docker-compose.test.yml")
+_COMPOSE_PROJECT = "zabbix-automap-tests"
 _READY_TIMEOUT = 300
 
-ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8080")
+ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8081")
 ZABBIX_USER = os.getenv("ZABBIX_USER", "Admin")
 ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 ZABBIX_TOKEN = os.getenv("ZABBIX_TOKEN")
@@ -70,22 +71,45 @@ def _wait_until_ready(url: str, timeout: int) -> None:
     raise RuntimeError(f"Zabbix not ready after {timeout}s at {url}")
 
 
+def _is_healthy(url: str, timeout_s: float = 1.0) -> bool:
+    """One-shot health probe (no retries). Returns True iff Zabbix API responds."""
+    payload = json.dumps({"jsonrpc": "2.0", "method": "apiinfo.version", "id": 1, "params": {}})
+    data = payload.encode()
+    try:
+        req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout_s) as resp:
+            body: object = json.loads(resp.read())
+            return isinstance(body, dict) and "result" in body
+    except (OSError, json.JSONDecodeError, ValueError):
+        return False
+
+
 @pytest.fixture(scope="session")
 def zabbix_stack() -> Generator[None, None, None]:
-    """Bring up the Docker Zabbix stack for the test session.
+    """Bring up the Zabbix tests stack for the session, with cooperative reuse.
 
-    Opt-in (no longer ``autouse``): only tests that actually require Zabbix
-    request this fixture (directly or transitively via ``zapi``). Hermetic
-    integration tests — e.g. ``test_visual_smoke.py``, which uses
-    ``FakeMonitoringSource`` + ``CapturingMapRenderer`` — never trigger
-    Docker.
+    If 8081 is already healthy at fixture entry (e.g. developer ran
+    ``scripts/stack up --tests`` for fast pytest reruns), reuse it and
+    leave it running at session end. Otherwise we own the lifecycle:
+    bring it up, wait for ready, tear it down at session end.
     """
-    subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "up", "-d"], check=True)
+    health_url = f"{ZABBIX_URL}/api_jsonrpc.php"
+    if _is_healthy(health_url):
+        yield
+        return
+
+    subprocess.run(
+        ["docker", "compose", "-p", _COMPOSE_PROJECT, "-f", _COMPOSE_FILE, "up", "-d"],
+        check=True,
+    )
     try:
-        _wait_until_ready(f"{ZABBIX_URL}/api_jsonrpc.php", _READY_TIMEOUT)
+        _wait_until_ready(health_url, _READY_TIMEOUT)
         yield
     finally:
-        subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "down", "-v"], check=True)
+        subprocess.run(
+            ["docker", "compose", "-p", _COMPOSE_PROJECT, "-f", _COMPOSE_FILE, "down", "-v"],
+            check=True,
+        )
 
 
 @pytest.fixture(scope="session")

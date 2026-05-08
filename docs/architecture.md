@@ -214,7 +214,7 @@ pattern. Until then, operators handle it via the standard
       R1–R3, Z1–Z5, E1–E3, P1–P3, Q1–Q2) is closed or explicitly deferred
       (Z5 is documentation-only — workaround documented above; future spec
       may introduce `NodeType.UPLINK_PROBE`).
-- [x] `scripts/qa.sh` exits 0, including the visual smoke case.
+- [x] `scripts/qa` exits 0, including the visual smoke case.
 - [x] `pytest --cov-fail-under=90` holds (final coverage 93.30%).
 - [x] No suppressions added to source code (`# type: ignore`, `# noqa`,
       `# pylint: disable`, `# nosec`, `# pragma: no cover` are all

@@ -52,7 +52,7 @@ $EDITOR config.yaml                # set source.url + source.api_token
 For a fully self-contained demo against a local Zabbix Docker stack:
 
 ```bash
-scripts/demo.sh
+scripts/demo
 ```
 
 This brings up Zabbix, generates test infrastructure from `topology_spec`,
@@ -98,10 +98,10 @@ mirror `AppConfig` (`src/zabbix_automap/config/app.py`):
 ```bash
 .venv/bin/pytest tests/unit/                  # no Docker
 .venv/bin/pytest tests/integration/           # Docker stack auto-managed
-scripts/qa.sh                                 # full QA gate before merging
+scripts/qa                                 # full QA gate before merging
 ```
 
-`scripts/qa.sh` runs ruff + mypy + pylint + bandit + vulture + deptry +
+`scripts/qa` runs ruff + mypy + pylint + bandit + vulture + deptry +
 pip-audit + pytest (with `--cov-fail-under=90`). All gates must pass for
 a merge.
 
