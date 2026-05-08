@@ -3,7 +3,7 @@
 One-time developer script: export standard Zabbix templates, transform for
 synthetic use (agent items -> trapper), write YAML files to this directory.
 
-Prerequisites: Docker stack must be running (scripts/stack-up.sh).
+Prerequisites: Docker stack must be running (scripts/stack up).
 
 Usage:
     python src/zabbix_automap/generator/templates/export_templates.py \

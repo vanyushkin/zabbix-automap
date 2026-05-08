@@ -2,7 +2,7 @@
 
 Runs against an in-memory Pipeline (FakeMonitoringSource + CapturingMapRenderer);
 no Docker required. Heavier visual-regression coverage stays in
-``tests/integration/test_visual.py`` and is gated by ``scripts/test-visual.sh``.
+``tests/integration/test_visual.py`` and is gated by ``scripts/test visual``.
 
 This file lives under ``tests/integration/`` for organisational consistency
 with the heavier visual suite, but does NOT request the ``zabbix_stack``
