@@ -81,19 +81,18 @@ class TestServerGroupPrimitive:
         with pytest.raises(ValidationError):
             ServerGroupPrimitive.model_validate({})
 
+    def test_addressing_default_public(self) -> None:
+        p = ServerGroupPrimitive(count=3)
+        assert p.addressing == "public"
+        assert p.vpn_localnet is None
 
-def test_server_group_addressing_default_public() -> None:
-    p = ServerGroupPrimitive(count=3)
-    assert p.addressing == "public"
-    assert p.vpn_localnet is None
+    def test_addressing_explicit_private(self) -> None:
+        p = ServerGroupPrimitive(
+            count=2, addressing="private", vpn_localnet="office-net"
+        )
+        assert p.addressing == "private"
+        assert p.vpn_localnet == "office-net"
 
-
-def test_server_group_addressing_explicit_private() -> None:
-    p = ServerGroupPrimitive(count=2, addressing="private", vpn_localnet="office-net")
-    assert p.addressing == "private"
-    assert p.vpn_localnet == "office-net"
-
-
-def test_server_group_addressing_invalid_value_rejected() -> None:
-    with pytest.raises(ValueError):
-        ServerGroupPrimitive(count=1, addressing="ipv6")  # not in Literal
+    def test_invalid_addressing_rejected(self) -> None:
+        with pytest.raises(ValidationError):
+            ServerGroupPrimitive.model_validate({"count": 1, "addressing": "ipv6"})
