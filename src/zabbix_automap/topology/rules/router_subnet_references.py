@@ -1,17 +1,22 @@
-"""router.subnet_references — REFERENCE copies of outer routers per subnet.
+"""router.subnet_references — direct router→localnet links per subnet.
 
 For each subnet sub-container that holds a localnet cloud (created earlier by
-``localnet.placement``), this rule materialises a ``NodeType.REFERENCE`` copy of
-every OUTER router that serves the subnet, and links the reference to the
-localnet cloud with ``LabelPlacement.LINK_LINE`` (router→cloud convention).
+``localnet.placement``), this rule wires a DIRECT link from every OUTER router
+that serves the subnet to the cloud. "Outer" means the router is not already
+a direct child of the subnet container — single-subnet routers that
+``router.inner_placement`` moved INTO the container are skipped because
+``localnet.placement`` already linked them.
 
-"Outer" means the router is not already a direct child of the subnet
-container — single-subnet routers that ``router.inner_placement`` moved INTO
-the container are skipped because ``localnet.placement`` already linked them.
+Architectural rule: routers exist only at city level. Even when they serve
+private hypervisor networks, the link from the private-network localnet to
+the city-level router is drawn DIRECTLY, without a REFERENCE duplicate
+inside the subnet container. ``LabelPlacement.LINK_LINE`` ensures
+``metric_stamping`` can stamp LAN-side throughput refs onto the link.
 
-This makes per-subnet drill-down maps show "the router connects here" even
-when the actual router host lives at city level. Replaces the interleaved
-ref-creation logic from Pass 3 of the legacy ``builder/graph.py``.
+The rule name is historic — earlier revisions materialised
+``NodeType.REFERENCE`` copies inside the subnet, hence the ``_references``
+suffix. The reference indirection was removed once the architecture made
+the city-level router the canonical visual anchor for every link it owns.
 """
 
 from __future__ import annotations
@@ -36,14 +41,14 @@ class RouterSubnetReferencesParams(BaseModel):
 
 
 class RouterSubnetReferencesRule:
-    """Mirror outer routers as REFERENCE nodes inside each served subnet container."""
+    """Link outer (city-level) routers directly to each subnet's localnet cloud."""
 
     name: str = "router.subnet_references"
     priority: int = 240
     description: str = (
-        "Inside each subnet sub-container with a localnet cloud, create a "
-        "REFERENCE copy of any OUTER router that serves the subnet, and link "
-        "the reference to the localnet cloud"
+        "Inside each subnet sub-container with a localnet cloud, link the "
+        "OUTER (city-level) router that serves the subnet directly to the "
+        "localnet cloud"
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
@@ -80,20 +85,15 @@ class RouterSubnetReferencesRule:
                     continue
                 if ctx.get_node(router_node_id) is None:
                     continue
-                # Skip routers that don't share a tenant ancestor with the
-                # container — when two cities use the same /24, only the
-                # city-local router should be referenced into the subnet.
+                # Cross-city safety: when two cities use the same /24, only
+                # the city-local router should be linked to the subnet.
                 if not self._shares_ancestor(
                     ctx, router_node_id, container.id, cfg.tenant_ancestor_kind
                 ):
                     continue
 
-                ref = ctx.create_reference(
-                    source_id=router_node_id,
-                    parent_id=container.id,
-                )
                 ctx.add_link(
-                    source_id=ref.id,
+                    source_id=router_node_id,
                     target_id=cloud_id,
                     label_placement=LabelPlacement.LINK_LINE,
                 )

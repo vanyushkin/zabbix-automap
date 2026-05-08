@@ -1,4 +1,8 @@
-"""Unit tests for the router.subnet_references rule (Task 4.11)."""
+"""Unit tests for the router.subnet_references rule.
+
+The rule's name is historic. It now emits a DIRECT link from the city-level
+router to each subnet's localnet cloud (no REFERENCE node is created).
+"""
 
 from __future__ import annotations
 
@@ -49,7 +53,7 @@ def _empty_ctx(hosts: list[EnrichedHost]) -> TopologyContext:
 
 
 def _setup_with_priors(hosts: list[EnrichedHost]) -> TopologyContext:
-    """Run all 7 prior rules so the tree state matches what
+    """Run all 5 prior rules so the tree state matches what
     router.subnet_references expects to consume."""
     ctx = _empty_ctx(hosts)
     with ctx.rule("initial_placement"):
@@ -82,10 +86,10 @@ def test_applies_to_skips_when_no_routers() -> None:
     assert rule.applies_to([build_enriched(role="vm")]) is False
 
 
-def test_outer_router_gets_reference_inside_subnet_container() -> None:
-    """Multi-subnet outer router must get a REFERENCE inside the subnet
-    container that holds the localnet cloud, linked to the localnet.
-    Requires >=2 VMs in the subnet to trigger cloud creation."""
+def test_outer_router_directly_linked_to_localnet() -> None:
+    """City-level router serving a private subnet must get a DIRECT link to
+    that subnet's localnet cloud, with no REFERENCE duplicate inside the
+    container. Requires >=2 VMs in the subnet to trigger cloud creation."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -112,29 +116,28 @@ def test_outer_router_gets_reference_inside_subnet_container() -> None:
     parent = ctx.parent_of("host:100")
     assert parent is not None
     assert parent.id != "root/Russia/Moscow/vm/10.0.0.0%2F24"
+    nodes_before = {node.id for node in ctx.find_nodes()}
     links_before = len(ctx.tree.links)
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
     container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     cloud_id = f"localnet:{container_id}"
-    ref_id = f"ref:host:100@{container_id}"
-    ref = ctx.get_node(ref_id)
-    assert ref is not None
-    assert ref.node_type == NodeType.REFERENCE
-    ref_parent = ctx.parent_of(ref_id)
-    assert ref_parent is not None
-    assert ref_parent.id == container_id
+
+    # No REFERENCE nodes were materialised.
+    nodes_after = {node.id for node in ctx.find_nodes()}
+    assert not any(nid.startswith("ref:") for nid in nodes_after - nodes_before)
 
     new_links = ctx.tree.links[links_before:]
     by_pair = {(link.source_id, link.target_id): link for link in new_links}
-    assert (ref_id, cloud_id) in by_pair
-    assert by_pair[(ref_id, cloud_id)].label_placement == LabelPlacement.LINK_LINE
+    assert ("host:100", cloud_id) in by_pair
+    assert by_pair[("host:100", cloud_id)].label_placement == LabelPlacement.LINK_LINE
 
 
-def test_inner_router_not_duplicated() -> None:
+def test_inner_router_not_double_linked() -> None:
     """Single-subnet router that inner_placement moved into the subnet
-    container is already a direct child — no REFERENCE must be created."""
+    container is already a direct child of that container, so
+    localnet.placement already linked it — the rule must not add another."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -160,14 +163,13 @@ def test_inner_router_not_duplicated() -> None:
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
     nodes_after = {node.id for node in ctx.find_nodes()}
-    new_nodes = nodes_after - nodes_before
-    assert not any(nid.startswith("ref:") for nid in new_nodes)
+    assert nodes_before == nodes_after
     assert ctx.tree.links[links_before:] == []
 
 
-def test_multiple_subnets_get_refs() -> None:
-    """An outer router that serves two subnets, each with >=2 VMs, must get a
-    REFERENCE inside BOTH subnet containers."""
+def test_multiple_subnets_get_links() -> None:
+    """An outer router that serves two subnets, each with >=2 VMs, must be
+    linked to BOTH subnets' localnet clouds directly."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -209,20 +211,15 @@ def test_multiple_subnets_get_refs() -> None:
 
     container_a = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     container_b = "root/Russia/Moscow/vm/10.0.1.0%2F24"
-    ref_a_id = f"ref:host:100@{container_a}"
-    ref_b_id = f"ref:host:100@{container_b}"
-    assert ctx.get_node(ref_a_id) is not None
-    assert ctx.get_node(ref_b_id) is not None
-
     cloud_a = f"localnet:{container_a}"
     cloud_b = f"localnet:{container_b}"
     pairs = {(link.source_id, link.target_id) for link in ctx.tree.links}
-    assert (ref_a_id, cloud_a) in pairs
-    assert (ref_b_id, cloud_b) in pairs
+    assert ("host:100", cloud_a) in pairs
+    assert ("host:100", cloud_b) in pairs
 
 
-def test_container_without_localnet_no_ref() -> None:
-    """A container without VMs (no localnet cloud) must NOT get a router REFERENCE."""
+def test_container_without_localnet_no_link() -> None:
+    """A container without a localnet cloud must NOT receive a router link."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -238,17 +235,16 @@ def test_container_without_localnet_no_ref() -> None:
         networks=["10.0.0.0/24"],
     )
     ctx = _setup_with_priors([router, server])
-    nodes_before = {node.id for node in ctx.find_nodes()}
+    links_before = len(ctx.tree.links)
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    nodes_after = {node.id for node in ctx.find_nodes()}
-    assert not any(nid.startswith("ref:") for nid in nodes_after - nodes_before)
+    assert ctx.tree.links[links_before:] == []
 
 
-def test_non_matching_router_no_ref() -> None:
+def test_non_matching_router_no_link() -> None:
     """A router that doesn't serve the subnet of the only VM container
-    must not produce a REFERENCE there."""
+    must not produce a link there."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -264,47 +260,12 @@ def test_non_matching_router_no_ref() -> None:
         networks=["10.0.0.0/24"],
     )
     ctx = _setup_with_priors([router, vm])
+    links_before = len(ctx.tree.links)
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
-    ref_id = f"ref:host:100@{container_id}"
-    assert ctx.get_node(ref_id) is None
-
-
-def test_reference_metadata_source_node_id() -> None:
-    """The created REFERENCE node must point back to the original router
-    via metadata.source_node_id. Requires >=2 VMs to trigger cloud creation."""
-    router = build_enriched(
-        host_id="100",
-        location="Russia",
-        city="Moscow",
-        role="router",
-        networks=["10.0.0.0/24", "10.0.1.0/24"],
-    )
-    vm1 = build_enriched(
-        host_id="1",
-        location="Russia",
-        city="Moscow",
-        role="vm",
-        networks=["10.0.0.0/24"],
-    )
-    vm2 = build_enriched(
-        host_id="2",
-        location="Russia",
-        city="Moscow",
-        role="vm",
-        networks=["10.0.0.0/24"],
-    )
-    ctx = _setup_with_priors([router, vm1, vm2])
-
-    RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
-
-    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
-    ref = ctx.get_node(f"ref:host:100@{container_id}")
-    assert ref is not None
-    assert ref.node_type == NodeType.REFERENCE
-    assert ref.metadata.source_node_id == "host:100"
+    new_links = ctx.tree.links[links_before:]
+    assert all(link.source_id != "host:100" for link in new_links)
 
 
 def test_records_active_rule_in_provenance() -> None:
@@ -336,11 +297,6 @@ def test_records_active_rule_in_provenance() -> None:
     with ctx.rule(rule.name):
         rule.execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
-    ref = ctx.get_node(f"ref:host:100@{container_id}")
-    assert ref is not None
-    assert "router.subnet_references" in ref.metadata.applied_rules
-
     new_links = ctx.tree.links[links_before:]
     assert any(link.applied_rules == ["router.subnet_references"] for link in new_links)
 
@@ -356,8 +312,8 @@ def test_rejects_wrong_params_type() -> None:
 
 
 def test_custom_roles() -> None:
-    """Non-default ``gateway_role`` must drive REFERENCE
-    creation and the link to the localnet cloud (>=2 VMs required)."""
+    """Non-default ``gateway_role`` must drive the same direct router→localnet
+    link behaviour (>=2 workloads required to trigger cloud creation)."""
     edge = build_enriched(
         host_id="100",
         location="Russia",
@@ -405,19 +361,15 @@ def test_custom_roles() -> None:
     )
 
     container_id = "root/Russia/Moscow/workload/10.0.0.0%2F24"
-    ref_id = f"ref:host:100@{container_id}"
-    ref = ctx.get_node(ref_id)
-    assert ref is not None
-    assert ref.metadata.source_node_id == "host:100"
     cloud_id = f"localnet:{container_id}"
     by_pair = {(link.source_id, link.target_id): link for link in ctx.tree.links}
-    assert (ref_id, cloud_id) in by_pair
-    assert by_pair[(ref_id, cloud_id)].label_placement == LabelPlacement.LINK_LINE
+    assert ("host:100", cloud_id) in by_pair
+    assert by_pair[("host:100", cloud_id)].label_placement == LabelPlacement.LINK_LINE
 
 
-def test_reference_link_uses_link_line_placement() -> None:
-    """The link from the router REFERENCE to the localnet must use
-    ``LabelPlacement.LINK_LINE`` (router→cloud convention). Requires >=2 VMs."""
+def test_link_uses_link_line_placement() -> None:
+    """The direct router→localnet link must use ``LabelPlacement.LINK_LINE``
+    (router→cloud convention for metric labels). Requires >=2 VMs."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -444,13 +396,76 @@ def test_reference_link_uses_link_line_placement() -> None:
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
     container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
-    ref_id = f"ref:host:100@{container_id}"
     cloud_id = f"localnet:{container_id}"
     matching = [
-        link for link in ctx.tree.links if link.source_id == ref_id and link.target_id == cloud_id
+        link
+        for link in ctx.tree.links
+        if link.source_id == "host:100" and link.target_id == cloud_id
     ]
     assert len(matching) == 1
     assert matching[0].label_placement == LabelPlacement.LINK_LINE
+
+
+def test_cross_city_same_cidr_links_only_to_local_router() -> None:
+    """When two cities use the same /24, each subnet's localnet must only be
+    linked to its own city's router — not to the other city's router."""
+    router_a = build_enriched(
+        host_id="100",
+        location="Russia",
+        city="Moscow",
+        role="router",
+        networks=["10.0.0.0/24"],
+    )
+    router_b = build_enriched(
+        host_id="200",
+        location="Germany",
+        city="Frankfurt",
+        role="router",
+        networks=["10.0.0.0/24"],
+    )
+    vm_a1 = build_enriched(
+        host_id="1",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    vm_a2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    vm_b1 = build_enriched(
+        host_id="3",
+        location="Germany",
+        city="Frankfurt",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    vm_b2 = build_enriched(
+        host_id="4",
+        location="Germany",
+        city="Frankfurt",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([router_a, router_b, vm_a1, vm_a2, vm_b1, vm_b2])
+    links_before = len(ctx.tree.links)
+
+    RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
+
+    container_a = "root/Russia/Moscow/vm/10.0.0.0%2F24"
+    container_b = "root/Germany/Frankfurt/vm/10.0.0.0%2F24"
+    cloud_a = f"localnet:{container_a}"
+    cloud_b = f"localnet:{container_b}"
+
+    new_pairs = {(link.source_id, link.target_id) for link in ctx.tree.links[links_before:]}
+    assert ("host:100", cloud_a) in new_pairs
+    assert ("host:200", cloud_b) in new_pairs
+    assert ("host:100", cloud_b) not in new_pairs
+    assert ("host:200", cloud_a) not in new_pairs
 
 
 def test_rule_registered_in_registry() -> None:

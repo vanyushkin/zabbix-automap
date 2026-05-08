@@ -7,9 +7,9 @@ Stamps the matching links without making any network calls.
 
 WAN refs (eth0 / wan_if) go on the single ``router→internet:<city>:wan``
 link per router. LAN refs (eth1 / lan_if) go on every ``router→localnet:*``
-link the router is wired into — including reference-node copies created
-by ``router.subnet_references``, since the rendered selement uses the
-original host's hostid and the stamped macros resolve correctly there.
+link the router is wired into — created either by ``router.outer_connectivity``
+(per-router city-level localnets) or ``router.subnet_references``
+(direct city-level router → private subnet localnet).
 """
 
 from __future__ import annotations
@@ -74,14 +74,14 @@ class MetricStampingRule:
                 if link is not None:
                     self._stamp(link, wan_pair[0], wan_pair[1])
 
-            # LAN side — every router→localnet:* link (originals + ref copies).
+            # LAN side — every router→localnet:* link.
             lan_pair = _items_pair(h, cfg.lan_extras_key)
             if lan_pair is None:
                 continue
             for link in ctx.tree.links:
                 if link.target_id not in localnet_ids:
                     continue
-                if not self._link_belongs_to_router(link, host_id):
+                if link.source_id != host_node_id:
                     continue
                 self._stamp(link, lan_pair[0], lan_pair[1])
 
@@ -90,13 +90,3 @@ class MetricStampingRule:
         link.out_metric = out_ref
         if self.name not in link.applied_rules:
             link.applied_rules.append(self.name)
-
-    @staticmethod
-    def _link_belongs_to_router(link: TopologyLink, router_host_id: str) -> bool:
-        """A router→localnet link's source is either ``host:<id>`` or
-        ``ref:host:<id>@<parent>`` — the latter is created by
-        ``router.subnet_references`` and renders with the same hostid in
-        Zabbix sysmap, so its labels resolve to the router's items."""
-        host_prefix = f"host:{router_host_id}"
-        ref_prefix = f"ref:host:{router_host_id}"
-        return link.source_id == host_prefix or link.source_id.startswith(f"{ref_prefix}@")

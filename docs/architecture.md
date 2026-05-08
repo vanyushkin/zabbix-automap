@@ -255,8 +255,10 @@ pairs per router and stores them in `EnrichedHost.extras` as
   `_prefetch_wan_items` and stamped on `host:<id> → internet:<city>:wan`.
 - `extras['router_lan_items']` — downlink interface, populated by
   `_prefetch_router_lan_items` and stamped on every
-  `host:<id> → localnet:*` link the router serves (including the
-  `ref:host:<id>@…` copies created by `router.subnet_references`).
+  `host:<id> → localnet:*` link the router serves. Routers exist only at
+  the city level; `router.subnet_references` draws the link to a private
+  hypervisor subnet's localnet directly from the city-level router (no
+  reference duplicate inside the subnet container).
 
 A separate `extras['host_traffic_items']` holds the eth0 pair for
 non-router hosts; `host_metric_stamping` lifts those refs onto the

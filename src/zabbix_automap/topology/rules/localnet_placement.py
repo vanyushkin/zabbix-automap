@@ -3,9 +3,8 @@
 For every container that holds **at least two** VM children, this rule
 materialises a single ``NodeType.LOCALNET`` cloud beneath that container and
 links every VM into it (``LabelPlacement.NODE`` — the speed label rides on the
-VM element, not on the link line).  Containers with only one VM are skipped:
-the single-host subnet retains its direct host→router link via
-``router.subnet_references``, which is sufficient and avoids visual noise.
+VM element, not on the link line). Containers with only one VM are skipped
+so a single-host subnet doesn't grow a cloud just for visual weight.
 
 If ``router.inner_placement`` previously moved an inner router into the same
 container, the router is also linked to the localnet, but with
