@@ -51,6 +51,11 @@ def _is_bottom_hinted(node: ContractsHierarchyNode) -> bool:
     return node.node_type == NodeType.GATEWAY
 
 
+def _is_left_edge_hinted(node: ContractsHierarchyNode) -> bool:
+    """A node is left-anchored if it carries ``geometry_hint='left-edge'``."""
+    return node.metadata.geometry_hint == "left-edge"
+
+
 @dataclass
 class _Rect:
     x: int = 0
@@ -228,8 +233,10 @@ class AdaptiveLayoutAlgorithm:
         for child in node.children:
             self._compute_size(child, rects, host_size, root_max_columns, depth=depth + 1)
 
-        regular = [c for c in node.children if not _is_bottom_hinted(c)]
-        gateways = [c for c in node.children if _is_bottom_hinted(c)]
+        left_edge = [c for c in node.children if _is_left_edge_hinted(c)]
+        non_left_edge = [c for c in node.children if not _is_left_edge_hinted(c)]
+        regular = [c for c in non_left_edge if not _is_bottom_hinted(c)]
+        gateways = [c for c in non_left_edge if _is_bottom_hinted(c)]
         padding = self._padding_at_depth(depth)
 
         def _grid_dims(items: list[ContractsHierarchyNode]) -> tuple[int, int]:
@@ -259,9 +266,22 @@ class AdaptiveLayoutAlgorithm:
 
         reg_w, reg_h = _grid_dims(regular)
         gw_w, gw_h = _grid_dims(gateways)
+        left_w = max((rects[id(c)].width for c in left_edge), default=0)
+        left_h = (
+            sum(rects[id(c)].height for c in left_edge) + (len(left_edge) - 1) * padding
+            if left_edge
+            else 0
+        )
 
-        inner_w = max(reg_w, gw_w, self._min_container_width - 2 * padding)
-        inner_h = reg_h + (padding + gw_h + self._caps.label_below_icon_px if gateways else 0)
+        offset_for_left_edge = left_w + padding if left_edge else 0
+        inner_w = max(
+            reg_w + offset_for_left_edge,
+            gw_w,
+            self._min_container_width - 2 * padding,
+        )
+        inner_h = max(reg_h, left_h)
+        if gateways:
+            inner_h += padding + gw_h + self._caps.label_below_icon_px
         inner_h = max(inner_h, self._min_container_height - 2 * padding)
 
         rect.width = inner_w + 2 * padding
@@ -290,24 +310,70 @@ class AdaptiveLayoutAlgorithm:
         if node.node_type in _LEAF_TYPES:
             return
 
-        regular = [c for c in node.children if not _is_bottom_hinted(c)]
-        gateways = [c for c in node.children if _is_bottom_hinted(c)]
+        left_edge = [c for c in node.children if _is_left_edge_hinted(c)]
+        non_left_edge = [c for c in node.children if not _is_left_edge_hinted(c)]
+        regular = [c for c in non_left_edge if not _is_bottom_hinted(c)]
+        gateways = [c for c in non_left_edge if _is_bottom_hinted(c)]
         padding = self._padding_at_depth(depth)
         node_rect = rects[id(node)]
 
-        cols = self._effective_max_cols(node, len(regular), root_max_columns) if regular else 1
+        left_col_width = self._place_left_edge(rects, left_edge, node_rect, padding)
+        offset_x = left_col_width + padding if left_edge else 0
+        self._place_regular_grid(
+            node=node,
+            rects=rects,
+            regular=regular,
+            host_size=host_size,
+            root_max_columns=root_max_columns,
+            padding=padding,
+            offset_x=offset_x,
+        )
+        self._place_gateways(rects, gateways, node_rect, padding, host_size)
 
+        for child in node.children:
+            self._place_children(child, rects, host_size, root_max_columns, depth=depth + 1)
+
+    @staticmethod
+    def _place_left_edge(
+        rects: dict[int, _Rect],
+        left_edge: list[ContractsHierarchyNode],
+        node_rect: _Rect,
+        padding: int,
+    ) -> int:
+        """Stack left-edge children vertically in the leftmost column. Return their column width."""
+        cursor_y = node_rect.y + padding
+        max_w = 0
+        for child in left_edge:
+            child_rect = rects[id(child)]
+            child_rect.x = node_rect.x + padding
+            child_rect.y = cursor_y
+            max_w = max(max_w, child_rect.width)
+            cursor_y += child_rect.height + padding
+        return max_w
+
+    def _place_regular_grid(
+        self,
+        *,
+        node: ContractsHierarchyNode,
+        rects: dict[int, _Rect],
+        regular: list[ContractsHierarchyNode],
+        host_size: int,
+        root_max_columns: int | None,
+        padding: int,
+        offset_x: int,
+    ) -> None:
+        """Place non-left-edge, non-gateway children in a grid offset to the right of left_edge."""
+        node_rect = rects[id(node)]
+        cols = self._effective_max_cols(node, len(regular), root_max_columns) if regular else 1
         leaf_children = [c for c in regular if c.node_type in _LEAF_TYPES]
         max_leaf_cell_w = max(
             (self._leaf_cell_width(c, host_size) for c in leaf_children),
             default=0,
         )
-
-        cursor_x = node_rect.x + padding
+        cursor_x = node_rect.x + padding + offset_x
         cursor_y = node_rect.y + padding
         col = 0
         row_height = 0
-
         for child in regular:
             child_rect = rects[id(child)]
             if child.node_type in _LEAF_TYPES:
@@ -322,31 +388,31 @@ class AdaptiveLayoutAlgorithm:
                 row_height = max(row_height, child_rect.height)
                 col += 1
                 cursor_x += child_rect.width + padding
-
             if col >= cols:
                 col = 0
-                cursor_x = node_rect.x + padding
+                cursor_x = node_rect.x + padding + offset_x
                 cursor_y += row_height + padding
                 row_height = 0
 
-        if gateways:
-            gw_y = (
-                node_rect.y
-                + node_rect.height
-                - padding
-                - host_size
-                - self._caps.label_below_icon_px
-            )
-            total_w = sum(rects[id(g)].width for g in gateways) + padding * (len(gateways) - 1)
-            gw_x = node_rect.x + (node_rect.width - total_w) // 2
-            for gw in gateways:
-                gw_rect = rects[id(gw)]
-                gw_rect.x = gw_x
-                gw_rect.y = gw_y
-                gw_x += gw_rect.width + padding
-
-        for child in node.children:
-            self._place_children(child, rects, host_size, root_max_columns, depth=depth + 1)
+    def _place_gateways(
+        self,
+        rects: dict[int, _Rect],
+        gateways: list[ContractsHierarchyNode],
+        node_rect: _Rect,
+        padding: int,
+        host_size: int,
+    ) -> None:
+        """Place gateway-hinted children at the bottom of the parent."""
+        if not gateways:
+            return
+        gw_y = node_rect.y + node_rect.height - padding - host_size - self._caps.label_below_icon_px
+        total_w = sum(rects[id(g)].width for g in gateways) + padding * (len(gateways) - 1)
+        gw_x = node_rect.x + (node_rect.width - total_w) // 2
+        for gw in gateways:
+            gw_rect = rects[id(gw)]
+            gw_rect.x = gw_x
+            gw_rect.y = gw_y
+            gw_x += gw_rect.width + padding
 
     def _write_geometry(self, node: ContractsHierarchyNode, rects: dict[int, _Rect]) -> None:
         rect = rects[id(node)]
