@@ -67,6 +67,7 @@ topology_spec:
             - type: router
               peer_cities: ["Paris"]
               os_type: snmp
+              networks: ["10.0.0.0/24"]
             - type: hypervisor_cluster
               mode: large
               vms_per_subnet: 3
@@ -83,6 +84,7 @@ topology_spec:
           blocks:
             - type: router
               peer_cities: ["Paris"]
+              networks: ["10.0.0.0/24"]
             - type: hypervisor_cluster
               mode: small
               vms_per_subnet: 3

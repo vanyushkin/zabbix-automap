@@ -96,6 +96,7 @@ topology_spec:
             - type: router
               peer_cities: ["SPb"]
               os_type: snmp
+              networks: ["10.0.0.0/24"]
             - type: hypervisor_cluster
               mode: large
               vms_per_subnet: 5
@@ -104,6 +105,7 @@ topology_spec:
           blocks:
             - type: router
               peer_cities: ["Frankfurt"]
+              networks: ["10.0.0.0/24"]
             - type: hypervisor_cluster
               mode: small
               vms_per_subnet: 3
@@ -115,6 +117,7 @@ topology_spec:
           blocks:
             - type: router
               peer_cities: ["Moscow"]
+              networks: ["10.0.0.0/24", "10.0.1.0/24", "10.0.2.0/24", "10.0.3.0/24", "10.0.4.0/24"]
             - type: hypervisor_cluster
               mode: shared
               vms_per_subnet: 4
