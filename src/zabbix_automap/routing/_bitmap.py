@@ -39,6 +39,26 @@ class ObstacleBitmap:
             for c in range(c0, c1 + 1):
                 self._grid[r][c] = True
 
+    def mark_label_zone(
+        self,
+        *,
+        icon_x: int,
+        icon_y: int,
+        icon_w: int,
+        icon_h: int,
+        label_height: int,
+    ) -> None:
+        """Mark the rectangular label dead-zone directly below an icon.
+
+        The dead zone spans the full icon width and runs from the icon's
+        bottom edge down by ``label_height`` pixels. Treated as a hard
+        obstacle for routing AND for waypoint-label placement, ensuring
+        that no other element label may collide with this host's label.
+        """
+        self.mark_obstacle(
+            Geometry(x=icon_x, y=icon_y + icon_h, width=icon_w, height=label_height),
+        )
+
     def is_obstacle(self, x: int, y: int) -> bool:
         """Return True if the cell at pixel coordinates (x, y) is an obstacle."""
         c, r = self._cell_coords(x, y)

@@ -43,3 +43,50 @@ def test_bitmap_find_nearest_free_searches_around_obstacle() -> None:
     assert found is not None
     fx, fy = found
     assert not (180 <= fx <= 220 and 180 <= fy <= 220)
+
+
+# ---------------------------------------------------------------------------
+# mark_label_zone
+# ---------------------------------------------------------------------------
+
+
+def test_mark_label_zone_blocks_below_icon() -> None:
+    """Label zone directly below an icon must be marked as obstacle."""
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    # icon at (50, 50), 24×24, label height 16
+    bm.mark_label_zone(icon_x=50, icon_y=50, icon_w=24, icon_h=24, label_height=16)
+    # cell INSIDE label band → obstacle
+    assert bm.is_obstacle(60, 80) is True
+
+
+def test_mark_label_zone_does_not_block_above_icon() -> None:
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    bm.mark_label_zone(icon_x=50, icon_y=50, icon_w=24, icon_h=24, label_height=16)
+    # area ABOVE icon → free
+    assert bm.is_obstacle(60, 30) is False
+
+
+def test_mark_label_zone_does_not_block_well_below() -> None:
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    bm.mark_label_zone(icon_x=50, icon_y=50, icon_w=24, icon_h=24, label_height=16)
+    # icon bottom = 50+24=74; label runs 74..90; check well below at 120
+    assert bm.is_obstacle(60, 120) is False
+
+
+def test_mark_label_zone_idempotent() -> None:
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    bm.mark_label_zone(icon_x=50, icon_y=50, icon_w=24, icon_h=24, label_height=16)
+    bm.mark_label_zone(icon_x=50, icon_y=50, icon_w=24, icon_h=24, label_height=16)
+    assert bm.is_obstacle(60, 80) is True
+
+
+def test_mark_label_zone_full_width() -> None:
+    """Dead zone spans the FULL icon width."""
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    bm.mark_label_zone(icon_x=50, icon_y=50, icon_w=24, icon_h=24, label_height=16)
+    # left edge of dead zone (x=50) → obstacle
+    assert bm.is_obstacle(50, 80) is True
+    # right edge of dead zone (x=50+24-1=73) → obstacle
+    assert bm.is_obstacle(73, 80) is True
+    # outside (x=80) → free
+    assert bm.is_obstacle(80, 80) is False
