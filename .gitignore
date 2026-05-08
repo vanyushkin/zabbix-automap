@@ -52,3 +52,6 @@ Thumbs.db
 
 # Logs
 *.log
+
+# Playwright MCP plugin artifacts (interactive browser sessions)
+.playwright-mcp/

@@ -36,10 +36,12 @@ class TopologyGenerator:
         writer: MonitoringHostWriter,
         tag_prefix: str,
         factories: dict[str, type[PrimitiveFactory]] | None = None,
+        template_ids: dict[str, str] | None = None,
     ) -> None:
         self._writer = writer
         self._tag_prefix = tag_prefix
         self._factories = factories if factories is not None else FACTORIES
+        self._template_ids = template_ids or {}
 
     def generate(self, spec: TopologySpec) -> list[CreatedHost]:
         """Dispatch every block in ``spec`` to its factory.
@@ -62,6 +64,7 @@ class TopologyGenerator:
             city=city.city,
             client=client,
             tag_prefix=self._tag_prefix,
+            template_ids=self._template_ids,
         )
         results: list[CreatedHost] = []
         for primitive in city.blocks:

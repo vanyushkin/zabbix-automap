@@ -32,6 +32,12 @@ _VTYPE_FLOAT = 0
 _VTYPE_UINT = 3
 _VTYPE_TEXT = 4
 
+# Zabbix server picks up newly-created trapper items on its config-cache
+# heartbeat (~10 s by default). history.push before that returns
+# {'response': 'success'} but values are silently discarded, so we wait once
+# after item.create before the first push.
+_CONFIG_CACHE_DELAY_S = 12.0
+
 
 class MetricsPusher:
     def __init__(self, zapi: ZabbixAPI, seed: int, tag_prefix: str) -> None:
@@ -117,6 +123,11 @@ class MetricsPusher:
         if all_to_create:
             self._zapi.item.create(all_to_create)
             logger.info("Created %d metric items across %d hosts", len(all_to_create), len(hosts))
+            logger.info(
+                "Sleeping %.0fs for Zabbix to refresh config cache before first push",
+                _CONFIG_CACHE_DELAY_S,
+            )
+            time.sleep(_CONFIG_CACHE_DELAY_S)
 
     def _availability_items(self, hid: str, existing: set[str]) -> list[dict[str, Any]]:
         result: list[dict[str, Any]] = []

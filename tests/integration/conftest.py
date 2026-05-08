@@ -8,31 +8,13 @@ import urllib.error
 import urllib.request
 from collections.abc import Generator
 from pathlib import Path
+from typing import Any
 
 import pytest
+import yaml
 from zabbix_utils import ZabbixAPI
 
-from zabbix_automap.config.app import (
-    AppConfig,
-    OutputConfig,
-    RendererConfig,
-    RulesConfig,
-    SourceConfig,
-    TopologyRuleConfig,
-)
-from zabbix_automap.config.enrichment import (
-    EnrichmentConfig,
-    HostGroupSourceConfig,
-    InventoryFieldSourceConfig,
-    ResolverConfig,
-    TagNamespaceSourceConfig,
-)
-from zabbix_automap.config.topology_spec import (
-    CitySpec,
-    ClientSpec,
-    TopologySpec,
-)
-from zabbix_automap.contracts import HypervisorClusterPrimitive, RouterPrimitive
+from zabbix_automap.config.app import AppConfig
 
 _PROJECT_ROOT = Path(__file__).parents[2]
 _COMPOSE_FILE = str(_PROJECT_ROOT / "docker-compose.test.yml")
@@ -126,97 +108,31 @@ def zapi(zabbix_stack: None) -> Generator[ZabbixAPI, None, None]:
 
 @pytest.fixture(scope="session")
 def app_config() -> AppConfig:
-    """Build the new AppConfig in code (mirrors the YAML deserialization).
+    """Load AppConfig from ``config.local.yaml`` and override env-specific bits.
 
-    Auth chooses token over user/password when ZABBIX_TOKEN is set.
-    The topology spec uses two clients across Moscow and Frankfurt to
-    exercise the multi-tenant path.
+    Reusing the developer config keeps the visual-test topology in sync with
+    the demo topology — adding a city/client/primitive in one place updates
+    both. Only fields that depend on the runtime stack (Zabbix URL/auth) and
+    test-specific markers (map name prefix, description marker) are
+    overridden; topology, enrichment, render policy, and rules ride along
+    from the file.
     """
-    from zabbix_automap.config.app import ZabbixSourceConfig
+    cfg_path = Path(__file__).parent / "fixtures" / "visual_topology.yaml"
+    data: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
 
-    zbx_block = (
-        ZabbixSourceConfig(url=ZABBIX_URL, api_token=ZABBIX_TOKEN)
-        if ZABBIX_TOKEN
-        else ZabbixSourceConfig(url=ZABBIX_URL, user=ZABBIX_USER, password=ZABBIX_PASSWORD)
-    )
-    source_cfg = SourceConfig(type="zabbix", zabbix=zbx_block)
-    return AppConfig(
-        source=source_cfg,
-        renderer=RendererConfig(
-            type="zabbix_sysmap",
-            automap_name_prefix="test-automap-",
-            automap_description_marker="[automap-managed-test]",
-        ),
-        enrichment=EnrichmentConfig(
-            resolvers={
-                "location": ResolverConfig(
-                    sources=[InventoryFieldSourceConfig(field="location")],
-                ),
-                "city": ResolverConfig(
-                    sources=[InventoryFieldSourceConfig(field="site_city")],
-                ),
-                "role": ResolverConfig(
-                    sources=[
-                        InventoryFieldSourceConfig(field="type"),
-                        HostGroupSourceConfig(
-                            map={"Routers": "router", "Hypervisors": "hypervisor"},
-                        ),
-                    ],
-                ),
-                "clients": ResolverConfig(
-                    sources=[TagNamespaceSourceConfig(tag="client")],
-                    multi=True,
-                ),
-                "networks": ResolverConfig(
-                    sources=[
-                        InventoryFieldSourceConfig(field="host_networks", format="csv"),
-                    ],
-                ),
-            },
-        ),
-        topology=RulesConfig(
-            rules=[
-                TopologyRuleConfig(rule=name)
-                for name in (
-                    "initial_placement",
-                    "hypervisor.subnet_subblocks",
-                    "router.inner_placement",
-                    "internet.clouds",
-                    "internet.peer_links",
-                    "router.outer_connectivity",
-                    "localnet.placement",
-                    "router.subnet_references",
-                )
-            ],
-        ),
-        topology_spec=TopologySpec(
-            clients=[
-                ClientSpec(
-                    name="test-client",
-                    cities=[
-                        CitySpec(
-                            location="Russia",
-                            city="Moscow",
-                            blocks=[
-                                RouterPrimitive(peer_cities=["Frankfurt"]),
-                                HypervisorClusterPrimitive(mode="large", vms_per_subnet=3),
-                            ],
-                        ),
-                        CitySpec(
-                            location="Germany",
-                            city="Frankfurt",
-                            blocks=[
-                                RouterPrimitive(peer_cities=["Moscow"]),
-                                HypervisorClusterPrimitive(mode="small", vms_per_subnet=3),
-                            ],
-                        ),
-                    ],
-                ),
-            ],
-        ),
-        output=OutputConfig(
-            per_client_maps=True,
-            admin_overview=True,
-            unscoped_map=False,
-        ),
-    )
+    zbx = data.setdefault("source", {}).setdefault("zabbix", {})
+    zbx["url"] = ZABBIX_URL
+    if ZABBIX_TOKEN:
+        zbx["api_token"] = ZABBIX_TOKEN
+        zbx.pop("user", None)
+        zbx.pop("password", None)
+    else:
+        zbx["user"] = ZABBIX_USER
+        zbx["password"] = ZABBIX_PASSWORD
+        zbx.pop("api_token", None)
+
+    renderer = data.setdefault("renderer", {})
+    renderer["automap_name_prefix"] = "test-automap-"
+    renderer["automap_description_marker"] = "[automap-managed-test]"
+
+    return AppConfig.model_validate(data)

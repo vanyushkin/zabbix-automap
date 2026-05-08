@@ -9,7 +9,7 @@ parity per the spec — Tasks 5.3-5.5 implement the concrete factories).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
 from zabbix_automap.contracts import TopologyPrimitive
@@ -33,12 +33,22 @@ class GeneratorContext:
     city: str
     client: str | None  # None for shared/unclaimed infra
     tag_prefix: str
+    # OS-type -> template id for the synthetic monitoring template that
+    # ships triggers (Linux, Windows, MikroTik SNMP). Empty by default so
+    # callers that don't care about triggers (round-trip tests, doc
+    # examples) keep working unchanged.
+    template_ids: dict[str, str] = field(default_factory=dict)
     _next_host_id: int = 0
 
     def next_host_id(self) -> str:
         """Generate a unique host id for tests (sequence-based)."""
         self._next_host_id += 1
         return str(self._next_host_id)
+
+    def template_ids_for(self, os_type: str) -> list[str]:
+        """Return the matching template id list for ``os_type``, or empty."""
+        tid = self.template_ids.get(os_type)
+        return [tid] if tid else []
 
 
 @runtime_checkable

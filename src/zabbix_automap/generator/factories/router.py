@@ -79,7 +79,7 @@ class RouterFactory:
             macros=macros,
             tag_prefix=ctx.tag_prefix,
             ip=f"203.0.113.{primitive.index + 1}",
-            template_ids=[],
+            template_ids=ctx.template_ids_for(primitive.os_type),
             tags=tags,
         )
         return [CreatedHost(host_id=host_id, technical_name=hostname)]

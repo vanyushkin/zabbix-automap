@@ -3,8 +3,16 @@ from __future__ import annotations
 from typing import Any, cast
 from unittest.mock import MagicMock
 
+import pytest
+
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.metrics.schema import PARTITION_TOTAL_BYTES
+
+
+@pytest.fixture(autouse=True)
+def _no_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the production config-cache wait so unit tests stay fast."""
+    monkeypatch.setattr("zabbix_automap.generator.metrics.pusher.time.sleep", lambda _s: None)
 
 
 def _make_zapi(

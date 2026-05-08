@@ -24,6 +24,7 @@ from zabbix_utils import ZabbixAPI
 from zabbix_automap.cleanup.automap_cleanup import run_cleanup
 from zabbix_automap.config.app import AppConfig
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
+from zabbix_automap.generator.metrics.template_manager import TemplateManager
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
 from zabbix_automap.pipeline import Pipeline
@@ -169,7 +170,13 @@ def generate(
             raise typer.Exit(code=1)
 
         writer = ZabbixHostWriter(zapi=zapi)
-        generator_obj = TopologyGenerator(writer=writer, tag_prefix=tag_prefix)
+        # Import the synthetic monitoring templates (linux/windows/snmp) so
+        # generated hosts get the bundled triggers — without these, host
+        # status on the rendered map stays neutral regardless of metric values.
+        template_ids = TemplateManager(zapi=zapi).ensure_templates()
+        generator_obj = TopologyGenerator(
+            writer=writer, tag_prefix=tag_prefix, template_ids=template_ids
+        )
         results = generator_obj.generate(cfg.topology_spec)
         typer.echo(f"Created {len(results)} hosts.")
     finally:

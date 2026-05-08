@@ -29,6 +29,7 @@ from zabbix_automap.cleanup.automap_cleanup import run_cleanup
 from zabbix_automap.config.app import AppConfig
 from zabbix_automap.contracts import RenderedMap
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
+from zabbix_automap.generator.metrics.template_manager import TemplateManager
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
 from zabbix_automap.pipeline import Pipeline
@@ -50,7 +51,19 @@ def generated_maps(
     """Generate hosts + run the pipeline; yield {map-name: sysmapid}."""
     assert app_config.topology_spec is not None, "test fixture requires topology_spec"
     writer = ZabbixHostWriter(zapi=zapi)
-    TopologyGenerator(writer=writer, tag_prefix=_TAG).generate(app_config.topology_spec)
+    # Import the synthetic templates so generated hosts inherit triggers and
+    # the rendered map reflects the seed-driven scenario (host_down,
+    # disk_critical, …) as colored selements rather than uniformly green.
+    template_ids = TemplateManager(zapi=zapi).ensure_templates()
+    TopologyGenerator(writer=writer, tag_prefix=_TAG, template_ids=template_ids).generate(
+        app_config.topology_spec
+    )
+
+    # Pre-create the synthetic trapper items so Pipeline._prefetch_wan_items finds
+    # net.if.in/out on routers and metric_stamping can populate in/out_metric on
+    # router->internet:wan links during the first render. Per-test pushes below
+    # then refresh values for the requested seed.
+    MetricsPusher(zapi=zapi, seed=0, tag_prefix=_TAG).push_snapshot()
 
     pipeline = Pipeline(app_config, zapi=zapi)
     report = pipeline.run()
@@ -218,6 +231,10 @@ def _screenshot(page: Page, name: str) -> None:
     _SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     safe = name.replace("/", "_").replace(" ", "_")
     page.locator("svg").first.wait_for(state="visible")
+    # Zabbix resolves expression macros (e.g. router uplink throughput)
+    # asynchronously after the SVG appears; wait briefly so the captured
+    # screenshot includes the resolved link-line labels.
+    page.wait_for_timeout(2000)
     # Expand viewport to fit the full SVG; viewport stays expanded for the geometry check.
     svg_size: Any = page.evaluate("""() => {
         const s = document.querySelector('svg');
