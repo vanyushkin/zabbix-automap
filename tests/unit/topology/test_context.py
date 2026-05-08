@@ -443,3 +443,25 @@ def test_find_link_directional() -> None:
     ctx.add_link("a", "b")
     assert ctx.find_link("a", "b") is not None
     assert ctx.find_link("b", "a") is None
+
+
+def test_add_link_label_override_default_empty() -> None:
+    from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
+    from zabbix_automap.topology.context import TopologyContext
+
+    tree = TopologyTree(root=HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER))
+    ctx = TopologyContext(hosts=[], tree=tree)
+    ctx.add_link(source_id="a", target_id="b")
+
+    assert ctx.tree.links[0].label_override == ""
+
+
+def test_add_link_label_override_passes_through() -> None:
+    from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
+    from zabbix_automap.topology.context import TopologyContext
+
+    tree = TopologyTree(root=HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER))
+    ctx = TopologyContext(hosts=[], tree=tree)
+    ctx.add_link(source_id="a", target_id="b", label_override="10.0.0.50")
+
+    assert ctx.tree.links[0].label_override == "10.0.0.50"

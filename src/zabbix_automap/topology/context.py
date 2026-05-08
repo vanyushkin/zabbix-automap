@@ -209,6 +209,7 @@ class TopologyContext:
         out_metric: ItemRef | None = None,
         lca_node_id: str = "",
         label_placement: LabelPlacement = LabelPlacement.NONE,
+        label_override: str = "",
     ) -> None:
         """Append a TopologyLink to ``tree.links`` with active-rule provenance."""
         link = TopologyLink(
@@ -218,6 +219,7 @@ class TopologyContext:
             in_metric=in_metric,
             out_metric=out_metric,
             label_placement=label_placement,
+            label_override=label_override,
             applied_rules=[self._active_rule] if self._active_rule else [],
         )
         self.tree.links.append(link)

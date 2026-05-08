@@ -155,3 +155,20 @@ def test_node_metadata_host_metrics_holds_item_refs() -> None:
 
     assert md.host_metrics["in"] is in_ref
     assert md.host_metrics["out"] is out_ref
+
+
+def test_topology_link_label_override_default_empty() -> None:
+    from zabbix_automap.contracts import TopologyLink
+
+    link = TopologyLink(source_id="a", target_id="b", lca_node_id="",
+                        in_metric=None, out_metric=None)
+    assert link.label_override == ""
+
+
+def test_topology_link_label_override_can_be_set() -> None:
+    from zabbix_automap.contracts import TopologyLink
+
+    link = TopologyLink(source_id="a", target_id="b", lca_node_id="",
+                        in_metric=None, out_metric=None,
+                        label_override="10.0.0.50")
+    assert link.label_override == "10.0.0.50"

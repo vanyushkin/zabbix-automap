@@ -81,6 +81,7 @@ class TopologyLink:
     in_metric: ItemRef | None
     out_metric: ItemRef | None
     label_placement: LabelPlacement = LabelPlacement.NONE
+    label_override: str = ""
     applied_rules: list[str] = field(default_factory=list)
 
 
