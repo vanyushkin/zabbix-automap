@@ -29,7 +29,6 @@ from zabbix_automap.contracts import (
     ServerGroupPrimitive,
     TopologyTree,
 )
-from zabbix_automap.enrichment.peers import PeerResolver, PeerResolverConfig
 from zabbix_automap.enrichment.pipeline import EnrichmentPipeline
 from zabbix_automap.enrichment.resolver import FieldResolver
 from zabbix_automap.enrichment.sources.host_group import HostGroupConfig, HostGroupSource
@@ -37,6 +36,7 @@ from zabbix_automap.enrichment.sources.inventory_field import (
     InventoryFieldConfig,
     InventoryFieldSource,
 )
+from zabbix_automap.enrichment.sources.macro import MacroConfig, MacroSource
 from zabbix_automap.enrichment.sources.tag_namespace import (
     TagNamespaceConfig,
     TagNamespaceSource,
@@ -163,7 +163,16 @@ def _build_enrichment_pipeline() -> EnrichmentPipeline:
                 InventoryFieldSource(InventoryFieldConfig(field="host_networks", format="csv")),
             ],
         ),
-        peer_resolver=PeerResolver(PeerResolverConfig()),
+        peers_resolver=FieldResolver(
+            sources=[
+                MacroSource(MacroConfig(macro="{$AUTOMAP_PEER}")),
+                MacroSource(MacroConfig(macro="{$AUTOMAP_PEER_2}")),
+                MacroSource(MacroConfig(macro="{$AUTOMAP_PEER_3}")),
+                MacroSource(MacroConfig(macro="{$AUTOMAP_PEER_4}")),
+                MacroSource(MacroConfig(macro="{$AUTOMAP_PEER_5}")),
+            ],
+            multi=True,
+        ),
     )
 
 

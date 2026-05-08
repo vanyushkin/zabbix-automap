@@ -36,5 +36,5 @@ class EnrichedHost:
     segment: ResolvedField[str] | None
     clients: ResolvedField[frozenset[str]]
     networks: ResolvedField[list[str]]
-    peers: list[ResolvedField[str]] = field(default_factory=list)
+    peers: ResolvedField[frozenset[str]]
     extras: dict[str, ResolvedField[object]] = field(default_factory=dict)

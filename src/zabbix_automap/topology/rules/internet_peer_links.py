@@ -41,7 +41,8 @@ class InternetPeerLinksRule:
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
         cfg = InternetPeerLinksParams()
         return any(
-            h.role is not None and h.role.value == cfg.gateway_role and bool(h.peers) for h in hosts
+            h.role is not None and h.role.value == cfg.gateway_role and bool(h.peers.value)
+            for h in hosts
         )
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
@@ -53,15 +54,14 @@ class InternetPeerLinksRule:
         for host in ctx.hosts:
             if host.role is None or host.role.value != cfg.gateway_role:
                 continue
-            if not host.peers:
+            if not host.peers.value:
                 continue
 
             self_cloud_id = f"internet:{host.raw.host_id}"
             if ctx.get_node(self_cloud_id) is None:
                 continue
 
-            for peer_rf in host.peers:
-                peer_name = peer_rf.value
+            for peer_name in host.peers.value:
                 if peer_name == host.raw.technical_name:
                     continue
                 peer = by_name.get(peer_name)

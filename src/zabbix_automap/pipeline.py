@@ -41,7 +41,6 @@ from zabbix_automap.config.enrichment import (
     YamlOverrideSourceConfig,
 )
 from zabbix_automap.contracts import EnrichedHost, RenderedMap
-from zabbix_automap.enrichment.peers import PeerResolver, PeerResolverConfig
 from zabbix_automap.enrichment.pipeline import EnrichmentPipeline
 from zabbix_automap.enrichment.resolver import FieldResolver
 from zabbix_automap.enrichment.sources.base import MetadataSource
@@ -228,12 +227,7 @@ class Pipeline:
             else FieldResolver(sources=[], multi=True)
         )
 
-        peer_resolver = PeerResolver(
-            PeerResolverConfig(
-                macro_patterns=list(cfg.peer_macros),
-                inventory_field=cfg.peer_inventory_field,
-            )
-        )
+        peers_resolver = self._build_peers_resolver(cfg)
 
         extras_resolvers: dict[str, FieldResolver] = {
             field_name: self._make_resolver(resolver_cfg)
@@ -248,9 +242,22 @@ class Pipeline:
             segment_resolver=segment_resolver,
             clients_resolver=clients_resolver,
             networks_resolver=networks_resolver,
-            peer_resolver=peer_resolver,
+            peers_resolver=peers_resolver,
             extras_resolvers=extras_resolvers,
         )
+
+    @staticmethod
+    def _build_peers_resolver(cfg: EnrichmentConfig) -> FieldResolver:
+        sources: list[MetadataSource] = []
+        for macro_name in cfg.peer_macros:
+            sources.append(MacroSource(MacroConfig(macro=macro_name)))
+        if cfg.peer_inventory_field:
+            sources.append(
+                InventoryFieldSource(
+                    InventoryFieldConfig(field=cfg.peer_inventory_field, format="csv")
+                )
+            )
+        return FieldResolver(sources=sources, multi=True)
 
     def _maybe_resolver(self, cfg: EnrichmentConfig, field: str) -> FieldResolver | None:
         if field not in cfg.resolvers:

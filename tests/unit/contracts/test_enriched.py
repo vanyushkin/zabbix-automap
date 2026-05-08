@@ -45,10 +45,11 @@ class TestEnrichedHost:
             segment=None,
             clients=ResolvedField(value=frozenset(), source="default", confidence=0.1),
             networks=ResolvedField(value=[], source="default", confidence=0.1),
+            peers=ResolvedField(value=frozenset(), source="default", confidence=0.1),
         )
         assert host.raw.host_id == "1"
         assert host.clients.value == frozenset()
-        assert host.peers == []
+        assert host.peers.value == frozenset()
         assert host.extras == {}
 
     def test_full_construction(self) -> None:
@@ -62,7 +63,11 @@ class TestEnrichedHost:
             networks=ResolvedField(
                 value=["10.0.0.0/24"], source="inventory.host_networks", confidence=0.9
             ),
-            peers=[ResolvedField(value="router-spb", source="macro.AUTOMAP_PEER", confidence=0.8)],
+            peers=ResolvedField(
+                value=frozenset({"router-spb"}),
+                source="macro.AUTOMAP_PEER",
+                confidence=0.8,
+            ),
             extras={
                 "internet_facing": ResolvedField(
                     value="true", source="tag.internet_facing", confidence=0.9
@@ -72,4 +77,4 @@ class TestEnrichedHost:
         assert host.role is not None
         assert host.role.value == "router"
         assert "internet_facing" in host.extras
-        assert len(host.peers) == 1
+        assert host.peers.value == frozenset({"router-spb"})
