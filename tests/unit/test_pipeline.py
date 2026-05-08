@@ -682,3 +682,66 @@ def test_prefetch_host_traffic_items_skips_routers() -> None:
     out = Pipeline._prefetch_host_traffic_items([router], src)
 
     assert "host_traffic_items" not in out[0].extras
+
+
+def test_prefetch_vpn_traffic_items_populates_extras_for_vpn_servers() -> None:
+    """Pipeline prefetches tun0 in/out items only for hosts with the
+    automap.vpn_localnet tag, storing (in_ref, out_ref) in
+    extras['vpn_traffic_items']."""
+    from zabbix_automap.contracts import EnrichedHost, HostItem, ResolvedField
+    from zabbix_automap.pipeline import Pipeline
+    from zabbix_automap.sources._testing import FakeMonitoringSource
+    from tests.fixtures.monitoring import build_facts
+
+    raw = build_facts(
+        host_id="1",
+        technical_name="server-fra-00",
+        macros={"{$AUTOMAP_VPN_IF}": "tun0"},
+        tags={"automap.vpn_localnet": ["10.0.0.0/24"]},
+        items=[
+            HostItem(item_id="21", key="net.if.in[tun0]", units="bps"),
+            HostItem(item_id="22", key="net.if.out[tun0]", units="bps"),
+        ],
+    )
+    server = EnrichedHost(
+        raw=raw, location=None, city=None,
+        role=ResolvedField(value="server", source="t", confidence=1.0),
+        segment=None,
+        clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),
+        networks=ResolvedField(value=[], source="t", confidence=1.0),
+        peers=ResolvedField(value=frozenset(), source="t", confidence=1.0),
+    )
+    src = FakeMonitoringSource(hosts=[raw])
+
+    out = Pipeline._prefetch_vpn_traffic_items([server], src)
+
+    assert "vpn_traffic_items" in out[0].extras
+    pair = out[0].extras["vpn_traffic_items"].value
+    assert isinstance(pair, tuple)
+    in_ref, out_ref = pair
+    assert in_ref.item_id == "21"
+    assert in_ref.key == "net.if.in[tun0]"
+    assert out_ref.item_id == "22"
+
+
+def test_prefetch_vpn_traffic_items_skips_non_vpn_hosts() -> None:
+    """A vm without automap.vpn_localnet must not get vpn_traffic_items."""
+    from zabbix_automap.contracts import EnrichedHost, ResolvedField
+    from zabbix_automap.pipeline import Pipeline
+    from zabbix_automap.sources._testing import FakeMonitoringSource
+    from tests.fixtures.monitoring import build_facts
+
+    raw = build_facts(host_id="2", technical_name="vm-x")
+    vm = EnrichedHost(
+        raw=raw, location=None, city=None,
+        role=ResolvedField(value="vm", source="t", confidence=1.0),
+        segment=None,
+        clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),
+        networks=ResolvedField(value=[], source="t", confidence=1.0),
+        peers=ResolvedField(value=frozenset(), source="t", confidence=1.0),
+    )
+    src = FakeMonitoringSource(hosts=[raw])
+
+    out = Pipeline._prefetch_vpn_traffic_items([vm], src)
+
+    assert "vpn_traffic_items" not in out[0].extras
