@@ -216,6 +216,7 @@ class AdaptiveLayoutAlgorithm:
                 default=0,
             )
 
+            row_heights: list[int] = []
             max_row_w = 0
             for row_idx in range(rows):
                 row_slice = items[row_idx * cols : (row_idx + 1) * cols]
@@ -224,9 +225,9 @@ class AdaptiveLayoutAlgorithm:
                     for n in row_slice
                 )
                 max_row_w = max(max_row_w, row_w)
-
-            max_h = max(rects[id(n)].height for n in items)
-            return max_row_w, rows * (max_h + padding)
+                row_heights.append(max(rects[id(n)].height for n in row_slice))
+            total_h = sum(row_heights) + padding * len(row_heights)
+            return max_row_w, total_h
 
         reg_w, reg_h = _grid_dims(regular)
         gw_w, gw_h = _grid_dims(gateways)

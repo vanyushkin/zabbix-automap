@@ -189,3 +189,28 @@ def test_reference_node_sized_as_leaf() -> None:
     # Both leaves end up at the same height — reference is no longer puffed
     # up to min_container_height.
     assert host.geometry.height == ref.geometry.height
+
+
+def test_short_row_does_not_inherit_tall_row_height() -> None:
+    """A grid with a tall row (a sub-container) and short rows (bare leaves)
+    must use each row's own max for vertical packing — not the global max."""
+    h1 = HierarchyNode(id="h1", label="h1", node_type=NodeType.HOST)
+    h2 = HierarchyNode(id="h2", label="h2", node_type=NodeType.HOST)
+    deep_leaf = HierarchyNode(id="d1", label="d1", node_type=NodeType.HOST)
+    deep = HierarchyNode(
+        id="deep", label="Deep", node_type=NodeType.CONTAINER, children=[deep_leaf]
+    )
+    root = HierarchyNode(
+        id="root",
+        label="r",
+        node_type=NodeType.CONTAINER,
+        children=[h1, h2, deep],
+    )
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(host_size=48, padding=20, max_columns=2, auto_size=True).compute(
+        tree, _caps()
+    )
+    assert deep.geometry is not None and root.geometry is not None
+    # Worst-case (global-max) envelope: 2 rows, both inflated to deep.height.
+    worst_case = 2 * deep.geometry.height + 3 * 20
+    assert root.geometry.height < worst_case
