@@ -7,6 +7,8 @@ dependency injection.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 
 from tests.fixtures.monitoring import build_facts
@@ -19,7 +21,7 @@ from zabbix_automap.config.app import (
     TopologyRuleConfig,
 )
 from zabbix_automap.config.enrichment import EnrichmentConfig
-from zabbix_automap.contracts import RawHostFacts, RenderedMap, RenderPlan
+from zabbix_automap.contracts import HierarchyNode, RawHostFacts, RenderedMap, RenderPlan
 from zabbix_automap.pipeline import Pipeline, PipelineRunReport
 from zabbix_automap.renderers._testing import CapturingMapRenderer
 from zabbix_automap.sources._testing import FakeMonitoringSource
@@ -347,3 +349,108 @@ class TestDeclarativeRuleWiring:
         cfg = TopologyRuleConfig(rule="not.a.rule", params={}, enabled=True)
         with pytest.raises(ValueError, match="Unknown topology rule"):
             Pipeline._make_rule_entry(cfg)
+
+
+# ── helpers for declarative end-to-end test ───────────────────────────────
+
+
+def _walk_tree(node: HierarchyNode) -> Iterator[HierarchyNode]:
+    """Yield ``node`` and every descendant in pre-order."""
+    yield node
+    for child in node.children:
+        yield from _walk_tree(child)
+
+
+def _router_host(
+    *,
+    host_id: str,
+    technical_name: str,
+    city: str,
+    ha_pair_id: str,
+    client: str = "acme",
+) -> RawHostFacts:
+    """Build a router RawHostFacts with the tags the declarative rule expects."""
+    return build_facts(
+        host_id=host_id,
+        technical_name=technical_name,
+        inventory={
+            "site_country": "Russia",
+            "site_city": city,
+            "site_rack": "router",
+            "clients": client,
+        },
+        tags={
+            "ha_pair": ["true"],
+            "ha_pair_id": [ha_pair_id],
+        },
+    )
+
+
+class TestDeclarativeRuleEndToEnd:
+    """End-to-end exercise of the declarative-rule wiring through Pipeline.
+
+    Confirms the full path: AppConfig (with ``rule: declarative``) → Pipeline
+    → TopologyEngine runs the declarative rule → resulting tree contains the
+    container labelled per the rule's ``label_template``. Hermetic via
+    ``FakeMonitoringSource`` + ``CapturingMapRenderer`` — no Docker.
+    """
+
+    def test_declarative_rule_groups_routers_by_ha_pair_id(self) -> None:
+        rules = RulesConfig(
+            rules=[
+                TopologyRuleConfig(
+                    rule="initial_placement",
+                    params={"grouping_field_path": ["city"]},
+                ),
+                TopologyRuleConfig(
+                    rule="declarative",
+                    params={
+                        "name": "ha_pair",
+                        "priority": 150,
+                        "match": {"role": "router", "tag": {"ha_pair": "true"}},
+                        "action": {
+                            "group_by": "tag.ha_pair_id",
+                            "create_container": {
+                                "label_template": "HA Pair: ${group_value}",
+                            },
+                        },
+                    },
+                ),
+            ]
+        )
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=False, admin_overview=False, unscoped_map=True),
+            rules=rules,
+        )
+
+        source = FakeMonitoringSource(
+            hosts=[
+                _router_host(
+                    host_id="r1",
+                    technical_name="moscow-rtr-01",
+                    city="Moscow",
+                    ha_pair_id="alpha",
+                ),
+                _router_host(
+                    host_id="r2",
+                    technical_name="moscow-rtr-02",
+                    city="Moscow",
+                    ha_pair_id="alpha",
+                ),
+            ]
+        )
+        renderer = CapturingMapRenderer()
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        report = pipeline.run()
+
+        assert report.errors == []
+        assert len(renderer.captured_plans) == 1
+
+        root = renderer.captured_plans[-1].layout.tree.root
+        labels = {n.label for n in _walk_tree(root)}
+        assert "HA Pair: alpha" in labels
+
+        # And the routers are placed under the HA-pair container.
+        ha_container = next(n for n in _walk_tree(root) if n.label == "HA Pair: alpha")
+        child_ids = {c.id for c in ha_container.children}
+        assert {"host:r1", "host:r2"} <= child_ids
