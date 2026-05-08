@@ -87,9 +87,7 @@ class TestServerGroupPrimitive:
         assert p.vpn_localnet is None
 
     def test_addressing_explicit_private(self) -> None:
-        p = ServerGroupPrimitive(
-            count=2, addressing="private", vpn_localnet="office-net"
-        )
+        p = ServerGroupPrimitive(count=2, addressing="private", vpn_localnet="office-net")
         assert p.addressing == "private"
         assert p.vpn_localnet == "office-net"
 
