@@ -65,14 +65,109 @@ class IconConfig(BaseModel):
     fallback: str = "Server"
 
 
+def _default_icons() -> IconConfig:
+    return IconConfig(
+        by_role={
+            "router": "Router",
+            "hypervisor": "Server",
+            "vm": "Server",
+            "server": "Server",
+        },
+        by_node_type={
+            NodeType.INTERNET: "Cloud",
+            NodeType.LOCALNET: "Cloud",
+            NodeType.GATEWAY: "Router",
+            NodeType.HOST: "Server",
+            NodeType.CONTAINER: None,
+            NodeType.REFERENCE: "Router",
+        },
+        fallback="Server",
+    )
+
+
+def _default_element_rules() -> list[ElementRule]:
+    return [
+        ElementRule(
+            name="host_with_ip",
+            match_node_type=NodeType.HOST,
+            visual=ElementVisualSpec(label_template="${name}\n${ip}"),
+        ),
+        ElementRule(
+            name="gateway_with_ip",
+            match_node_type=NodeType.GATEWAY,
+            visual=ElementVisualSpec(label_template="${name}\n${ip}"),
+        ),
+        ElementRule(
+            name="internet_cloud",
+            match_node_metadata_kind="internet_cloud",
+            visual=ElementVisualSpec(icon_id="Cloud", label_template="Internet"),
+        ),
+        ElementRule(
+            name="localnet_cloud",
+            match_node_metadata_kind="subnet_localnet",
+            visual=ElementVisualSpec(icon_id="Cloud", label_template="${label}"),
+        ),
+        ElementRule(
+            name="dedicated_servers_container",
+            match_node_metadata_kind="dedicated_servers",
+            visual=ElementVisualSpec(
+                label_template="${label}",
+                background_color="F4F0FF",
+                border_color="9070C0",
+            ),
+        ),
+        ElementRule(
+            name="container",
+            match_node_type=NodeType.CONTAINER,
+            visual=ElementVisualSpec(
+                label_template="${label}",
+                background_color="EAF4FF",
+                border_color="5A8AC6",
+            ),
+        ),
+    ]
+
+
+def _default_link_rules() -> list[LinkRule]:
+    return [
+        LinkRule(
+            name="vpn_localnet_dashed",
+            match_applied_rule="vpn_localnet_links",
+            visual=LinkVisualSpec(label_template="VPN", style="dashed"),
+        ),
+        LinkRule(
+            name="link_line_speed",
+            match_label_placement=LabelPlacement.LINK_LINE,
+            visual=LinkVisualSpec(
+                label_template="",
+                style="solid",
+                metric_template="${in}\n${out}",
+            ),
+        ),
+        LinkRule(
+            name="node_label_no_link_text",
+            match_label_placement=LabelPlacement.NODE,
+            visual=LinkVisualSpec(label_template="", style="solid"),
+        ),
+        LinkRule(
+            name="quiet_link",
+            match_label_placement=LabelPlacement.NONE,
+            visual=LinkVisualSpec(label_template="", style="solid"),
+        ),
+    ]
+
+
 class RenderPolicyConfig(BaseModel):
     """Top-level config consumed by RenderPolicy.
 
-    Defaults preserve current rendering behavior; users can override via YAML.
+    Defaults populate the canonical icon/rule set so users who omit
+    ``render_policy`` (or set it to ``{}``) get the built-in visual
+    behavior. To override, supply only the fields you want to change —
+    pydantic merges YAML on top of these defaults.
     """
 
     automap_marker: str = "[automap-managed]"
-    icons: IconConfig = Field(default_factory=IconConfig)
-    element_rules: list[ElementRule] = Field(default_factory=list)
-    link_rules: list[LinkRule] = Field(default_factory=list)
+    icons: IconConfig = Field(default_factory=_default_icons)
+    element_rules: list[ElementRule] = Field(default_factory=_default_element_rules)
+    link_rules: list[LinkRule] = Field(default_factory=_default_link_rules)
     default_label_template: str = "${label}"

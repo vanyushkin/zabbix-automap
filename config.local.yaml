@@ -45,6 +45,7 @@ topology:
     - rule: initial_placement
       params:
         grouping_field_path: ["location", "city", "role"]
+    - rule: dedicated_servers
     - rule: hypervisor.subnet_subblocks
     - rule: router.inner_placement
     - rule: internet.clouds
@@ -52,6 +53,8 @@ topology:
     - rule: router.outer_connectivity
     - rule: localnet.placement
     - rule: router.subnet_references
+    - rule: vpn_localnet_links
+    - rule: metric_stamping
 
 topology_spec:
   clients:

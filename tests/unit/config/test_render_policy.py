@@ -16,14 +16,34 @@ from zabbix_automap.config.render_policy import (
 from zabbix_automap.contracts import LabelPlacement, NodeType
 
 
-def test_render_policy_config_defaults() -> None:
+def test_render_policy_config_defaults_populate_canonical_rules() -> None:
+    """Empty RenderPolicyConfig() must populate the canonical icon set + rules.
+
+    YAML ``render_policy: {}`` (or absent) is the documented "use defaults"
+    case. Pydantic must produce a fully-populated config here, not an empty
+    one — otherwise the renderer falls through to ``fallback="Server"`` for
+    every cloud, which was the historical bug this defaulting closes.
+    """
     cfg = RenderPolicyConfig()
     assert cfg.automap_marker == "[automap-managed]"
     assert cfg.icons.fallback == "Server"
-    assert cfg.icons.by_role == {}
-    assert cfg.icons.by_node_type == {}
-    assert cfg.element_rules == []
-    assert cfg.link_rules == []
+    assert cfg.icons.by_role["router"] == "Router"
+    assert cfg.icons.by_role["vm"] == "Server"
+    assert cfg.icons.by_node_type[NodeType.INTERNET] == "Cloud"
+    assert cfg.icons.by_node_type[NodeType.LOCALNET] == "Cloud"
+
+    rule_names = {r.name for r in cfg.element_rules}
+    assert "internet_cloud" in rule_names
+    assert "localnet_cloud" in rule_names
+    assert "dedicated_servers_container" in rule_names
+
+    link_rule_names = {r.name for r in cfg.link_rules}
+    assert "vpn_localnet_dashed" in link_rule_names
+    assert "link_line_speed" in link_rule_names
+
+    speed = next(r for r in cfg.link_rules if r.name == "link_line_speed")
+    assert speed.visual.metric_template == "${in}\n${out}"
+
     assert cfg.default_label_template == "${label}"
 
 
