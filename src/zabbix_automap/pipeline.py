@@ -25,6 +25,7 @@ from typing import Any
 
 from pydantic import BaseModel
 from zabbix_utils import ZabbixAPI
+from zabbix_utils.exceptions import APIRequestError, ProcessingError
 
 from zabbix_automap.client_scope import ClientScope
 from zabbix_automap.config.app import AppConfig, TopologyRuleConfig
@@ -94,13 +95,12 @@ _KNOWN_SEMANTIC_FIELDS: frozenset[str] = frozenset(
 )
 
 # Exception types we treat as "expected, isolate per-map" failures during
-# the per-client / admin / unscoped render loop. Anything outside this tuple
-# (e.g. AssertionError, TypeError from a programming bug) is allowed to
-# propagate so it cannot be silently swallowed.
+# the per-client / admin / unscoped render loop. Backend transport errors
+# and our own controlled RenderError are caught; ValueError/KeyError/etc
+# propagate so programming bugs cannot hide behind a per-map "error" entry.
 _RENDER_LOOP_EXCEPTIONS: tuple[type[BaseException], ...] = (
-    ValueError,
-    KeyError,
-    RuntimeError,  # includes RenderError
+    APIRequestError,
+    ProcessingError,
     OSError,
     RenderError,
 )

@@ -10,6 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterator
 
 import pytest
+from zabbix_utils.exceptions import APIRequestError
 
 from tests.fixtures.monitoring import build_facts
 from zabbix_automap.config.app import (
@@ -275,7 +276,7 @@ class TestPipelineErrorHandling:
                 # Fail on the first acme map; succeed otherwise.
                 if not self.failed_once and plan.descriptor.name == "automap-acme":
                     self.failed_once = True
-                    raise RuntimeError("simulated zabbix outage")
+                    raise APIRequestError("simulated zabbix outage")
                 return super().render(plan)
 
         source = FakeMonitoringSource(
@@ -511,3 +512,49 @@ class TestRenderTargets:
             "admin",
             "unscoped",
         ]
+
+
+class TestNarrowExceptions:
+    def test_value_error_propagates(self) -> None:
+        """A ValueError from a programming bug must NOT be swallowed."""
+        cfg = AppConfig.model_validate(
+            {
+                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "renderer": {
+                    "type": "zabbix_sysmap",
+                    "automap_name_prefix": "automap-",
+                },
+                "output": {"unscoped_map": True},
+            }
+        )
+
+        class _ValErrRenderer(CapturingMapRenderer):
+            def render(self, plan: RenderPlan) -> RenderedMap:
+                raise ValueError("oops")
+
+        source = FakeMonitoringSource(hosts=[])
+        pipeline = Pipeline(cfg, source=source, renderer=_ValErrRenderer())
+        with pytest.raises(ValueError, match="oops"):
+            pipeline.run()
+
+    def test_apirequest_error_recorded_in_errors(self) -> None:
+        cfg = AppConfig.model_validate(
+            {
+                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "renderer": {
+                    "type": "zabbix_sysmap",
+                    "automap_name_prefix": "automap-",
+                },
+                "output": {"unscoped_map": True},
+            }
+        )
+
+        class _APIErrRenderer(CapturingMapRenderer):
+            def render(self, plan: RenderPlan) -> RenderedMap:
+                raise APIRequestError("zabbix down")
+
+        source = FakeMonitoringSource(hosts=[])
+        renderer = _APIErrRenderer()
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        report = pipeline.run()
+        assert any("zabbix down" in err for err in report.errors)
