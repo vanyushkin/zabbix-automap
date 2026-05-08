@@ -6,10 +6,13 @@ from zabbix_automap.cleanup.automap_cleanup import (
     cleanup_maps,
     run_cleanup,
 )
+from zabbix_automap.cleanup.data import CleanReport, clean_test_data
 
 __all__ = [
     "AutomapCleanupReport",
+    "CleanReport",
     "cleanup_hosts_by_tag",
     "cleanup_maps",
+    "clean_test_data",
     "run_cleanup",
 ]
