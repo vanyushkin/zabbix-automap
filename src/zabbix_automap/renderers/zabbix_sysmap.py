@@ -39,7 +39,6 @@ logger = logging.getLogger(__name__)
 
 # Zabbix 7.x sysmap element type constants
 SELEM_HOST = 0
-SELEM_MAP = 1
 SELEM_IMAGE = 4  # standalone icon/image element
 
 SHAPE_RECT = 0
