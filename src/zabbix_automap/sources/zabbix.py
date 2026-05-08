@@ -28,6 +28,12 @@ class ZabbixMonitoringSource:
             "selectInventory": "extend",
             "selectTags": ["tag", "value"],
             "selectMacros": ["macro", "value"],
+            # Template-inherited macros (e.g. {$AUTOMAP_HOST_IF}=ens5 set
+            # once on a Linux template and inherited by every host) must
+            # surface in RawHostFacts.macros so resolvers like
+            # resolve_host_traffic_item_keys see them. Host-level macros
+            # take precedence in the merge below per Zabbix semantics.
+            "selectInheritedMacros": ["macro", "value"],
             "selectInterfaces": ["ip", "main", "type"],
             "selectHostGroups": ["name"],
             "output": ["hostid", "host", "name"],
@@ -69,7 +75,11 @@ class ZabbixMonitoringSource:
         for tag_obj in h.get("tags", []):
             tags.setdefault(tag_obj["tag"], []).append(tag_obj["value"])
 
-        macros = {m["macro"]: m["value"] for m in h.get("macros", [])}
+        # Merge template-inherited macros first, then host-level so host
+        # values override the inherited defaults (Zabbix host > template).
+        inherited = {m["macro"]: m["value"] for m in h.get("inheritedMacros", [])}
+        host_level = {m["macro"]: m["value"] for m in h.get("macros", [])}
+        macros = {**inherited, **host_level}
         groups = [g["name"] for g in h.get("hostgroups", [])]
 
         return RawHostFacts(
