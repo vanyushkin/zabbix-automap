@@ -31,6 +31,7 @@ from zabbix_automap.contracts import (
     RenderPlan,
     ResolvedField,
 )
+from zabbix_automap.contracts.render import RendererCapabilities
 from zabbix_automap.pipeline import Pipeline, PipelineRunReport
 from zabbix_automap.renderers._testing import CapturingMapRenderer
 from zabbix_automap.sources._testing import FakeMonitoringSource
@@ -773,11 +774,24 @@ class TestLayoutAndRouterFor:
             renderer=CapturingMapRenderer(),
         )
 
+    @staticmethod
+    def _base_caps() -> RendererCapabilities:
+        return RendererCapabilities(
+            supports_nested_maps=True,
+            supports_link_labels=True,
+            supports_macros_in_labels=True,
+            max_elements_per_map=None,
+            supports_dynamic_metrics=True,
+            supports_explicit_layout=True,
+        )
+
     def test_admin_uses_lane_track_with_reserved_layout(self) -> None:
         from zabbix_automap.routing.lane_track import LaneTrackStrategy
 
         pipeline = self._make_pipeline()
-        layout, router = pipeline._layout_and_router_for("admin")
+        layout, router, _compaction, _caps = pipeline._layout_and_router_for(
+            "admin", base_capabilities=self._base_caps()
+        )
         assert isinstance(router, LaneTrackStrategy)
         assert layout._lane_strategy == "reserved"
 
@@ -785,7 +799,9 @@ class TestLayoutAndRouterFor:
         from zabbix_automap.routing.gap_fill import GapFillStrategy
 
         pipeline = self._make_pipeline()
-        layout, router = pipeline._layout_and_router_for("client")
+        layout, router, _compaction, _caps = pipeline._layout_and_router_for(
+            "client", base_capabilities=self._base_caps()
+        )
         assert isinstance(router, GapFillStrategy)
         assert layout._lane_strategy == "dense"
 
@@ -793,7 +809,9 @@ class TestLayoutAndRouterFor:
         from zabbix_automap.routing.lane_track import LaneTrackStrategy
 
         pipeline = self._make_pipeline(unscoped_routing="lane_track")
-        layout, router = pipeline._layout_and_router_for("unscoped")
+        layout, router, _compaction, _caps = pipeline._layout_and_router_for(
+            "unscoped", base_capabilities=self._base_caps()
+        )
         assert isinstance(router, LaneTrackStrategy)
         assert layout._lane_strategy == "reserved"
 
@@ -801,6 +819,68 @@ class TestLayoutAndRouterFor:
         from zabbix_automap.routing.gap_fill import GapFillStrategy
 
         pipeline = self._make_pipeline(unscoped_routing="gap_fill")
-        layout, router = pipeline._layout_and_router_for("unscoped")
+        layout, router, _compaction, _caps = pipeline._layout_and_router_for(
+            "unscoped", base_capabilities=self._base_caps()
+        )
         assert isinstance(router, GapFillStrategy)
         assert layout._lane_strategy == "reserved"
+
+    def test_admin_returns_full_compaction_and_64px_label_band(self) -> None:
+        from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
+        from zabbix_automap.routing.lane_track import LaneTrackStrategy
+
+        pipeline = self._make_pipeline()
+        layout, router, compaction, caps = pipeline._layout_and_router_for(
+            "admin", base_capabilities=self._base_caps()
+        )
+        assert compaction == "full"
+        assert caps.label_below_icon_px == 64
+        assert isinstance(layout, AdaptiveLayoutAlgorithm)
+        assert isinstance(router, LaneTrackStrategy)
+
+    def test_client_returns_compact_compaction_and_40px_label_band(self) -> None:
+        from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
+        from zabbix_automap.routing.gap_fill import GapFillStrategy
+
+        pipeline = self._make_pipeline()
+        layout, router, compaction, caps = pipeline._layout_and_router_for(
+            "client", base_capabilities=self._base_caps()
+        )
+        assert compaction == "compact"
+        assert caps.label_below_icon_px == 40
+        assert isinstance(layout, AdaptiveLayoutAlgorithm)
+        assert isinstance(router, GapFillStrategy)
+
+    def test_unscoped_returns_full_compaction_and_64px_label_band(self) -> None:
+        from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
+        from zabbix_automap.routing.lane_track import LaneTrackStrategy
+
+        pipeline = self._make_pipeline()
+        layout, router, compaction, caps = pipeline._layout_and_router_for(
+            "unscoped", base_capabilities=self._base_caps()
+        )
+        assert compaction == "full"
+        assert caps.label_below_icon_px == 64
+        assert isinstance(layout, AdaptiveLayoutAlgorithm)
+        assert isinstance(router, LaneTrackStrategy)
+
+    def test_other_base_caps_fields_are_preserved(self) -> None:
+        """dataclasses.replace must not clobber unrelated capabilities."""
+        base = RendererCapabilities(
+            supports_nested_maps=False,
+            supports_link_labels=False,
+            supports_macros_in_labels=False,
+            max_elements_per_map=250,
+            supports_dynamic_metrics=False,
+            supports_explicit_layout=False,
+            font_char_px=8,
+            container_label_px=30,
+        )
+        pipeline = self._make_pipeline()
+        _layout, _router, _compaction, caps = pipeline._layout_and_router_for(
+            "admin", base_capabilities=base
+        )
+        assert caps.font_char_px == 8
+        assert caps.container_label_px == 30
+        assert caps.max_elements_per_map == 250
+        assert caps.supports_nested_maps is False

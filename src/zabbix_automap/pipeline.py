@@ -18,11 +18,12 @@ two construction modes:
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from dataclasses import replace as dc_replace
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel
 from zabbix_utils import ZabbixAPI
@@ -44,6 +45,7 @@ from zabbix_automap.config.enrichment import (
 )
 from zabbix_automap.contracts import EnrichedHost, ItemRef, RenderedMap
 from zabbix_automap.contracts.enriched import ResolvedField
+from zabbix_automap.contracts.render import RendererCapabilities
 from zabbix_automap.enrichment.pipeline import EnrichmentPipeline
 from zabbix_automap.enrichment.resolver import FieldResolver
 from zabbix_automap.enrichment.sources.base import MetadataSource
@@ -118,6 +120,13 @@ _RENDER_LOOP_EXCEPTIONS: tuple[type[BaseException], ...] = (
     RenderError,
 )
 
+
+LabelCompaction = Literal["full", "compact", "minimal"]
+
+# Px reserved below an icon for label text, keyed by compaction level.
+# ``full`` (64 px) covers 4-line host labels; ``compact`` (40 px) covers
+# 2-line labels; ``minimal`` (20 px) is name-only.
+_DEFAULT_LABEL_BAND: dict[str, int] = {"full": 64, "compact": 40, "minimal": 20}
 
 # Discriminated dispatch table: each pydantic source config maps to a
 # builder that wraps it in the runtime ``MetadataSource`` implementation.
@@ -357,25 +366,43 @@ class Pipeline:
         if self._config.output.unscoped_map:
             yield "unscoped", enriched, f"{prefix}global", "unscoped"
 
-    def _layout_and_router_for(self, scope: str) -> tuple[AdaptiveLayoutAlgorithm, EdgeRouter]:
-        """Pick (layout, router) pair based on map scope.
+    def _layout_and_router_for(
+        self,
+        scope: str,
+        *,
+        base_capabilities: RendererCapabilities,
+    ) -> tuple[AdaptiveLayoutAlgorithm, EdgeRouter, LabelCompaction, RendererCapabilities]:
+        """Pick (layout, router, compaction, capabilities) based on map scope.
 
-        - ``admin``: reserved-lane layout + lane_track routing.
-        - ``client``: dense layout + gap_fill routing.
+        - ``admin``: reserved-lane layout + lane_track routing + full labels.
+        - ``client``: dense layout + gap_fill routing + compact 2-line labels.
         - ``unscoped``: reserved-lane layout; router follows
-          :attr:`OutputConfig.unscoped_routing` (default ``lane_track``).
+          :attr:`OutputConfig.unscoped_routing` (default ``lane_track``); full labels.
+
+        ``base_capabilities`` is the renderer's native capability set; this
+        method returns a copy with ``label_below_icon_px`` adjusted for the
+        chosen compaction level, so each scope's :class:`RenderPolicy` gets
+        geometry hints matched to the actual label height it will emit.
         """
         if scope == "client":
-            return AdaptiveLayoutAlgorithm(lane_strategy="dense"), GapFillStrategy()
-        if scope == "unscoped":
+            compaction: LabelCompaction = "compact"
+            layout = AdaptiveLayoutAlgorithm(lane_strategy="dense")
+            router: EdgeRouter = GapFillStrategy()
+        elif scope == "unscoped":
+            compaction = "full"
             layout = AdaptiveLayoutAlgorithm(lane_strategy="reserved")
             router_strategy = self._config.output.unscoped_routing
-            router: EdgeRouter = (
-                LaneTrackStrategy() if router_strategy == "lane_track" else GapFillStrategy()
-            )
-            return layout, router
-        # admin (default)
-        return AdaptiveLayoutAlgorithm(lane_strategy="reserved"), LaneTrackStrategy()
+            router = LaneTrackStrategy() if router_strategy == "lane_track" else GapFillStrategy()
+        else:  # admin (default)
+            compaction = "full"
+            layout = AdaptiveLayoutAlgorithm(lane_strategy="reserved")
+            router = LaneTrackStrategy()
+
+        caps = dataclasses.replace(
+            base_capabilities,
+            label_below_icon_px=_DEFAULT_LABEL_BAND[compaction],
+        )
+        return layout, router, compaction, caps
 
     def run(self) -> PipelineRunReport:
         """Fetch hosts, enrich, render every configured map.
@@ -389,7 +416,7 @@ class Pipeline:
         renderer = self._build_renderer()
         enricher = self._build_enrichment_pipeline()
         engine = self._build_topology_engine()
-        policy = RenderPolicy(self._config.render_policy, capabilities=renderer.capabilities())
+        base_caps = renderer.capabilities()
 
         raw = source.fetch_hosts(HostQuery())
         enriched = enricher.enrich(raw)
@@ -402,7 +429,13 @@ class Pipeline:
         errors: list[str] = []
 
         for label, host_subset, map_name, scope in self._render_targets(enriched):
-            layout, router = self._layout_and_router_for(scope)
+            layout, router, compaction, caps = self._layout_and_router_for(
+                scope, base_capabilities=base_caps
+            )
+            scoped_cfg = self._config.render_policy.model_copy(
+                update={"label_compaction": compaction}
+            )
+            policy = RenderPolicy(scoped_cfg, capabilities=caps)
             self._safe_render(
                 label=label,
                 hosts=host_subset,
