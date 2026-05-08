@@ -884,3 +884,29 @@ class TestLayoutAndRouterFor:
         assert caps.container_label_px == 30
         assert caps.max_elements_per_map == 250
         assert caps.supports_nested_maps is False
+
+    def test_client_scope_yields_compact_element_rules(self) -> None:
+        """Per-scope config should regenerate element_rules under compact mode.
+
+        Regression test for the bug where model_copy(update=...) didn't fire
+        the model_validator, leaving element_rules at full templates even when
+        label_compaction was 'compact'.
+        """
+        from zabbix_automap.config.render_policy import RenderPolicyConfig
+        from zabbix_automap.contracts import NodeType
+
+        pipeline = self._make_pipeline()
+        _layout, _router, compaction, _caps = pipeline._layout_and_router_for(
+            "client", base_capabilities=self._base_caps()
+        )
+        assert compaction == "compact"
+
+        cfg = pipeline._config
+        scoped_cfg = RenderPolicyConfig.model_validate(
+            {**cfg.render_policy.model_dump(), "label_compaction": compaction}
+        )
+        host_rule = next(r for r in scoped_cfg.element_rules if r.match_node_type == NodeType.HOST)
+        # Compact host: single-line name, single-line metric (no newline)
+        assert host_rule.visual.label_template == "${name}"
+        assert "${ip}" not in host_rule.visual.label_template
+        assert host_rule.visual.metric_template == "↑${in} ↓${out}"

@@ -43,6 +43,7 @@ from zabbix_automap.config.enrichment import (
     TagNamespaceSourceConfig,
     YamlOverrideSourceConfig,
 )
+from zabbix_automap.config.render_policy import RenderPolicyConfig
 from zabbix_automap.contracts import EnrichedHost, ItemRef, RenderedMap
 from zabbix_automap.contracts.enriched import ResolvedField
 from zabbix_automap.contracts.render import RendererCapabilities
@@ -432,8 +433,8 @@ class Pipeline:
             layout, router, compaction, caps = self._layout_and_router_for(
                 scope, base_capabilities=base_caps
             )
-            scoped_cfg = self._config.render_policy.model_copy(
-                update={"label_compaction": compaction}
+            scoped_cfg = RenderPolicyConfig.model_validate(
+                {**self._config.render_policy.model_dump(), "label_compaction": compaction}
             )
             policy = RenderPolicy(scoped_cfg, capabilities=caps)
             self._safe_render(
