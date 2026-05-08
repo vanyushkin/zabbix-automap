@@ -59,6 +59,13 @@ warn_unreachable = true
 module = "tests.fixtures.*"
 disallow_untyped_defs = false
 
+[[tool.mypy.overrides]]
+# PIL (Pillow) is a dev-only optional dep pulled in transitively via pytest-playwright.
+# It has no typed stubs; tests guard its use with pytest.importorskip so it is safe
+# to suppress the missing-import error here rather than add a stub.
+module = "PIL.*"
+ignore_missing_imports = true
+
 [tool.pylint.main]
 # pydantic is a C extension; without these hints pylint emits false-positive
 # E1101 (no-member) on attribute access against pydantic model instances —
