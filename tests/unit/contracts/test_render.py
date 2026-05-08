@@ -98,15 +98,12 @@ class TestCleanupReport:
 
 class TestLinkVisualStructured:
     def test_default_metric_fields_are_none_and_template_empty(self) -> None:
-        from zabbix_automap.contracts.render import LinkVisual
-
         visual = LinkVisual(label_text="hi", style="solid")
         assert visual.in_metric is None
         assert visual.out_metric is None
         assert visual.metric_template == ""
 
     def test_metric_template_set_explicitly(self) -> None:
-        from zabbix_automap.contracts.render import LinkVisual
         from zabbix_automap.contracts.topology import ItemRef
 
         in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[eth0]")
@@ -123,8 +120,6 @@ class TestLinkVisualStructured:
         assert visual.metric_template == "${in}\n${out}"
 
     def test_label_text_only_no_template(self) -> None:
-        from zabbix_automap.contracts.render import LinkVisual
-
         visual = LinkVisual(label_text="literal label", style="dashed")
         assert visual.label_text == "literal label"
         assert visual.metric_template == ""
@@ -133,8 +128,6 @@ class TestLinkVisualStructured:
 
     def test_link_visual_is_frozen(self) -> None:
         from dataclasses import FrozenInstanceError
-
-        from zabbix_automap.contracts.render import LinkVisual
 
         visual = LinkVisual(label_text="x", style="solid")
         try:

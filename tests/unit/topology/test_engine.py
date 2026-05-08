@@ -282,6 +282,7 @@ class TestBuildReport:
             description = "always raises"
 
             def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+                del hosts
                 return True
 
             def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
