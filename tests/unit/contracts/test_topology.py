@@ -178,3 +178,9 @@ def test_topology_link_label_override_can_be_set() -> None:
         label_override="10.0.0.50",
     )
     assert link.label_override == "10.0.0.50"
+
+
+def test_waypoint_enum_value() -> None:
+    """WAYPOINT must be available as a NodeType value for EdgeRouter to use."""
+    from zabbix_automap.contracts import NodeType
+    assert NodeType.WAYPOINT.value == "waypoint"

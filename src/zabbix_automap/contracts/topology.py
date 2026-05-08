@@ -18,6 +18,7 @@ class NodeType(StrEnum):
     INTERNET = "internet"
     LOCALNET = "localnet"
     REFERENCE = "reference"
+    WAYPOINT = "waypoint"
 
 
 class LabelPlacement(StrEnum):
