@@ -170,3 +170,32 @@ def test_element_visual_4state_overrides_set() -> None:
     assert v.icon_off == "Server_off"
     assert v.icon_disabled == "Server_disabled"
     assert v.icon_maintenance == "Server_maintenance"
+
+
+def test_element_visual_carries_optional_metric_fields() -> None:
+    from zabbix_automap.contracts import ElementVisual, ItemRef
+
+    in_ref = ItemRef(item_id="11", technical_host="vm-mos-00-00", key="net.if.in[eth0]")
+    out_ref = ItemRef(item_id="12", technical_host="vm-mos-00-00", key="net.if.out[eth0]")
+
+    visual = ElementVisual(
+        icon_id="Server",
+        label_text="vm-mos-00-00\n10.0.0.10",
+        in_metric=in_ref,
+        out_metric=out_ref,
+        metric_template="↑${in}\n↓${out}",
+    )
+
+    assert visual.in_metric is in_ref
+    assert visual.out_metric is out_ref
+    assert visual.metric_template == "↑${in}\n↓${out}"
+
+
+def test_element_visual_metric_fields_default_to_none_and_empty() -> None:
+    from zabbix_automap.contracts import ElementVisual
+
+    visual = ElementVisual(icon_id="Server", label_text="x")
+
+    assert visual.in_metric is None
+    assert visual.out_metric is None
+    assert visual.metric_template == ""

@@ -10,6 +10,14 @@ from zabbix_automap.contracts.topology import ItemRef
 
 @dataclass(frozen=True)
 class ElementVisual:
+    """Backend-agnostic per-element rendering instructions.
+
+    ``in_metric``/``out_metric``/``metric_template`` mirror the same fields
+    on :class:`LinkVisual`. They are populated by ``RenderPolicy`` when a
+    host node carries ``metadata.host_metrics`` so the renderer can show
+    throughput inside the icon label without relying on a link line.
+    """
+
     icon_id: str
     label_text: str
     background_color: str | None = None
@@ -17,6 +25,9 @@ class ElementVisual:
     icon_off: str | None = None
     icon_disabled: str | None = None
     icon_maintenance: str | None = None
+    in_metric: ItemRef | None = None
+    out_metric: ItemRef | None = None
+    metric_template: str = ""
 
 
 @dataclass(frozen=True)
