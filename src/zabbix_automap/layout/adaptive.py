@@ -40,20 +40,38 @@ _LEAF_TYPES: frozenset[NodeType] = frozenset(
 
 def _is_bottom_hinted(node: ContractsHierarchyNode) -> bool:
     """A node lays out at the bottom of its parent if it carries
-    ``geometry_hint='bottom'`` OR is a legacy ``NodeType.GATEWAY``.
+    ``geometry_hint='bottom'`` OR is a legacy ``NodeType.GATEWAY`` without
+    any other geometry hint.
 
     The GATEWAY check is retained so existing callers without the hint
     still get the bottom-row treatment; new producers should set
-    ``geometry_hint='bottom'`` instead.
+    ``geometry_hint='bottom'`` instead. A GATEWAY that carries any of the
+    other hint families (``left-edge``, ``right-edge``, ``right``) is NOT
+    treated as bottom — the explicit hint wins.
     """
     if node.metadata.geometry_hint == "bottom":
         return True
-    return node.node_type == NodeType.GATEWAY
+    if node.node_type != NodeType.GATEWAY:
+        return False
+    return node.metadata.geometry_hint is None
 
 
 def _is_left_edge_hinted(node: ContractsHierarchyNode) -> bool:
     """A node is left-anchored if it carries ``geometry_hint='left-edge'``."""
     return node.metadata.geometry_hint == "left-edge"
+
+
+def _is_right_edge_hinted(node: ContractsHierarchyNode) -> bool:
+    """A node is right-anchored if it carries ``geometry_hint='right-edge'``."""
+    return node.metadata.geometry_hint == "right-edge"
+
+
+def _is_right_hinted(node: ContractsHierarchyNode) -> bool:
+    """A node sits to the left of any ``right-edge`` sibling when
+    ``geometry_hint='right'`` is set. With no ``right-edge`` sibling, sits in
+    the rightmost column itself.
+    """
+    return node.metadata.geometry_hint == "right"
 
 
 @dataclass
@@ -234,9 +252,17 @@ class AdaptiveLayoutAlgorithm:
             self._compute_size(child, rects, host_size, root_max_columns, depth=depth + 1)
 
         left_edge = [c for c in node.children if _is_left_edge_hinted(c)]
-        non_left_edge = [c for c in node.children if not _is_left_edge_hinted(c)]
-        regular = [c for c in non_left_edge if not _is_bottom_hinted(c)]
-        gateways = [c for c in non_left_edge if _is_bottom_hinted(c)]
+        right_edge = [c for c in node.children if _is_right_edge_hinted(c)]
+        right = [c for c in node.children if _is_right_hinted(c)]
+        non_special = [
+            c
+            for c in node.children
+            if not _is_left_edge_hinted(c)
+            and not _is_right_edge_hinted(c)
+            and not _is_right_hinted(c)
+        ]
+        regular = [c for c in non_special if not _is_bottom_hinted(c)]
+        gateways = [c for c in non_special if _is_bottom_hinted(c)]
         padding = self._padding_at_depth(depth)
 
         def _grid_dims(items: list[ContractsHierarchyNode]) -> tuple[int, int]:
@@ -272,14 +298,26 @@ class AdaptiveLayoutAlgorithm:
             if left_edge
             else 0
         )
+        right_edge_w = max((rects[id(c)].width for c in right_edge), default=0)
+        right_edge_h = (
+            sum(rects[id(c)].height for c in right_edge) + (len(right_edge) - 1) * padding
+            if right_edge
+            else 0
+        )
+        right_w = max((rects[id(c)].width for c in right), default=0)
+        right_h = (
+            sum(rects[id(c)].height for c in right) + (len(right) - 1) * padding if right else 0
+        )
 
         offset_for_left_edge = left_w + padding if left_edge else 0
+        offset_for_right_edge = right_edge_w + padding if right_edge else 0
+        offset_for_right = right_w + padding if right else 0
         inner_w = max(
-            reg_w + offset_for_left_edge,
+            reg_w + offset_for_left_edge + offset_for_right + offset_for_right_edge,
             gw_w,
             self._min_container_width - 2 * padding,
         )
-        inner_h = max(reg_h, left_h)
+        inner_h = max(reg_h, left_h, right_h, right_edge_h)
         if gateways:
             inner_h += padding + gw_h + self._caps.label_below_icon_px
         inner_h = max(inner_h, self._min_container_height - 2 * padding)
@@ -311,23 +349,40 @@ class AdaptiveLayoutAlgorithm:
             return
 
         left_edge = [c for c in node.children if _is_left_edge_hinted(c)]
-        non_left_edge = [c for c in node.children if not _is_left_edge_hinted(c)]
-        regular = [c for c in non_left_edge if not _is_bottom_hinted(c)]
-        gateways = [c for c in non_left_edge if _is_bottom_hinted(c)]
+        right_edge = [c for c in node.children if _is_right_edge_hinted(c)]
+        right = [c for c in node.children if _is_right_hinted(c)]
+        non_special = [
+            c
+            for c in node.children
+            if not _is_left_edge_hinted(c)
+            and not _is_right_edge_hinted(c)
+            and not _is_right_hinted(c)
+        ]
+        regular = [c for c in non_special if not _is_bottom_hinted(c)]
+        gateways = [c for c in non_special if _is_bottom_hinted(c)]
         padding = self._padding_at_depth(depth)
         node_rect = rects[id(node)]
 
         left_col_width = self._place_left_edge(rects, left_edge, node_rect, padding)
+        right_edge_col_width = self._place_right_edge(rects, right_edge, node_rect, padding)
+        right_col_width = self._place_right(rects, right, node_rect, padding, right_edge_col_width)
         offset_x = left_col_width + padding if left_edge else 0
-        self._place_regular_grid(
-            node=node,
-            rects=rects,
-            regular=regular,
-            host_size=host_size,
-            root_max_columns=root_max_columns,
-            padding=padding,
-            offset_x=offset_x,
-        )
+        right_reserve = right_edge_col_width + (padding if right_edge else 0)
+        right_reserve += right_col_width + (padding if right else 0)
+        original_width = node_rect.width
+        try:
+            node_rect.width = original_width - right_reserve
+            self._place_regular_grid(
+                node=node,
+                rects=rects,
+                regular=regular,
+                host_size=host_size,
+                root_max_columns=root_max_columns,
+                padding=padding,
+                offset_x=offset_x,
+            )
+        finally:
+            node_rect.width = original_width
         self._place_gateways(rects, gateways, node_rect, padding, host_size)
 
         for child in node.children:
@@ -348,6 +403,58 @@ class AdaptiveLayoutAlgorithm:
             child_rect.x = node_rect.x + padding
             child_rect.y = cursor_y
             max_w = max(max_w, child_rect.width)
+            cursor_y += child_rect.height + padding
+        return max_w
+
+    @staticmethod
+    def _place_right_edge(
+        rects: dict[int, _Rect],
+        right_edge: list[ContractsHierarchyNode],
+        node_rect: _Rect,
+        padding: int,
+    ) -> int:
+        """Stack right-edge children vertically in the rightmost column.
+
+        Return the column width.
+        """
+        if not right_edge:
+            return 0
+        max_w = max(rects[id(c)].width for c in right_edge)
+        col_x = node_rect.x + node_rect.width - padding - max_w
+        cursor_y = node_rect.y + padding
+        for child in right_edge:
+            child_rect = rects[id(child)]
+            child_rect.x = col_x
+            child_rect.y = cursor_y
+            cursor_y += child_rect.height + padding
+        return max_w
+
+    @staticmethod
+    def _place_right(
+        rects: dict[int, _Rect],
+        right: list[ContractsHierarchyNode],
+        node_rect: _Rect,
+        padding: int,
+        right_edge_col_width: int,
+    ) -> int:
+        """Stack right-hinted children one column to the left of any right-edge column.
+
+        With no right-edge sibling (``right_edge_col_width == 0``), the right
+        column itself sits flush at the rightmost position.
+        """
+        if not right:
+            return 0
+        max_w = max(rects[id(c)].width for c in right)
+        if right_edge_col_width:
+            right_edge_left_x = node_rect.x + node_rect.width - padding - right_edge_col_width
+            col_x = right_edge_left_x - padding - max_w
+        else:
+            col_x = node_rect.x + node_rect.width - padding - max_w
+        cursor_y = node_rect.y + padding
+        for child in right:
+            child_rect = rects[id(child)]
+            child_rect.x = col_x
+            child_rect.y = cursor_y
             cursor_y += child_rect.height + padding
         return max_w
 
