@@ -125,6 +125,7 @@ callable from any directory.
 | `scripts/test unit [pytest_args]` | unit tests (no Docker) |
 | `scripts/test integration [pytest_args]` | integration tests against tests stack on 8081 (auto-managed) |
 | `scripts/test visual [pytest_args]` | visual playwright tests; opens latest screenshots after |
+| `scripts/test clean-state [config.yaml]` | API-only test data cleanup (hosts + maps + orphan automap images); auto-mode-safe; no Docker actions |
 | `scripts/stack up [--tests]` | bring up demo (8080) or with `--tests` the tests (8081) stack; idempotent |
 | `scripts/stack down [--tests]` | stop the chosen stack; idempotent |
 | `scripts/stack status` | print state of both stacks |
@@ -149,6 +150,20 @@ name so they never collide:
 Local fast loop: `scripts/stack up --tests` once → `scripts/test
 integration` reruns at near-zero cost (no cold-start). CI: just
 `scripts/test integration` (fixture handles full lifecycle).
+
+### Cleanup hierarchy
+
+Two ways to wipe test state:
+
+- **`scripts/test clean-state`** — pure-API, deletes only test-tagged
+  hosts, marker-described maps, and orphan `Automap_*` images.
+  Idempotent. Safe under auto mode and on shared infrastructure
+  because it never touches Docker volumes.
+- **`scripts/stack reset --tests`** — destructive. Drops Docker
+  volumes and recreates the DB from scratch. Required only when DB
+  schema changes; needs explicit human approval in auto mode.
+
+For everyday test cycling, `clean-state` is the right tool.
 
 ## Project Commands (raw)
 
