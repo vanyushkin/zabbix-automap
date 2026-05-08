@@ -102,7 +102,7 @@ class AdaptiveLayoutAlgorithm:
     def __init__(
         self,
         *,
-        padding: int = 40,
+        padding: int = 56,
         padding_by_depth: list[int] | None = None,
         host_size: int = 48,
         min_container_width: int = 200,

@@ -148,7 +148,7 @@ class TestRendererCapabilitiesFontMetrics:
             supports_explicit_layout=True,
         )
         assert caps.font_char_px == 5
-        assert caps.label_below_icon_px == 36
+        assert caps.label_below_icon_px == 64
         assert caps.container_label_px == 20
 
 

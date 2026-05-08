@@ -83,8 +83,9 @@ class RendererCapabilities:
     supports_explicit_layout: bool
     # Approximate px width per character in the renderer's default label font.
     font_char_px: int = 5
-    # Px reserved below a leaf icon for its label text (hostname + IP line).
-    label_below_icon_px: int = 36
+    # Px reserved below a leaf icon for its label text. 64 covers the new
+    # 4-line host labels (name, IP, ↑Mbps, ↓Mbps) without crowding siblings.
+    label_below_icon_px: int = 64
     # Px reserved at the top of a container shape for its title label.
     container_label_px: int = 20
 

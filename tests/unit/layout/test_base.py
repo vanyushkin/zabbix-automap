@@ -71,3 +71,24 @@ def test_stub_compute_returns_layout_result() -> None:
     assert isinstance(result, LayoutResult)
     assert result.tree is tree
     assert result.icon_size == 48
+
+
+def test_default_padding_is_56() -> None:
+    """Block C added 4-line host labels; default padding bumped from 40 to 56
+    so neighbours don't crowd the new metric portion."""
+    from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
+
+    layout = AdaptiveLayoutAlgorithm()
+    assert layout._padding == 56
+
+
+def test_default_label_below_icon_px_is_64() -> None:
+    """4-line host labels need ~64 px reserved below each icon."""
+    from zabbix_automap.contracts import RendererCapabilities
+
+    caps = RendererCapabilities(
+        supports_nested_maps=False, supports_link_labels=True,
+        supports_macros_in_labels=True, max_elements_per_map=None,
+        supports_dynamic_metrics=True, supports_explicit_layout=True,
+    )
+    assert caps.label_below_icon_px == 64
