@@ -415,3 +415,31 @@ class TestParentOf:
     def test_returns_none_for_unknown_id(self) -> None:
         ctx = TopologyContext(hosts=[], tree=_make_tree())
         assert ctx.parent_of("does-not-exist") is None
+
+
+def _ctx_with_two_nodes() -> TopologyContext:
+    a = HierarchyNode(id="a", label="A", node_type=NodeType.HOST)
+    b = HierarchyNode(id="b", label="B", node_type=NodeType.INTERNET)
+    root = HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER, children=[a, b])
+    return TopologyContext(hosts=[], tree=TopologyTree(root=root, links=[]))
+
+
+def test_find_link_returns_existing_link() -> None:
+    ctx = _ctx_with_two_nodes()
+    ctx.add_link("a", "b", label_placement=LabelPlacement.LINK_LINE)
+    link = ctx.find_link("a", "b")
+    assert link is not None
+    assert link.source_id == "a"
+    assert link.target_id == "b"
+
+
+def test_find_link_returns_none_when_missing() -> None:
+    ctx = _ctx_with_two_nodes()
+    assert ctx.find_link("a", "b") is None
+
+
+def test_find_link_directional() -> None:
+    ctx = _ctx_with_two_nodes()
+    ctx.add_link("a", "b")
+    assert ctx.find_link("a", "b") is not None
+    assert ctx.find_link("b", "a") is None

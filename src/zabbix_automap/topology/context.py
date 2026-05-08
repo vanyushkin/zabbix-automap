@@ -222,6 +222,18 @@ class TopologyContext:
         )
         self.tree.links.append(link)
 
+    def find_link(self, source_id: str, target_id: str) -> TopologyLink | None:
+        """Return the first link matching ``(source_id, target_id)`` or None.
+
+        Directional: ``find_link(a, b)`` does not match ``(b, a)``.
+        Linear scan over ``tree.links``; acceptable at current cardinalities
+        (low hundreds of links per map). Index later if profiling shows hotspots.
+        """
+        for link in self.tree.links:
+            if link.source_id == source_id and link.target_id == target_id:
+                return link
+        return None
+
     def remove_node(self, node_id: str) -> None:
         """Remove ``node_id`` from its parent and the internal index. Missing id is a no-op."""
         node = self._node_index.pop(node_id, None)
