@@ -114,52 +114,74 @@ python3 -m venv .venv
 
 ## Scripts
 
-Convenience wrappers live in `scripts/`. All scripts are executable and resolve the
-project root automatically, so they can be called from any directory.
+Four subcommand-driven entry points live in `scripts/`. Executable, project-root-aware,
+callable from any directory.
 
 | Script | Purpose |
 |---|---|
-| `scripts/demo.sh [args]` | Full demo: start stack → generate data → build maps; Ctrl+C cleans up |
-| `scripts/stack-up.sh` | Start Zabbix Docker stack, wait until API is ready |
-| `scripts/stack-down.sh` | Stop and remove the stack (including volumes) |
-| `scripts/map.sh [args]` | Build network maps (`--config`, `--dry-run` forwarded) |
-| `scripts/generate.sh [args]` | Generate test hosts from `topology_spec` (`--seed`) |
-| `scripts/cleanup.sh [args]` | Remove generated test data from Zabbix |
-| `scripts/test-unit.sh [args]` | Unit tests — no Docker needed |
-| `scripts/test-integration.sh [args]` | Integration tests — Docker stack managed automatically |
-| `scripts/test-visual.sh [args]` | Playwright visual tests + auto-open screenshots |
-| `scripts/check.sh` | Lint + format-check + typecheck + unit tests |
-| `scripts/qa.sh` | Full QA gates: ruff + mypy + pylint + bandit + vulture + deptry + pip-audit + pytest with 90% coverage |
-| `scripts/fix.sh` | Auto-fix lint violations and reformat code |
+| `scripts/qa` | full shippable gate (lint + type + pylint + bandit + vulture + coverage + visual smoke; ~30s, no Docker) |
+| `scripts/qa quick` | fast inner-loop verify (lint + format-check + mypy + unit pytest; ~10s, no Docker) |
+| `scripts/qa fix` | auto-fix lint + format (writes files in place) |
+| `scripts/test unit [pytest_args]` | unit tests (no Docker) |
+| `scripts/test integration [pytest_args]` | integration tests against tests stack on 8081 (auto-managed) |
+| `scripts/test visual [pytest_args]` | visual playwright tests; opens latest screenshots after |
+| `scripts/stack up [--tests]` | bring up demo (8080) or with `--tests` the tests (8081) stack; idempotent |
+| `scripts/stack down [--tests]` | stop the chosen stack; idempotent |
+| `scripts/stack status` | print state of both stacks |
+| `scripts/stack reset [--tests]` | down + up (drops volumes) |
+| `scripts/demo [args]` | end-to-end demo on 8080 (uses demo stack); see `scripts/demo --help` |
+
+### Demo vs tests stacks
+
+Two physical Zabbix Docker stacks, separated by port and compose project
+name so they never collide:
+
+- **Demo stack** — port `8080`, project `zabbix-automap-demo`, compose
+  file `docker-compose.demo.yml`. Owned by humans (UI inspection,
+  `scripts/demo` runs).
+- **Tests stack** — port `8081`, project `zabbix-automap-tests`, compose
+  file `docker-compose.test.yml`. Owned by the pytest fixture
+  `tests/integration/conftest.py::zabbix_stack`. The fixture is
+  cooperative: if 8081 is already healthy at session start, it reuses
+  and does NOT tear down at session end; otherwise it brings up + tears
+  down (CI clean state).
+
+Local fast loop: `scripts/stack up --tests` once → `scripts/test
+integration` reruns at near-zero cost (no cold-start). CI: just
+`scripts/test integration` (fixture handles full lifecycle).
 
 ## Project Commands (raw)
 
 ```bash
-# Run the pipeline
-.venv/bin/python -m zabbix_automap map --config config.yaml
+# Inner-loop verify (run after every change, ~10s)
+scripts/qa quick
 
-# Generate test data from topology_spec defined in config.yaml
-.venv/bin/python -m zabbix_automap generate --config config.yaml
+# Auto-fix lint + format
+scripts/qa fix
 
-# Push synthetic metric values to generated hosts
-.venv/bin/python -m zabbix_automap metrics --config config.yaml --snapshot
-
-# Clean up generated test data (maps + hosts)
-.venv/bin/python -m zabbix_automap generate --config config.yaml --cleanup --yes
+# Full QA gate before push/merge
+scripts/qa
 
 # Tests
-.venv/bin/pytest tests/unit/             # no Zabbix needed
-.venv/bin/pytest tests/integration/      # requires Docker (stack managed automatically)
+scripts/test unit                  # unit-only, no Docker
+scripts/test integration           # integration tests on 8081
+scripts/test visual                # visual playwright on 8081 + screenshots
 
-# Full QA gate (matches scripts/qa.sh)
-.venv/bin/ruff check src tests
-.venv/bin/ruff format --check src tests
-.venv/bin/mypy src tests
-.venv/bin/pylint src/ tests/
-.venv/bin/bandit -r src/ -ll
-.venv/bin/vulture src/ vulture_whitelist.py --min-confidence 80
-.venv/bin/deptry src/
-.venv/bin/pytest -q --cov=zabbix_automap --cov-fail-under=90
+# Stacks
+scripts/stack up                   # demo stack (8080) for human inspection
+scripts/stack up --tests           # tests stack (8081) for fast pytest reruns
+scripts/stack status               # both stacks at once
+scripts/stack down [--tests]
+scripts/stack reset [--tests]      # down + up (drops volumes)
+
+# End-to-end demo (manages its own stack)
+scripts/demo
+
+# Pipeline (run directly via the Python CLI when you want manual control)
+.venv/bin/zabbix-automap map --config config.yaml
+.venv/bin/zabbix-automap generate --config config.yaml
+.venv/bin/zabbix-automap metrics --config config.yaml --snapshot
+.venv/bin/zabbix-automap generate --config config.yaml --cleanup --yes
 ```
 
 ## Configuration
