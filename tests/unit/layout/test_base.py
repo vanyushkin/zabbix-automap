@@ -87,8 +87,11 @@ def test_default_label_below_icon_px_is_64() -> None:
     from zabbix_automap.contracts import RendererCapabilities
 
     caps = RendererCapabilities(
-        supports_nested_maps=False, supports_link_labels=True,
-        supports_macros_in_labels=True, max_elements_per_map=None,
-        supports_dynamic_metrics=True, supports_explicit_layout=True,
+        supports_nested_maps=False,
+        supports_link_labels=True,
+        supports_macros_in_labels=True,
+        max_elements_per_map=None,
+        supports_dynamic_metrics=True,
+        supports_explicit_layout=True,
     )
     assert caps.label_below_icon_px == 64

@@ -688,10 +688,10 @@ def test_prefetch_vpn_traffic_items_populates_extras_for_vpn_servers() -> None:
     """Pipeline prefetches tun0 in/out items only for hosts with the
     automap.vpn_localnet tag, storing (in_ref, out_ref) in
     extras['vpn_traffic_items']."""
+    from tests.fixtures.monitoring import build_facts
     from zabbix_automap.contracts import EnrichedHost, HostItem, ResolvedField
     from zabbix_automap.pipeline import Pipeline
     from zabbix_automap.sources._testing import FakeMonitoringSource
-    from tests.fixtures.monitoring import build_facts
 
     raw = build_facts(
         host_id="1",
@@ -704,7 +704,9 @@ def test_prefetch_vpn_traffic_items_populates_extras_for_vpn_servers() -> None:
         ],
     )
     server = EnrichedHost(
-        raw=raw, location=None, city=None,
+        raw=raw,
+        location=None,
+        city=None,
         role=ResolvedField(value="server", source="t", confidence=1.0),
         segment=None,
         clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),
@@ -726,14 +728,16 @@ def test_prefetch_vpn_traffic_items_populates_extras_for_vpn_servers() -> None:
 
 def test_prefetch_vpn_traffic_items_skips_non_vpn_hosts() -> None:
     """A vm without automap.vpn_localnet must not get vpn_traffic_items."""
+    from tests.fixtures.monitoring import build_facts
     from zabbix_automap.contracts import EnrichedHost, ResolvedField
     from zabbix_automap.pipeline import Pipeline
     from zabbix_automap.sources._testing import FakeMonitoringSource
-    from tests.fixtures.monitoring import build_facts
 
     raw = build_facts(host_id="2", technical_name="vm-x")
     vm = EnrichedHost(
-        raw=raw, location=None, city=None,
+        raw=raw,
+        location=None,
+        city=None,
         role=ResolvedField(value="vm", source="t", confidence=1.0),
         segment=None,
         clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),

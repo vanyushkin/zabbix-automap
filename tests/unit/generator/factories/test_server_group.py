@@ -358,10 +358,17 @@ def test_vpn_server_carries_automap_vpn_ip_tag() -> None:
     writer.create_host.side_effect = [str(i) for i in range(1, 100)]
 
     ctx = GeneratorContext(
-        writer=writer, location="L", city="C", client="t", tag_prefix="x",
+        writer=writer,
+        location="L",
+        city="C",
+        client="t",
+        tag_prefix="x",
     )
     primitive = ServerGroupPrimitive(
-        count=2, role="server", addressing="public", vpn_localnet="10.0.0.0/24",
+        count=2,
+        role="server",
+        addressing="public",
+        vpn_localnet="10.0.0.0/24",
     )
 
     ServerGroupFactory().generate(ctx, primitive)
@@ -386,7 +393,11 @@ def test_non_vpn_server_does_not_get_vpn_ip_tag() -> None:
     writer.create_host.return_value = "10"
 
     ctx = GeneratorContext(
-        writer=writer, location="L", city="C", client="t", tag_prefix="x",
+        writer=writer,
+        location="L",
+        city="C",
+        client="t",
+        tag_prefix="x",
     )
     primitive = ServerGroupPrimitive(count=1, role="server", addressing="public")
 

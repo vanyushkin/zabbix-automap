@@ -5,8 +5,7 @@ from zabbix_automap.contracts.enriched import EnrichedHost, ResolvedField
 from zabbix_automap.sources.vpn_traffic_items import resolve_vpn_traffic_item_keys
 
 
-def _host(*, macros: dict[str, str] | None = None,
-          os_value: str = "") -> EnrichedHost:
+def _host(*, macros: dict[str, str] | None = None, os_value: str = "") -> EnrichedHost:
     raw = RawHostFacts(
         source="zabbix",
         host_id="1",
@@ -21,7 +20,8 @@ def _host(*, macros: dict[str, str] | None = None,
     )
     return EnrichedHost(
         raw=raw,
-        location=None, city=None,
+        location=None,
+        city=None,
         role=ResolvedField(value="server", source="t", confidence=1.0),
         segment=None,
         clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),

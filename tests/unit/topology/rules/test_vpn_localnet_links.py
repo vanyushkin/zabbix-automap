@@ -125,10 +125,10 @@ def test_unknown_segment_skips_silently() -> None:
 
 def test_vpn_link_carries_label_override_from_automap_vpn_ip_tag() -> None:
     """The dashed link gets the server's automap.vpn_ip on label_override."""
+    from tests.fixtures.monitoring import build_facts
     from zabbix_automap.contracts import (
         EnrichedHost,
         HierarchyNode,
-        ItemRef,
         NodeMetadata,
         NodeType,
         ResolvedField,
@@ -139,10 +139,10 @@ def test_vpn_link_carries_label_override_from_automap_vpn_ip_tag() -> None:
         VpnLocalnetLinksParams,
         VpnLocalnetLinksRule,
     )
-    from tests.fixtures.monitoring import build_facts
 
     raw = build_facts(
-        host_id="1", technical_name="server-fra-00",
+        host_id="1",
+        technical_name="server-fra-00",
         tags={
             "automap.primitive": ["server"],
             "automap.vpn_localnet": ["10.0.0.0/24"],
@@ -150,7 +150,9 @@ def test_vpn_link_carries_label_override_from_automap_vpn_ip_tag() -> None:
         },
     )
     server = EnrichedHost(
-        raw=raw, location=None, city=None,
+        raw=raw,
+        location=None,
+        city=None,
         role=ResolvedField(value="server", source="t", confidence=1.0),
         segment=None,
         clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),
@@ -159,7 +161,9 @@ def test_vpn_link_carries_label_override_from_automap_vpn_ip_tag() -> None:
     )
     root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER)
     cloud = HierarchyNode(
-        id="localnet:fra", label="ln", node_type=NodeType.LOCALNET,
+        id="localnet:fra",
+        label="ln",
+        node_type=NodeType.LOCALNET,
         metadata=NodeMetadata(extra={"subnet": "10.0.0.0/24"}),
     )
     server_node = HierarchyNode(id="host:1", label="server", node_type=NodeType.HOST)
@@ -175,6 +179,7 @@ def test_vpn_link_carries_label_override_from_automap_vpn_ip_tag() -> None:
 
 def test_vpn_link_stamps_metric_refs_from_extras() -> None:
     """When extras['vpn_traffic_items'] has refs, they land on the link."""
+    from tests.fixtures.monitoring import build_facts
     from zabbix_automap.contracts import (
         EnrichedHost,
         HierarchyNode,
@@ -189,13 +194,13 @@ def test_vpn_link_stamps_metric_refs_from_extras() -> None:
         VpnLocalnetLinksParams,
         VpnLocalnetLinksRule,
     )
-    from tests.fixtures.monitoring import build_facts
 
     in_ref = ItemRef(item_id="21", technical_host="server-fra-00", key="net.if.in[tun0]")
     out_ref = ItemRef(item_id="22", technical_host="server-fra-00", key="net.if.out[tun0]")
 
     raw = build_facts(
-        host_id="1", technical_name="server-fra-00",
+        host_id="1",
+        technical_name="server-fra-00",
         tags={
             "automap.primitive": ["server"],
             "automap.vpn_localnet": ["10.0.0.0/24"],
@@ -203,7 +208,9 @@ def test_vpn_link_stamps_metric_refs_from_extras() -> None:
         },
     )
     server = EnrichedHost(
-        raw=raw, location=None, city=None,
+        raw=raw,
+        location=None,
+        city=None,
         role=ResolvedField(value="server", source="t", confidence=1.0),
         segment=None,
         clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),
@@ -219,7 +226,9 @@ def test_vpn_link_stamps_metric_refs_from_extras() -> None:
     )
     root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER)
     cloud = HierarchyNode(
-        id="localnet:fra", label="ln", node_type=NodeType.LOCALNET,
+        id="localnet:fra",
+        label="ln",
+        node_type=NodeType.LOCALNET,
         metadata=NodeMetadata(extra={"subnet": "10.0.0.0/24"}),
     )
     server_node = HierarchyNode(id="host:1", label="server", node_type=NodeType.HOST)
@@ -237,6 +246,7 @@ def test_vpn_link_stamps_metric_refs_from_extras() -> None:
 def test_vpn_link_label_override_empty_when_no_vpn_ip_tag() -> None:
     """A server with vpn_localnet but no vpn_ip tag still gets a link, but
     label_override stays empty so the renderer falls back to 'VPN'."""
+    from tests.fixtures.monitoring import build_facts
     from zabbix_automap.contracts import (
         EnrichedHost,
         HierarchyNode,
@@ -250,17 +260,19 @@ def test_vpn_link_label_override_empty_when_no_vpn_ip_tag() -> None:
         VpnLocalnetLinksParams,
         VpnLocalnetLinksRule,
     )
-    from tests.fixtures.monitoring import build_facts
 
     raw = build_facts(
-        host_id="1", technical_name="server-fra-00",
+        host_id="1",
+        technical_name="server-fra-00",
         tags={
             "automap.primitive": ["server"],
             "automap.vpn_localnet": ["10.0.0.0/24"],
         },
     )
     server = EnrichedHost(
-        raw=raw, location=None, city=None,
+        raw=raw,
+        location=None,
+        city=None,
         role=ResolvedField(value="server", source="t", confidence=1.0),
         segment=None,
         clients=ResolvedField(value=frozenset(), source="t", confidence=1.0),
@@ -269,7 +281,9 @@ def test_vpn_link_label_override_empty_when_no_vpn_ip_tag() -> None:
     )
     root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER)
     cloud = HierarchyNode(
-        id="localnet:fra", label="ln", node_type=NodeType.LOCALNET,
+        id="localnet:fra",
+        label="ln",
+        node_type=NodeType.LOCALNET,
         metadata=NodeMetadata(extra={"subnet": "10.0.0.0/24"}),
     )
     server_node = HierarchyNode(id="host:1", label="server", node_type=NodeType.HOST)
