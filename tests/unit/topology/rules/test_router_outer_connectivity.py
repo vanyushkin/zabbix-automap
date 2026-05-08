@@ -247,8 +247,10 @@ def test_mixed_subnets_some_with_hyp_some_orphan() -> None:
     assert cloud_link.label_placement == LabelPlacement.LINK_LINE
 
 
-def test_multiple_hyp_containers_for_same_subnet_yield_multiple_links() -> None:
-    """Two cities both have a 10.0.0.0/24 subnet container → router gets a link to each."""
+def test_multiple_hyp_containers_for_same_subnet_filtered_by_tenant_ancestor() -> None:
+    """Two cities both have a 10.0.0.0/24 subnet container; router in Moscow
+    must link ONLY to Moscow's hyp container (T4 — overlapping CIDRs across
+    tenants must not cross-link)."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -277,9 +279,11 @@ def test_multiple_hyp_containers_for_same_subnet_yield_multiple_links() -> None:
 
     new_links = ctx.tree.links[links_before:]
     targets = sorted(link.target_id for link in new_links if link.source_id == "host:100")
-    # 2 hyp containers (one per city) for 10.0.0.0/24, plus 1 orphan localnet for 10.0.1.0/24
+    # Moscow's hyp block is linked; SPb's is NOT (tenant-ancestor filter).
+    # Plus 1 orphan localnet for 10.0.1.0/24.
     assert "root/Russia/Moscow/vm/10.0.0.0%2F24" in targets
-    assert "root/Russia/SPb/vm/10.0.0.0%2F24" in targets
+    assert "root/Russia/SPb/vm/10.0.0.0%2F24" not in targets
+    assert "localnet:100:10.0.1.0/24" in targets
 
 
 def test_localnet_cloud_unique_per_router_and_subnet() -> None:
@@ -432,3 +436,44 @@ class TestInnerRouterDetection:
         )
         ctx.add_node(router, block.id)
         assert _is_inner_router(ctx, "host:1") is True
+
+
+class TestOuterConnectivityAncestorFilter:
+    def test_overlapping_cidr_two_cities_router_links_only_to_own_city(self) -> None:
+        """Two cities each contain a hypervisor block with the same CIDR. A
+        router living in city A must link only to city A's hypervisor block."""
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("setup"):
+            city_a = ctx.ensure_container("root", "CityA", kind="city")
+            city_b = ctx.ensure_container("root", "CityB", kind="city")
+            hyp_a = ctx.ensure_container(city_a.id, "10.0.0.0/24", kind="subnet_subblock")
+            hyp_a.metadata.extra["subnet"] = "10.0.0.0/24"
+            hyp_b = ctx.ensure_container(city_b.id, "10.0.0.0/24", kind="subnet_subblock")
+            hyp_b.metadata.extra["subnet"] = "10.0.0.0/24"
+
+        # Router host node placed under city A.
+        router_host = build_enriched(
+            host_id="r1",
+            role="router",
+            networks=["10.0.0.0/24"],
+        )
+        ctx.hosts.append(router_host)
+        router_node = HierarchyNode(
+            id="host:r1",
+            label="r1",
+            node_type=NodeType.GATEWAY,
+            metadata=NodeMetadata(host=router_host),
+        )
+        ctx.add_node(router_node, city_a.id)
+
+        rule = RouterOuterConnectivityRule()
+        with ctx.rule(rule.name):
+            rule.execute(ctx, RouterOuterConnectivityParams())
+
+        # Exactly one link, ending at hyp_a (city A's hypervisor block).
+        links_from_router = [link for link in tree.links if link.source_id == "host:r1"]
+        assert len(links_from_router) == 1
+        assert links_from_router[0].target_id == hyp_a.id
