@@ -50,6 +50,10 @@ from zabbix_automap.topology.rules.router_subnet_references import (
     RouterSubnetReferencesParams,
     RouterSubnetReferencesRule,
 )
+from zabbix_automap.topology.rules.vpn_localnet_links import (
+    VpnLocalnetLinksParams,
+    VpnLocalnetLinksRule,
+)
 
 
 @dataclass(frozen=True)
@@ -74,6 +78,7 @@ RULES: dict[str, RuleSpec] = {
     ),
     "localnet.placement": RuleSpec(LocalnetPlacementRule, LocalnetPlacementParams),
     "router.subnet_references": RuleSpec(RouterSubnetReferencesRule, RouterSubnetReferencesParams),
+    "vpn_localnet_links": RuleSpec(VpnLocalnetLinksRule, VpnLocalnetLinksParams),
 }
 
 __all__ = [
@@ -97,5 +102,7 @@ __all__ = [
     "RouterOuterConnectivityRule",
     "RouterSubnetReferencesParams",
     "RouterSubnetReferencesRule",
+    "VpnLocalnetLinksParams",
+    "VpnLocalnetLinksRule",
     "TopologyRule",
 ]

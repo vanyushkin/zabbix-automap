@@ -1,0 +1,84 @@
+"""vpn_localnet_links — dashed link from server to its localnet target.
+
+Reads ``automap.vpn_localnet=<segment>`` tag on each server. Resolves the
+target by preferring an existing ``localnet`` cloud whose
+``metadata.extra['subnet']`` equals the segment; falls back to a GATEWAY
+node whose label or extras carry the segment marker; otherwise skips
+silently.
+"""
+
+from __future__ import annotations
+
+from pydantic import BaseModel
+
+from zabbix_automap.contracts import (
+    EnrichedHost,
+    HierarchyNode,
+    LabelPlacement,
+    NodeType,
+)
+from zabbix_automap.topology.context import TopologyContext
+from zabbix_automap.topology.rules.base import coerce_params
+
+
+class VpnLocalnetLinksParams(BaseModel):
+    """YAML-configurable knobs."""
+
+    primitive_tag_key: str = "automap.primitive"
+    primitive_tag_value: str = "server"
+    vpn_tag_key: str = "automap.vpn_localnet"
+
+
+def _vpn_segment(host: EnrichedHost, key: str) -> str | None:
+    values = host.raw.tags.get(key, [])
+    return values[0] if values else None
+
+
+def _localnet_for_segment(ctx: TopologyContext, segment: str) -> HierarchyNode | None:
+    for node in ctx.find_nodes(node_type=NodeType.LOCALNET):
+        if node.metadata.extra.get("subnet") == segment:
+            return node
+    return None
+
+
+def _router_for_segment(ctx: TopologyContext, segment: str) -> HierarchyNode | None:
+    for node in ctx.find_nodes(node_type=NodeType.GATEWAY):
+        if segment in node.label or node.metadata.extra.get("subnet") == segment:
+            return node
+    return None
+
+
+class VpnLocalnetLinksRule:
+    """Add a dashed link from each server tagged with automap.vpn_localnet."""
+
+    name: str = "vpn_localnet_links"
+    priority: int = 240
+    description: str = (
+        "Add a dashed link from each server tagged with automap.vpn_localnet "
+        "to the matching localnet cloud (or serving router fallback)"
+    )
+
+    def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        cfg = VpnLocalnetLinksParams()
+        return any(_vpn_segment(h, cfg.vpn_tag_key) for h in hosts)
+
+    def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        cfg = coerce_params(params, VpnLocalnetLinksParams, self.name)
+
+        for h in ctx.hosts:
+            if cfg.primitive_tag_value not in h.raw.tags.get(cfg.primitive_tag_key, []):
+                continue
+            segment = _vpn_segment(h, cfg.vpn_tag_key)
+            if segment is None:
+                continue
+            target = _localnet_for_segment(ctx, segment) or _router_for_segment(ctx, segment)
+            if target is None:
+                continue
+            host_node_id = f"host:{h.raw.host_id}"
+            if ctx.get_node(host_node_id) is None:
+                continue
+            ctx.add_link(
+                source_id=host_node_id,
+                target_id=target.id,
+                label_placement=LabelPlacement.LINK_LINE,
+            )
