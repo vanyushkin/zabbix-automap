@@ -54,15 +54,18 @@ class ElementMatcher:
 
 @dataclass(frozen=True)
 class LinkMatcher:
-    """Matches a TopologyLink by label_placement, source_node_type, target_node_type."""
+    """Matches a TopologyLink by label_placement, node types, and applied rule."""
 
     label_placement: LabelPlacement | None = None
     source_node_type: NodeType | None = None
     target_node_type: NodeType | None = None
+    applied_rule: str | None = None
 
     def matches(self, link: TopologyLink, source: HierarchyNode, target: HierarchyNode) -> bool:
         if self.label_placement is not None and link.label_placement != self.label_placement:
             return False
         if self.source_node_type is not None and source.node_type != self.source_node_type:
             return False
-        return not (self.target_node_type is not None and target.node_type != self.target_node_type)
+        if self.target_node_type is not None and target.node_type != self.target_node_type:
+            return False
+        return not (self.applied_rule is not None and self.applied_rule not in link.applied_rules)

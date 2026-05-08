@@ -53,6 +53,7 @@ class LinkRule(BaseModel):
     match_label_placement: LabelPlacement | None = None
     match_source_node_type: NodeType | None = None
     match_target_node_type: NodeType | None = None
+    match_applied_rule: str | None = None
     visual: LinkVisualSpec
 
 

@@ -172,6 +172,7 @@ class RenderPolicy:
                 label_placement=rule.match_label_placement,
                 source_node_type=rule.match_source_node_type,
                 target_node_type=rule.match_target_node_type,
+                applied_rule=rule.match_applied_rule,
             )
             if matcher.matches(link, source, target):
                 return rule

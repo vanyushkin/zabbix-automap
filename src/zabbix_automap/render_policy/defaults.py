@@ -82,6 +82,11 @@ def default_render_policy() -> RenderPolicyConfig:
         ],
         link_rules=[
             LinkRule(
+                name="vpn_localnet_dashed",
+                match_applied_rule="vpn_localnet_links",
+                visual=LinkVisualSpec(label_template="VPN", style="dashed"),
+            ),
+            LinkRule(
                 name="link_line_speed",
                 match_label_placement=LabelPlacement.LINK_LINE,
                 visual=LinkVisualSpec(
