@@ -94,3 +94,51 @@ class TestCleanupReport:
     def test_default_empty(self) -> None:
         r = CleanupReport(removed_maps=[], skipped_maps=[], errors=[])
         assert r.removed_maps == []
+
+
+class TestLinkVisualStructured:
+    def test_default_metric_fields_are_none_and_template_empty(self) -> None:
+        from zabbix_automap.contracts.render import LinkVisual
+
+        visual = LinkVisual(label_text="hi", style="solid")
+        assert visual.in_metric is None
+        assert visual.out_metric is None
+        assert visual.metric_template == ""
+
+    def test_metric_template_set_explicitly(self) -> None:
+        from zabbix_automap.contracts.render import LinkVisual
+        from zabbix_automap.contracts.topology import ItemRef
+
+        in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[eth0]")
+        out_ref = ItemRef(item_id="2", technical_host="h1", key="net.if.out[eth0]")
+        visual = LinkVisual(
+            label_text="",
+            style="solid",
+            in_metric=in_ref,
+            out_metric=out_ref,
+            metric_template="${in}\n${out}",
+        )
+        assert visual.in_metric == in_ref
+        assert visual.out_metric == out_ref
+        assert visual.metric_template == "${in}\n${out}"
+
+    def test_label_text_only_no_template(self) -> None:
+        from zabbix_automap.contracts.render import LinkVisual
+
+        visual = LinkVisual(label_text="literal label", style="dashed")
+        assert visual.label_text == "literal label"
+        assert visual.metric_template == ""
+        assert visual.in_metric is None
+        assert visual.out_metric is None
+
+    def test_link_visual_is_frozen(self) -> None:
+        from dataclasses import FrozenInstanceError
+
+        from zabbix_automap.contracts.render import LinkVisual
+
+        visual = LinkVisual(label_text="x", style="solid")
+        try:
+            type(visual).__setattr__(visual, "label_text", "y")
+        except FrozenInstanceError:
+            return
+        raise AssertionError("LinkVisual must be frozen")

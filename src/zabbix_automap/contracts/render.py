@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from zabbix_automap.contracts.layout import Geometry, LayoutResult
+from zabbix_automap.contracts.topology import ItemRef
 
 
 @dataclass(frozen=True)
@@ -17,8 +18,21 @@ class ElementVisual:
 
 @dataclass(frozen=True)
 class LinkVisual:
+    """Backend-agnostic link rendering instructions.
+
+    ``label_text`` is the literal label rendered when ``metric_template`` is
+    empty. ``metric_template`` is a ``string.Template`` string with
+    ``${in}``/``${out}`` placeholders the renderer materialises with backend
+    syntax (Zabbix ``{?last(...)}``, Prometheus ``rate(...)`` etc). When
+    both are set, ``metric_template`` wins — the design assumes mutually
+    exclusive use.
+    """
+
     label_text: str
     style: str  # "solid" | "dashed"
+    in_metric: ItemRef | None = None
+    out_metric: ItemRef | None = None
+    metric_template: str = ""
 
 
 @dataclass(frozen=True)
