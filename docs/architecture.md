@@ -188,3 +188,20 @@ src/zabbix_automap/
 
 Tests mirror this structure under `tests/unit/`. Integration tests live in
 `tests/integration/` (Docker-managed).
+
+## Known limitations
+
+### LOCALNET / INTERNET healthstate
+
+LOCALNET and INTERNET nodes render as `SELEM_IMAGE` with no associated host.
+Therefore Zabbix has no host status it can drive an associated colour from —
+the cloud icon stays neutral regardless of upstream health.
+
+To monitor uplink degradation, deploy an external probe host (for example
+`internet-probe-<site>`) and wire it as a `NodeType.HOST` adjacent to the
+cloud. The probe's status drives the visible colour, and a topology rule can
+position the probe right next to the cloud so the visual story is unambiguous.
+
+A future spec may introduce `NodeType.UPLINK_PROBE` to formalise this
+pattern. Until then, operators handle it via the standard
+`role: probe` + `extras.uplink_for: <cloud-id>` convention.
