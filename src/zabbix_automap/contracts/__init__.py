@@ -6,6 +6,7 @@ pydantic model that flows between layers lives here.
 
 from zabbix_automap.contracts.enriched import EnrichedHost, ResolvedField
 from zabbix_automap.contracts.facts import HostInterface, HostItem, RawHostFacts
+from zabbix_automap.contracts.lanes import LaneGrid, LaneSegment
 from zabbix_automap.contracts.layout import Geometry, LayoutResult
 from zabbix_automap.contracts.primitives import (
     ClientClaim,
@@ -50,6 +51,9 @@ __all__ = [
     "TopologyLink",
     "ItemRef",
     "LabelPlacement",
+    # lanes
+    "LaneGrid",
+    "LaneSegment",
     # layout
     "LayoutResult",
     "Geometry",
