@@ -164,3 +164,80 @@ class TestMetricsPusherSnmp:
         pusher.push_snapshot()
         pushed = {p["itemid"]: int(p["value"]) for p in zapi.history.push.call_args.args[0]}
         assert pushed["201"] > 900_000_000  # > 90% of 1 Gbps
+
+
+_VPN_LINUX_HOST = {
+    "hostid": "30",
+    "host": "srv-fra-vpn-00",
+    "inventory": {"os": "Linux"},
+    "tags": [{"tag": "automap.vpn_localnet", "value": "10.0.0.0/24"}],
+}
+
+_VPN_WINDOWS_HOST = {
+    "hostid": "31",
+    "host": "srv-fra-vpn-01",
+    "inventory": {"os": "Windows Server 2019"},
+    "tags": [{"tag": "automap.vpn_localnet", "value": "10.0.0.0/24"}],
+}
+
+_PLAIN_LINUX_HOST = {
+    "hostid": "32",
+    "host": "srv-spb-00",
+    "inventory": {"os": "Linux"},
+    "tags": [],
+}
+
+
+class TestMetricsPusherVpnInterfaceItems:
+    """The pusher must create the same tunnel-interface items the
+    ``vpn_traffic_items`` resolver looks for. Otherwise prefetch returns
+    no refs and the dashed VPN link's label drops the throughput line."""
+
+    def test_linux_vpn_host_gets_tun0_items(self) -> None:
+        zapi = _make_zapi(hosts=[_VPN_LINUX_HOST])
+        MetricsPusher(zapi, seed=0, tag_prefix="test").push_snapshot()
+        keys = _all_created_keys(zapi)
+        assert "net.if.in[tun0]" in keys
+        assert "net.if.out[tun0]" in keys
+
+    def test_windows_vpn_host_gets_Tunnel0_items(self) -> None:
+        zapi = _make_zapi(hosts=[_VPN_WINDOWS_HOST])
+        MetricsPusher(zapi, seed=0, tag_prefix="test").push_snapshot()
+        keys = _all_created_keys(zapi)
+        assert "net.if.in[Tunnel0]" in keys
+        assert "net.if.out[Tunnel0]" in keys
+
+    def test_plain_host_gets_no_tunnel_items(self) -> None:
+        """Hosts without the VPN tag must not gain a phantom tunnel iface."""
+        zapi = _make_zapi(hosts=[_PLAIN_LINUX_HOST])
+        MetricsPusher(zapi, seed=0, tag_prefix="test").push_snapshot()
+        keys = _all_created_keys(zapi)
+        assert "net.if.in[tun0]" not in keys
+        assert "net.if.in[Tunnel0]" not in keys
+
+    def test_snmp_host_with_vpn_tag_gets_no_tunnel_items(self) -> None:
+        """SNMP devices intentionally don't get a tunnel iface — the
+        synthetic VPN endpoint shape is agent-mode only, mirroring the
+        resolver in zabbix_automap.sources.vpn_traffic_items."""
+        snmp_vpn = {
+            **_SNMP_HOST,
+            "tags": [{"tag": "automap.vpn_localnet", "value": "10.0.0.0/24"}],
+        }
+        zapi = _make_zapi(hosts=[snmp_vpn])
+        MetricsPusher(zapi, seed=0, tag_prefix="test").push_snapshot()
+        keys = _all_created_keys(zapi)
+        assert "net.if.in[tun0]" not in keys
+        assert "net.if.in[Tunnel0]" not in keys
+
+    def test_existing_tunnel_items_are_skipped(self) -> None:
+        """Re-running on a host that already has the tunnel items must
+        not duplicate them."""
+        existing = [
+            {"key_": "net.if.in[tun0]", "hostid": "30"},
+            {"key_": "net.if.out[tun0]", "hostid": "30"},
+        ]
+        zapi = _make_zapi(hosts=[_VPN_LINUX_HOST], items=existing)
+        MetricsPusher(zapi, seed=0, tag_prefix="test").push_snapshot()
+        keys = _all_created_keys(zapi)
+        assert "net.if.in[tun0]" not in keys
+        assert "net.if.out[tun0]" not in keys

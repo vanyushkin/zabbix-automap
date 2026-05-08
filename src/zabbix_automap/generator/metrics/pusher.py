@@ -78,6 +78,7 @@ class MetricsPusher:
                 tags=[{"tag": self._tag_prefix, "value": "true"}],
                 output=["hostid", "host"],
                 selectInventory=["os"],
+                selectTags=["tag", "value"],
             ),
         )
 
@@ -88,6 +89,22 @@ class MetricsPusher:
         if "network" in os_val.lower():
             return "snmp"
         return "linux"
+
+    @staticmethod
+    def _vpn_iface(host: dict[str, Any], os: OsType) -> str | None:
+        """Return tunnel-iface name for VPN-tagged hosts; mirror the resolver
+        in :mod:`zabbix_automap.sources.vpn_traffic_items` so the items the
+        pusher creates match the keys the prefetch will look for. SNMP hosts
+        intentionally don't get a VPN iface — the synthetic topology models
+        VPN endpoints as agent-mode servers only."""
+        tags = host.get("tags") or []
+        if not any(t.get("tag") == "automap.vpn_localnet" for t in tags):
+            return None
+        if os == "windows":
+            return "Tunnel0"
+        if os == "snmp":
+            return None
+        return "tun0"
 
     def _ensure_metric_items(self, hosts: list[dict[str, Any]]) -> None:
         hostids = [h["hostid"] for h in hosts]
@@ -119,6 +136,9 @@ class MetricsPusher:
                 all_to_create.extend(self._net_items(hid, os, existing))
                 all_to_create.extend(self._service_items(hid, os, existing))
                 all_to_create.extend(self._system_items(hid, existing))
+                vpn_iface = self._vpn_iface(host, os)
+                if vpn_iface is not None:
+                    all_to_create.extend(self._vpn_iface_items(hid, vpn_iface, existing))
 
         if all_to_create:
             self._zapi.item.create(all_to_create)
@@ -164,6 +184,14 @@ class MetricsPusher:
                 key = f"net.if.{direction}[{iface}]"
                 if key not in existing:
                     result.append(self._item_def(hid, key, _VTYPE_UINT, "bps"))
+        return result
+
+    def _vpn_iface_items(self, hid: str, iface: str, existing: set[str]) -> list[dict[str, Any]]:
+        result: list[dict[str, Any]] = []
+        for direction in ("in", "out"):
+            key = f"net.if.{direction}[{iface}]"
+            if key not in existing:
+                result.append(self._item_def(hid, key, _VTYPE_UINT, "bps"))
         return result
 
     def _service_items(self, hid: str, os: OsType, existing: set[str]) -> list[dict[str, Any]]:
