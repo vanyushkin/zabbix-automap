@@ -42,6 +42,16 @@ _ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 _SCREENSHOTS = Path(__file__).parent / "screenshots" / datetime.now().strftime("%Y%m%d_%H%M%S")
 _TAG = "test-visual-generated"
 
+# All four scale fixtures the visual suite parametrizes over. Indirect
+# parametrize routes the value through ``fixture_name`` in conftest, which
+# in turn drives ``app_config`` and ``generated_maps``.
+_ALL_FIXTURES = [
+    "visual_topology.yaml",
+    "visual_topology_50.yaml",
+    "visual_topology_100.yaml",
+    "visual_topology_150.yaml",
+]
+
 
 @pytest.fixture(scope="session")
 def generated_maps(
@@ -264,6 +274,7 @@ def _admin_overview_name(app_config: AppConfig) -> str:
     return f"{app_config.renderer.automap_name_prefix}admin-overview"
 
 
+@pytest.mark.parametrize("fixture_name", _ALL_FIXTURES, indirect=True)
 @pytest.mark.parametrize("metrics_seed", [42, 90])
 def test_admin_overview_map(
     logged_in_page: Page,
@@ -288,6 +299,7 @@ def test_admin_overview_map(
     _check_layout_integrity(logged_in_page, name)
 
 
+@pytest.mark.parametrize("fixture_name", _ALL_FIXTURES, indirect=True)
 @pytest.mark.parametrize("metrics_seed", [42, 90])
 def test_per_client_maps(
     logged_in_page: Page,
@@ -313,6 +325,7 @@ def test_per_client_maps(
         _check_layout_integrity(logged_in_page, name)
 
 
+@pytest.mark.parametrize("fixture_name", _ALL_FIXTURES, indirect=True)
 def test_pipeline_returns_rendered_maps_for_each_client(
     generated_maps: dict[str, str], app_config: AppConfig
 ) -> None:
@@ -326,6 +339,7 @@ def test_pipeline_returns_rendered_maps_for_each_client(
     assert _admin_overview_name(app_config) in generated_maps
 
 
+@pytest.mark.parametrize("fixture_name", _ALL_FIXTURES, indirect=True)
 def test_rendered_maps_carry_target_ids(generated_maps: dict[str, str]) -> None:
     """Every rendered map should expose a non-empty Zabbix sysmapid."""
     for name, sysmapid in generated_maps.items():

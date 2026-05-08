@@ -52,6 +52,15 @@ case "$SUBCMD" in
     visual)
         echo "==> Ensuring tests stack is up..."
         "$ROOT/scripts/stack" up --tests
+        if [[ "${1:-}" == "--fixture" ]]; then
+            if [[ -z "${2:-}" ]]; then
+                echo "ERROR: --fixture requires a filename" >&2
+                exit 2
+            fi
+            export AUTOMAP_VISUAL_FIXTURE="$2"
+            echo "==> Using fixture: $AUTOMAP_VISUAL_FIXTURE"
+            shift 2
+        fi
         echo "==> pytest tests/integration/test_visual.py"
         .venv/bin/pytest tests/integration/test_visual.py "$@"
         SCREENSHOTS_BASE="tests/integration/screenshots"

@@ -31,6 +31,28 @@ def pytest_configure(config: pytest.Config) -> None:
     config.addinivalue_line("markers", "integration: requires Zabbix instance")
 
 
+def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
+    """Filter visual parametrization to a single fixture when env var is set.
+
+    ``scripts/test visual --fixture <name>`` exports
+    ``AUTOMAP_VISUAL_FIXTURE`` so the developer inner-loop runs against one
+    scale fixture only. With explicit parametrize on ``fixture_name``,
+    pytest would otherwise iterate every value — drop the rest at
+    collection time.
+    """
+    del config  # unused
+    requested = os.environ.get("AUTOMAP_VISUAL_FIXTURE")
+    if not requested:
+        return
+    kept: list[pytest.Item] = []
+    for item in items:
+        params = getattr(item, "callspec", None)
+        param_value = getattr(params, "params", {}).get("fixture_name") if params else None
+        if param_value is None or param_value == requested:
+            kept.append(item)
+    items[:] = kept
+
+
 def _wait_until_ready(url: str, timeout: int) -> None:
     """Poll Zabbix API until apiinfo.version returns a result (proves DB is up)."""
     payload = json.dumps({"jsonrpc": "2.0", "method": "apiinfo.version", "id": 1, "params": {}})
@@ -106,9 +128,30 @@ def zapi(zabbix_stack: None) -> Generator[ZabbixAPI, None, None]:
     api.logout()
 
 
+# Default fixture name; overridden per-test by parametrization on
+# ``fixture_name`` (indirect=True) or by AUTOMAP_VISUAL_FIXTURE env var
+# (set by ``scripts/test visual --fixture <name>``).
+_DEFAULT_FIXTURE_NAME = "visual_topology.yaml"
+
+
 @pytest.fixture(scope="session")
-def app_config() -> AppConfig:
-    """Load AppConfig from ``config.local.yaml`` and override env-specific bits.
+def fixture_name(request: pytest.FixtureRequest) -> str:
+    """Return the YAML fixture filename for this test run.
+
+    Priority:
+    1. Explicit parametrization via ``@pytest.mark.parametrize(..., indirect=True)``.
+    2. ``AUTOMAP_VISUAL_FIXTURE`` env var (set by ``scripts/test visual --fixture``).
+    3. Default ``visual_topology.yaml`` (smoke).
+    """
+    param = getattr(request, "param", None)
+    if isinstance(param, str):
+        return param
+    return os.environ.get("AUTOMAP_VISUAL_FIXTURE", _DEFAULT_FIXTURE_NAME)
+
+
+@pytest.fixture(scope="session")
+def app_config(fixture_name: str) -> AppConfig:
+    """Load AppConfig from the chosen visual fixture and override env-specific bits.
 
     Reusing the developer config keeps the visual-test topology in sync with
     the demo topology — adding a city/client/primitive in one place updates
@@ -117,7 +160,7 @@ def app_config() -> AppConfig:
     overridden; topology, enrichment, render policy, and rules ride along
     from the file.
     """
-    cfg_path = Path(__file__).parent / "fixtures" / "visual_topology.yaml"
+    cfg_path = Path(__file__).parent / "fixtures" / fixture_name
     data: dict[str, Any] = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
 
     zbx = data.setdefault("source", {}).setdefault("zabbix", {})
