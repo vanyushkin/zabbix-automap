@@ -32,6 +32,7 @@ class RouterSubnetReferencesParams(BaseModel):
     """YAML-configurable knobs for the router.subnet_references rule."""
 
     gateway_role: str = "router"
+    tenant_ancestor_kind: str = "city"
 
 
 class RouterSubnetReferencesRule:
@@ -79,6 +80,13 @@ class RouterSubnetReferencesRule:
                     continue
                 if ctx.get_node(router_node_id) is None:
                     continue
+                # Skip routers that don't share a tenant ancestor with the
+                # container — when two cities use the same /24, only the
+                # city-local router should be referenced into the subnet.
+                if not self._shares_ancestor(
+                    ctx, router_node_id, container.id, cfg.tenant_ancestor_kind
+                ):
+                    continue
 
                 ref = ctx.create_reference(
                     source_id=router_node_id,
@@ -89,6 +97,33 @@ class RouterSubnetReferencesRule:
                     target_id=cloud_id,
                     label_placement=LabelPlacement.LINK_LINE,
                 )
+
+    @staticmethod
+    def _shares_ancestor(
+        ctx: TopologyContext,
+        node_id_a: str,
+        node_id_b: str,
+        ancestor_kind: str,
+    ) -> bool:
+        """True iff ``a`` and ``b`` share at least one ancestor with the given
+        kind. When neither node has any ancestor of that kind, returns True
+        so single-tenant deployments without city-level grouping behave
+        identically to the pre-check shape."""
+        a = RouterSubnetReferencesRule._ancestors_with_kind(ctx, node_id_a, ancestor_kind)
+        b = RouterSubnetReferencesRule._ancestors_with_kind(ctx, node_id_b, ancestor_kind)
+        if not a and not b:
+            return True
+        return bool(a & b)
+
+    @staticmethod
+    def _ancestors_with_kind(ctx: TopologyContext, node_id: str, ancestor_kind: str) -> set[str]:
+        found: set[str] = set()
+        parent = ctx.parent_of(node_id)
+        while parent is not None and parent.id != "root":
+            if parent.metadata.kind == ancestor_kind:
+                found.add(parent.id)
+            parent = ctx.parent_of(parent.id)
+        return found
 
     def _subnet_of_container(self, container: HierarchyNode) -> str | None:
         """Return the subnet served by ``container`` based on metadata.extra.

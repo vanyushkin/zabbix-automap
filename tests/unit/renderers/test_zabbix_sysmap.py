@@ -198,7 +198,7 @@ def test_capabilities_declares_zabbix_features() -> None:
     assert caps.supports_nested_maps is False
     assert caps.supports_macros_in_labels is True
     assert caps.max_elements_per_map == 500
-    assert caps.font_char_px == 5
+    assert caps.font_char_px == 6
     assert caps.label_below_icon_px == 64
     assert caps.container_label_px == 20
 
@@ -654,18 +654,38 @@ class TestRenderLinkLabel:
         visual = LinkVisual(label_text="my label", style="solid")
         assert ZabbixSysmapRenderer._link_label(visual) == "my label"
 
-    def test_metric_template_with_only_in_metric(self) -> None:
+    def test_metric_template_falls_back_to_label_text_when_a_ref_missing(self) -> None:
+        """If either in_metric or out_metric is None, the metric portion is
+        skipped and only the static label_text is rendered. Mirrors
+        :meth:`_element_label` so per-link label_override never gets silently
+        replaced by a half-resolved macro string."""
         in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[eth0]")
         visual = LinkVisual(
-            label_text="",
+            label_text="10.0.0.50",
             style="solid",
             in_metric=in_ref,
             out_metric=None,
             metric_template="${in}\n${out}",
         )
+        assert ZabbixSysmapRenderer._link_label(visual) == "10.0.0.50"
+
+    def test_metric_template_concatenates_with_label_text(self) -> None:
+        """Both refs + non-empty label_text → "label\\nmetric_part" (concat).
+        This is the VPN-link case: label_text is the server's private IP and
+        metric_template carries throughput macros."""
+        in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[tun0]")
+        out_ref = ItemRef(item_id="2", technical_host="h1", key="net.if.out[tun0]")
+        visual = LinkVisual(
+            label_text="10.0.0.50",
+            style="dashed",
+            in_metric=in_ref,
+            out_metric=out_ref,
+            metric_template="↑${in}\n↓${out}",
+        )
         label = ZabbixSysmapRenderer._link_label(visual)
-        assert "{?last(/h1/net.if.in[eth0])}" in label
-        assert "{?last(/h1/net.if.in[eth0])}\n" in label
+        assert label.startswith("10.0.0.50\n")
+        assert "{?last(/h1/net.if.in[tun0])}" in label
+        assert "{?last(/h1/net.if.out[tun0])}" in label
 
 
 class TestNoSkippedLeaf:

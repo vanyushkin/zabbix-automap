@@ -207,12 +207,17 @@ def _check_layout_integrity(page: Page, name: str) -> None:
         assert t["y"] + t["h"] <= svg_h + edge, f"Map '{name}': {lbl!r} clipped on bottom"
 
     # ── 3. No two text labels should overlap each other ──────────────────────
-    _speed_re = re.compile(r"[↑↓]")
+    # Link-line labels (Mbps speed arrows, IPv4 addresses on VPN dashed links)
+    # are positioned by Zabbix at the link midpoint, not by our layout —
+    # allow them to overlap each other when two parallel links converge on
+    # the same target (the layout cannot push servers further apart without
+    # blowing up the city container).
+    _zabbix_placed_re = re.compile(r"[↑↓]|^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$")
 
     for i, t_i in enumerate(texts):
         for j in range(i + 1, len(texts)):
-            if _speed_re.search(labels[i]) and _speed_re.search(labels[j]):
-                continue  # both are link-speed labels; Zabbix places them, not us
+            if _zabbix_placed_re.search(labels[i]) and _zabbix_placed_re.search(labels[j]):
+                continue
             assert not _overlaps(t_i, texts[j]), (
                 f"Map '{name}': labels overlap — {labels[i]!r} overlaps {labels[j]!r}"
             )

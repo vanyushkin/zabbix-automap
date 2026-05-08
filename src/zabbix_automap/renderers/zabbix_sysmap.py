@@ -340,21 +340,26 @@ class ZabbixSysmapRenderer:
 
     @staticmethod
     def _link_label(visual: LinkVisual) -> str:
-        if visual.metric_template:
-            in_macro = (
-                f"{{?last(/{visual.in_metric.technical_host}/{visual.in_metric.key})}}"
-                if visual.in_metric is not None
-                else ""
-            )
-            out_macro = (
-                f"{{?last(/{visual.out_metric.technical_host}/{visual.out_metric.key})}}"
-                if visual.out_metric is not None
-                else ""
-            )
-            return string.Template(visual.metric_template).safe_substitute(
-                {"in": in_macro, "out": out_macro}
-            )
-        return visual.label_text
+        """Concatenate static label_text with macro-substituted metric_template.
+
+        Mirror of :meth:`_element_label`: when ``metric_template`` is set and
+        both refs are populated, substitute macros and concatenate with
+        ``label_text`` separated by a newline. When refs are missing OR the
+        template is empty, fall back to the static ``label_text`` alone.
+        Symmetry between element and link renderers ensures a per-link
+        ``label_override`` (e.g. server's VPN IP) is never silently dropped
+        because the matched render rule also defines a ``metric_template``.
+        """
+        if not visual.metric_template or visual.in_metric is None or visual.out_metric is None:
+            return visual.label_text
+        in_macro = f"{{?last(/{visual.in_metric.technical_host}/{visual.in_metric.key})}}"
+        out_macro = f"{{?last(/{visual.out_metric.technical_host}/{visual.out_metric.key})}}"
+        metric_part = string.Template(visual.metric_template).safe_substitute(
+            {"in": in_macro, "out": out_macro}
+        )
+        if not visual.label_text:
+            return metric_part
+        return f"{visual.label_text}\n{metric_part}"
 
     def _resolve_icon(self, icon_name: str, size: int) -> str:
         """Return imageid whose size is closest to ``size`` (ties prefer larger).
@@ -420,7 +425,7 @@ class ZabbixSysmapRenderer:
             max_elements_per_map=500,
             supports_dynamic_metrics=True,
             supports_explicit_layout=True,
-            font_char_px=5,
+            font_char_px=6,
             label_below_icon_px=64,
             container_label_px=20,
         )
