@@ -31,7 +31,8 @@ def test_clean_test_data_removes_tagged_hosts() -> None:
             {
                 "hostid": "1",
                 "host": "test-router",
-                "tags": [{"tag": "automap.test", "value": "test-x"}],
+                # Generator writes tag_prefix as the tag *name*, value "true"
+                "tags": [{"tag": "test-visual-generated", "value": "true"}],
             },
             {
                 "hostid": "2",
@@ -91,7 +92,8 @@ def test_clean_test_data_records_host_delete_error() -> None:
             {
                 "hostid": "1",
                 "host": "test-router",
-                "tags": [{"tag": "automap.test", "value": "test-x"}],
+                # Generator writes tag_prefix as the tag *name*, value "true"
+                "tags": [{"tag": "test-visual-generated", "value": "true"}],
             },
         ],
     )

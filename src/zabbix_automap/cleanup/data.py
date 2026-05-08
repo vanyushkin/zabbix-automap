@@ -52,12 +52,12 @@ def clean_test_data(
 
 
 def _delete_tagged_hosts(zapi: ZabbixAPI, tag_prefix: str) -> tuple[int, int, list[str]]:
-    """Delete hosts whose any tag value starts with tag_prefix; report tally."""
+    """Delete hosts whose any tag name starts with tag_prefix; report tally."""
     hosts = zapi.host.get(selectTags=["tag", "value"], output=["hostid", "host"])
     ids = [
         str(h["hostid"])
         for h in hosts
-        if any(str(t.get("value", "")).startswith(tag_prefix) for t in h.get("tags", []))
+        if any(str(t.get("tag", "")).startswith(tag_prefix) for t in h.get("tags", []))
     ]
     if not ids:
         return 0, 0, []

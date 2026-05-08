@@ -128,6 +128,19 @@ def zapi(zabbix_stack: None) -> Generator[ZabbixAPI, None, None]:
     api.logout()
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _pre_test_clean(zapi: ZabbixAPI) -> None:
+    """Run shared clean_test_data once at session start.
+
+    Ensures multi-fixture parametrized visual tests don't collide on
+    shared host names (e.g. ``router-fra-00``) left over from prior
+    runs. Idempotent on empty state.
+    """
+    from zabbix_automap.cleanup.data import clean_test_data
+
+    clean_test_data(zapi, map_marker="[automap-managed-test]")
+
+
 # Default fixture name; overridden per-test by parametrization on
 # ``fixture_name`` (indirect=True) or by AUTOMAP_VISUAL_FIXTURE env var
 # (set by ``scripts/test visual --fixture <name>``).
