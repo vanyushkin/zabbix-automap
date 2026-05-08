@@ -5,6 +5,7 @@
 #   scripts/test unit [pytest_args...]           # unit tests (no Docker)
 #   scripts/test integration [pytest_args...]    # integration tests (tests stack on 8081)
 #   scripts/test visual [pytest_args...]         # visual tests (tests stack, opens screenshots)
+#   scripts/test clean-state [config.yaml]       # API-only test data cleanup (no Docker volumes)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -25,9 +26,10 @@ Subcommands:
   unit          fast unit tests (no Docker)
   integration   integration tests against the tests stack on 8081
   visual        visual playwright tests; opens latest screenshots after
+  clean-state   API-only test data cleanup (no Docker; safe in auto mode)
 USAGE
         exit 0 ;;
-    unit|integration|visual) shift ;;
+    unit|integration|visual|clean-state) shift ;;
     *) echo "ERROR: unknown subcommand: $SUBCMD" >&2; exit 1 ;;
 esac
 
@@ -75,5 +77,12 @@ case "$SUBCMD" in
             echo "==> Opening screenshots from $LATEST_DIR/"
             open "$LATEST_DIR"/*.png 2>/dev/null || true
         fi
+        ;;
+    clean-state)
+        echo "==> Ensuring tests stack is up..."
+        "$ROOT/scripts/stack" up --tests
+        CFG="${1:-tests/integration/fixtures/visual_topology.yaml}"
+        echo "==> .venv/bin/zabbix-automap clean-test-state --config $CFG"
+        .venv/bin/zabbix-automap clean-test-state --config "$CFG"
         ;;
 esac
