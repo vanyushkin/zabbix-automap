@@ -832,7 +832,7 @@ class TestImagePrefetch:
         renderer._resolve_icon("Server", 48)
         assert zapi.image.get.call_count == 1
 
-    def test_resolve_icon_uses_size_specific_then_bare_then_fallback(self) -> None:
+    def test_resolve_icon_uses_closest_sized_then_bare_then_fallback(self) -> None:
         from zabbix_automap.renderers.zabbix_sysmap import _ICON_FALLBACK_IMAGEID
 
         zapi = MagicMock()
@@ -842,6 +842,10 @@ class TestImagePrefetch:
             {"imageid": "3", "name": "Router_(24)"},
         ]
         renderer = ZabbixSysmapRenderer(zapi=zapi)
+        # Exact match: Server_(48) wins at requested size 48.
         assert renderer._resolve_icon("Server", 48) == "2"
-        assert renderer._resolve_icon("Server", 24) == "1"
+        # Sized variants are preferred over bare names: Server_(48) also wins
+        # at size 24 because closeness logic always prefers sized over bare.
+        assert renderer._resolve_icon("Server", 24) == "2"
+        # Icon absent entirely → fallback.
         assert renderer._resolve_icon("Missing", 48) == _ICON_FALLBACK_IMAGEID

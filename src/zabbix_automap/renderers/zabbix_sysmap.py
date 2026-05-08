@@ -69,14 +69,37 @@ class ZabbixSysmapRenderer:
         self._zapi = zapi
         self._name_prefix = automap_name_prefix
         self._marker = automap_description_marker
-        self._image_index: dict[str, str] = self._prefetch_images()
+        self._image_index: dict[str, list[tuple[int, str]]] = self._prefetch_images()
 
-    def _prefetch_images(self) -> dict[str, str]:
-        """Fetch every icon image once, keyed by image name."""
+    def _prefetch_images(self) -> dict[str, list[tuple[int, str]]]:
+        """Fetch every icon image once. Index by base name -> sorted [(size, imageid)].
+
+        The base name is the part before ``_(<size>)`` in the image name.
+        Images without the ``_(<size>)`` suffix are indexed at size 0 and
+        used only as last-resort fallbacks for that base name.
+        """
         images: list[dict[str, Any]] = self._zapi.image.get(
             filter={"imagetype": 1}, output=["imageid", "name"]
         )
-        return {str(img["name"]): str(img["imageid"]) for img in images}
+        index: dict[str, list[tuple[int, str]]] = {}
+        for img in images:
+            name = str(img["name"])
+            base, size = self._split_icon_name(name)
+            index.setdefault(base, []).append((size, str(img["imageid"])))
+        for entries in index.values():
+            entries.sort(key=lambda t: t[0])
+        return index
+
+    @staticmethod
+    def _split_icon_name(name: str) -> tuple[str, int]:
+        """Split ``"Cloud_(64)"`` into ``("Cloud", 64)``; bare names return size 0."""
+        if "_(" in name and name.endswith(")"):
+            head, _, tail = name.rpartition("_(")
+            try:
+                return head, int(tail[:-1])
+            except ValueError:
+                return name, 0
+        return name, 0
 
     def render(self, plan: RenderPlan) -> RenderedMap:
         if not plan.descriptor.name.startswith(self._name_prefix):
@@ -304,24 +327,26 @@ class ZabbixSysmapRenderer:
         return visual.label_text
 
     def _resolve_icon(self, icon_name: str, size: int) -> str:
-        """Return the Zabbix imageid for an icon name (cache built at init).
+        """Return imageid whose size is closest to ``size`` (ties prefer larger).
 
-        Tries ``<icon_name>_(<size>)`` first, then the bare name, then a
-        last-resort fallback imageid. The fallback case logs a warning so
-        operators can correct the icon library.
+        Sized variants (those with a ``_(<n>)`` suffix) are always preferred
+        over bare-name entries (indexed at size 0). Bare names are used only
+        when no sized variant exists for the icon. If the icon is absent
+        entirely a warning is logged and the last-resort fallback imageid is
+        returned.
         """
-        for candidate in (f"{icon_name}_({size})", icon_name):
-            imageid = self._image_index.get(candidate)
-            if imageid is not None:
-                return imageid
-
-        logger.warning(
-            "icon %r (size %d) not found in Zabbix; using fallback imageid %s",
-            icon_name,
-            size,
-            _ICON_FALLBACK_IMAGEID,
-        )
-        return _ICON_FALLBACK_IMAGEID
+        entries = self._image_index.get(icon_name)
+        if not entries:
+            logger.warning(
+                "icon %r not found in Zabbix image library; using fallback imageid %s",
+                icon_name,
+                _ICON_FALLBACK_IMAGEID,
+            )
+            return _ICON_FALLBACK_IMAGEID
+        sized = [(s, iid) for s, iid in entries if s > 0]
+        candidates = sized if sized else entries
+        chosen = min(candidates, key=lambda t: (abs(t[0] - size), -t[0]))
+        return chosen[1]
 
     # ------------------------------------------------------------------
     # Cleanup + capabilities
