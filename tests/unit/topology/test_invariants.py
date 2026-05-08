@@ -236,3 +236,144 @@ def test_localnet_clouds_have_at_least_two_host_links(
         # nodes). Allow 0 — but never exactly 1.
         if host_links:
             assert len(host_links) >= 2, f"localnet {node.id} has only {len(host_links)} host link"
+
+
+# --- Waypoint invariants -------------------------------------------------
+
+from zabbix_automap.contracts import (  # noqa: E402 — append-style imports per existing file convention
+    Geometry,
+    ItemRef,
+    LabelPlacement,
+    LaneGrid,
+    LaneSegment,
+    LayoutResult,
+    NodeMetadata,
+    TopologyLink,
+    TopologyTree,
+)
+from zabbix_automap.routing.lane_track import LaneTrackStrategy  # noqa: E402
+
+
+def _make_routed_layout() -> LayoutResult:
+    """Run LaneTrackStrategy on a 2-host layout with a labeled link."""
+    h1 = HierarchyNode(
+        id="host:1",
+        label="a",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=10, y=10, width=24, height=24),
+    )
+    h2 = HierarchyNode(
+        id="host:2",
+        label="b",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=200, y=200, width=24, height=24),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[h1, h2],
+        geometry=Geometry(x=0, y=0, width=300, height=300),
+        metadata=NodeMetadata(
+            lane_grid=LaneGrid(
+                rows=(LaneSegment(axis="horizontal", x=0, y=110, length=300, container_id="root"),),
+                cols=(LaneSegment(axis="vertical", x=110, y=0, length=300, container_id="root"),),
+                outer=(),
+            ),
+        ),
+    )
+    in_ref = ItemRef(item_id="i1", technical_host="h", key="net.if.in[eth0]")
+    out_ref = ItemRef(item_id="i2", technical_host="h", key="net.if.out[eth0]")
+    tree = TopologyTree(
+        root=root,
+        links=[
+            TopologyLink(
+                source_id="host:1",
+                target_id="host:2",
+                lca_node_id="root",
+                in_metric=in_ref,
+                out_metric=out_ref,
+                label_placement=LabelPlacement.LINK_LINE,
+                label_override="10.0.0.1",
+                applied_rules=["test"],
+            )
+        ],
+    )
+    layout = LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=300, height=300),
+        icon_size=24,
+        scale=1.0,
+    )
+    LaneTrackStrategy().route(layout)
+    return layout
+
+
+def _walk_nodes(node: HierarchyNode) -> Iterator[HierarchyNode]:
+    yield node
+    for c in node.children:
+        yield from _walk_nodes(c)
+
+
+def test_invariant_waypoint_kind_and_no_host() -> None:
+    """Every WAYPOINT has metadata.kind=='waypoint' and metadata.host is None."""
+    layout = _make_routed_layout()
+    for node in _walk_nodes(layout.tree.root):
+        if node.node_type == NodeType.WAYPOINT:
+            assert node.metadata.kind == "waypoint"
+            assert node.metadata.host is None
+
+
+def test_invariant_each_labeled_link_has_one_label_host_waypoint() -> None:
+    """Exactly one waypoint per labeled link carries hosts_label='true'."""
+    layout = _make_routed_layout()
+    label_hosts = [
+        n
+        for n in _walk_nodes(layout.tree.root)
+        if n.node_type == NodeType.WAYPOINT and n.metadata.extra.get("hosts_label") == "true"
+    ]
+    assert len(label_hosts) == 1
+
+
+def test_invariant_waypoint_geometry_inside_canvas() -> None:
+    """Every waypoint's geometry sits inside layout.canvas."""
+    layout = _make_routed_layout()
+    cx0, cy0 = layout.canvas.x, layout.canvas.y
+    cx1, cy1 = cx0 + layout.canvas.width, cy0 + layout.canvas.height
+    for node in _walk_nodes(layout.tree.root):
+        if node.node_type != NodeType.WAYPOINT or node.geometry is None:
+            continue
+        g = node.geometry
+        assert cx0 <= g.x and g.x + g.width <= cx1
+        assert cy0 <= g.y and g.y + g.height <= cy1
+
+
+def test_invariant_waypoint_does_not_overlap_leaf_icons() -> None:
+    """Waypoints don't overlap host/router/cloud geometries (>= 4 px gap)."""
+    layout = _make_routed_layout()
+    leaves = [
+        n
+        for n in _walk_nodes(layout.tree.root)
+        if n.node_type in (NodeType.HOST, NodeType.GATEWAY, NodeType.INTERNET, NodeType.LOCALNET)
+        and n.geometry is not None
+    ]
+    for wp in (n for n in _walk_nodes(layout.tree.root) if n.node_type == NodeType.WAYPOINT):
+        assert wp.geometry is not None
+        wg = wp.geometry
+        for leaf in leaves:
+            assert leaf.geometry is not None
+            lg = leaf.geometry
+            assert (
+                wg.x + wg.width + 4 <= lg.x
+                or lg.x + lg.width + 4 <= wg.x
+                or wg.y + wg.height + 4 <= lg.y
+                or lg.y + lg.height + 4 <= wg.y
+            ), f"waypoint {wp.id} overlaps leaf {leaf.id}"
+
+
+def test_invariant_waypoint_applied_rules_contains_edge_router() -> None:
+    """Every waypoint records 'edge_router' in metadata.applied_rules."""
+    layout = _make_routed_layout()
+    for node in _walk_nodes(layout.tree.root):
+        if node.node_type == NodeType.WAYPOINT:
+            assert "edge_router" in node.metadata.applied_rules
