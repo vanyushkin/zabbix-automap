@@ -80,6 +80,7 @@ topology:
     - rule: router.subnet_references
     - rule: vpn_localnet_links
     - rule: metric_stamping
+    - rule: host_metric_stamping
 
 # Declarative test topology — drives the `generate` command.
 # Optional in production. Each client maps to a tenant; cities hold blocks
