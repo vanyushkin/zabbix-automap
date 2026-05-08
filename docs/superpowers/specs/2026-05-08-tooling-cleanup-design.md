@@ -331,6 +331,27 @@ No backwards-compatibility symlinks. Anyone with stale references to
   4 (qa, test, stack, demo) with subcommand documentation. New sub-section
   "Demo vs test stacks" explaining 8080 / 8081 separation and the
   cooperative fixture lifecycle.
+- **`CLAUDE.md` "Project Commands (raw)" section**: replace any
+  `scripts/*.sh` references with the new entry points. The list MUST be
+  agent-friendly — when an AI agent reads `CLAUDE.md` to figure out how to
+  verify the project, the four commands below should be immediately
+  greppable (one block, no buried prose):
+
+  ```
+  scripts/qa quick           # fast inner-loop verify (~10s, no Docker)
+  scripts/qa                 # full shippable gate (~30s, no Docker)
+  scripts/qa fix             # auto-fix lint + format (writes files)
+  scripts/test unit          # unit tests only (no Docker)
+  scripts/test integration   # integration tests (auto-manages tests stack on 8081)
+  scripts/test visual        # visual playwright tests (8081, opens screenshots)
+  scripts/stack up           # demo stack on 8080 (for human inspection)
+  scripts/stack up --tests   # tests stack on 8081 (for fast pytest reruns)
+  scripts/stack status       # show both stacks at once
+  scripts/demo               # end-to-end self-contained demo (8080)
+  ```
+
+  Stating these commands in CLAUDE.md verbatim lets the agent paste them
+  directly into Bash without having to grep across multiple sections.
 - **`README.md`**: replace any script references; document `scripts/demo`
   as the recommended "see the project work" command and `scripts/qa` as
   the contributor-facing gate.
@@ -394,6 +415,10 @@ No backwards-compatibility symlinks. Anyone with stale references to
 - `ZABBIX_URL` env var default points at 8081; manual override still works.
 - CLAUDE.md "Scripts" section reflects the new 4-entry-point table and
   documents the 8080 vs 8081 ownership split.
+- CLAUDE.md "Project Commands (raw)" block contains all 10 canonical
+  invocations (qa quick/full/fix; test unit/integration/visual; stack
+  up/status; stack up --tests; demo) as a single greppable code block —
+  agents can paste them directly without prose-spelunking.
 
 ## Out of Scope (Future Work)
 
