@@ -619,3 +619,21 @@ topology:
 - No predicate functions — only equality matches on role/tag/group_by.
 
 For richer behaviour, write a Python rule and register it in `RULES`.
+
+### NodeMetadata.kind is required
+
+Every rule that creates a node via `ctx.add_node(...)` or
+`ctx.ensure_container(...)` MUST set `NodeMetadata.kind` to a stable string
+identifying the structural class of the node. Default render policy and
+downstream rules rely on `kind` to locate nodes without parsing labels.
+
+Conventions in use:
+
+- `kind="city"` — top-level location container.
+- `kind="hypervisor_cluster"` — hypervisor cluster container.
+- `kind="dedicated_servers"` — dedicated servers container (count > 1).
+- `kind="subnet_localnet"` — localnet cloud node inside a subnet container.
+- `kind="internet_cloud"` — `:wan` or `:edge` Internet cloud node.
+
+When extending the vocabulary, keep `kind` snake_case and document the new
+value here.

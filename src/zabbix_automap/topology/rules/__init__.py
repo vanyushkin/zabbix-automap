@@ -14,6 +14,10 @@ from dataclasses import dataclass
 from pydantic import BaseModel
 
 from zabbix_automap.topology.rules.base import TopologyRule
+from zabbix_automap.topology.rules.dedicated_servers import (
+    DedicatedServersParams,
+    DedicatedServersRule,
+)
 from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
     HypervisorSubnetSubblocksParams,
     HypervisorSubnetSubblocksRule,
@@ -34,6 +38,10 @@ from zabbix_automap.topology.rules.localnet_placement import (
     LocalnetPlacementParams,
     LocalnetPlacementRule,
 )
+from zabbix_automap.topology.rules.metric_stamping import (
+    MetricStampingParams,
+    MetricStampingRule,
+)
 from zabbix_automap.topology.rules.router_inner_placement import (
     RouterInnerPlacementParams,
     RouterInnerPlacementRule,
@@ -45,6 +53,10 @@ from zabbix_automap.topology.rules.router_outer_connectivity import (
 from zabbix_automap.topology.rules.router_subnet_references import (
     RouterSubnetReferencesParams,
     RouterSubnetReferencesRule,
+)
+from zabbix_automap.topology.rules.vpn_localnet_links import (
+    VpnLocalnetLinksParams,
+    VpnLocalnetLinksRule,
 )
 
 
@@ -58,6 +70,7 @@ class RuleSpec:
 
 RULES: dict[str, RuleSpec] = {
     "initial_placement": RuleSpec(InitialPlacementRule, InitialPlacementParams),
+    "dedicated_servers": RuleSpec(DedicatedServersRule, DedicatedServersParams),
     "hypervisor.subnet_subblocks": RuleSpec(
         HypervisorSubnetSubblocksRule, HypervisorSubnetSubblocksParams
     ),
@@ -69,11 +82,15 @@ RULES: dict[str, RuleSpec] = {
     ),
     "localnet.placement": RuleSpec(LocalnetPlacementRule, LocalnetPlacementParams),
     "router.subnet_references": RuleSpec(RouterSubnetReferencesRule, RouterSubnetReferencesParams),
+    "vpn_localnet_links": RuleSpec(VpnLocalnetLinksRule, VpnLocalnetLinksParams),
+    "metric_stamping": RuleSpec(MetricStampingRule, MetricStampingParams),
 }
 
 __all__ = [
     "RULES",
     "RuleSpec",
+    "DedicatedServersParams",
+    "DedicatedServersRule",
     "HypervisorSubnetSubblocksParams",
     "HypervisorSubnetSubblocksRule",
     "InitialPlacementParams",
@@ -90,5 +107,9 @@ __all__ = [
     "RouterOuterConnectivityRule",
     "RouterSubnetReferencesParams",
     "RouterSubnetReferencesRule",
+    "VpnLocalnetLinksParams",
+    "VpnLocalnetLinksRule",
+    "MetricStampingParams",
+    "MetricStampingRule",
     "TopologyRule",
 ]

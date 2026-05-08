@@ -21,6 +21,9 @@ class ElementVisualSpec(BaseModel):
     label_template: str = "${label}"
     background_color: str | None = None
     border_color: str | None = None
+    icon_off: str | None = None
+    icon_disabled: str | None = None
+    icon_maintenance: str | None = None
 
 
 class ElementRule(BaseModel):
@@ -29,6 +32,7 @@ class ElementRule(BaseModel):
     name: str
     match_node_type: NodeType | None = None
     match_role: str | None = None
+    match_node_metadata_kind: str | None = None
     match_tag_key: str | None = None
     match_tag_value: str | None = None
     visual: ElementVisualSpec
@@ -49,6 +53,7 @@ class LinkRule(BaseModel):
     match_label_placement: LabelPlacement | None = None
     match_source_node_type: NodeType | None = None
     match_target_node_type: NodeType | None = None
+    match_applied_rule: str | None = None
     visual: LinkVisualSpec
 
 

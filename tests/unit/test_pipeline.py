@@ -558,3 +558,56 @@ class TestNarrowExceptions:
         pipeline = Pipeline(cfg, source=source, renderer=renderer)
         report = pipeline.run()
         assert any("zabbix down" in err for err in report.errors)
+
+
+def test_pipeline_prefetches_wan_items_for_routers() -> None:
+    """Routers get extras['wan_items'] populated by Pipeline._prefetch_wan_items."""
+    from zabbix_automap.contracts import HostItem, ItemRef
+
+    captured: list[EnrichedHost] = []
+
+    class _CapturingTreeRenderer(CapturingMapRenderer):
+        def render(self, plan: RenderPlan) -> RenderedMap:
+            for node in _walk_nodes(plan.layout.tree.root):
+                host = node.metadata.host
+                if host is not None:
+                    captured.append(host)
+            return super().render(plan)
+
+    def _walk_nodes(node: HierarchyNode) -> Iterator[HierarchyNode]:
+        yield node
+        for child in node.children:
+            yield from _walk_nodes(child)
+
+    router_facts = build_facts(
+        host_id="100",
+        technical_name="rtr-msk-01",
+        display_name="rtr-msk-01",
+        inventory={
+            "site_country": "EU",
+            "site_city": "Moscow",
+            "site_rack": "router",
+            "clients": "demo",
+            "networks": "10.0.0.0/24",
+        },
+        groups=["Templates/OS"],
+        items=[
+            HostItem(item_id="i1", key="net.if.in[eth0]", units="bps"),
+            HostItem(item_id="i2", key="net.if.out[eth0]", units="bps"),
+        ],
+    )
+
+    fake = FakeMonitoringSource(hosts=[router_facts])
+    config = _build_app_config(output=OutputConfig(unscoped_map=True))
+    Pipeline(config, source=fake, renderer=_CapturingTreeRenderer()).run()
+
+    routers = [h for h in captured if h.role and h.role.value == "router"]
+    assert routers, "router host not captured"
+    rf = routers[0].extras.get("wan_items")
+    assert rf is not None
+    refs = rf.value
+    assert isinstance(refs, tuple)
+    assert len(refs) == 2
+    in_ref, out_ref = refs
+    assert isinstance(in_ref, ItemRef) and in_ref.key == "net.if.in[eth0]"
+    assert isinstance(out_ref, ItemRef) and out_ref.key == "net.if.out[eth0]"

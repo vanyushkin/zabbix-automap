@@ -10,6 +10,7 @@ from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
     LabelPlacement,
+    NodeMetadata,
     NodeType,
     TopologyTree,
 )
@@ -72,15 +73,22 @@ def test_applies_to_skips_when_no_vms() -> None:
 
 
 def test_creates_localnet_in_subnet_container() -> None:
-    """A VM inside a subnet sub-container gets a localnet cloud sibling under it."""
-    vm = build_enriched(
+    """Two VMs inside a subnet sub-container get a localnet cloud sibling under it."""
+    vm1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([vm])
+    vm2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([vm1, vm2])
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
@@ -95,28 +103,38 @@ def test_creates_localnet_in_subnet_container() -> None:
     assert cloud_parent.id == container_id
 
 
-def test_links_single_vm_to_localnet_with_node_placement() -> None:
-    vm = build_enriched(
+def test_links_vms_to_localnet_with_node_placement() -> None:
+    """Each VM in a >=2-VM subnet is linked to the localnet cloud with NODE placement."""
+    vm1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([vm])
+    vm2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([vm1, vm2])
     links_before = len(ctx.tree.links)
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
     new_links = ctx.tree.links[links_before:]
-    assert len(new_links) == 1
-    link = new_links[0]
-    assert link.source_id == "host:1"
-    assert link.target_id == "localnet:root/Russia/Moscow/vm/10.0.0.0%2F24"
-    assert link.label_placement == LabelPlacement.NODE
-    assert link.in_metric is None
-    assert link.out_metric is None
-    assert link.lca_node_id == ""
+    assert len(new_links) == 2
+    cloud_id = "localnet:root/Russia/Moscow/vm/10.0.0.0%2F24"
+    for link in new_links:
+        assert link.target_id == cloud_id
+        assert link.label_placement == LabelPlacement.NODE
+        assert link.in_metric is None
+        assert link.out_metric is None
+        assert link.lca_node_id == ""
+    sources = sorted(link.source_id for link in new_links)
+    assert sources == ["host:1", "host:2"]
 
 
 def test_multiple_vms_share_one_localnet() -> None:
@@ -158,7 +176,7 @@ def test_multiple_vms_share_one_localnet() -> None:
 
 def test_inner_router_links_to_localnet_with_link_line_placement() -> None:
     """A single-subnet router that router.inner_placement moved into the subnet container
-    must be linked to the localnet cloud with LINK_LINE placement."""
+    must be linked to the localnet cloud with LINK_LINE placement (>=2 VMs required)."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -166,14 +184,21 @@ def test_inner_router_links_to_localnet_with_link_line_placement() -> None:
         role="router",
         networks=["10.0.0.0/24"],
     )
-    vm = build_enriched(
+    vm1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([router, vm])
+    vm2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([router, vm1, vm2])
     # Sanity: inner_placement actually moved the router into the subnet container.
     parent = ctx.parent_of("host:100")
     assert parent is not None
@@ -189,6 +214,8 @@ def test_inner_router_links_to_localnet_with_link_line_placement() -> None:
     assert by_source["host:100"].label_placement == LabelPlacement.LINK_LINE
     assert "host:1" in by_source
     assert by_source["host:1"].label_placement == LabelPlacement.NODE
+    assert "host:2" in by_source
+    assert by_source["host:2"].label_placement == LabelPlacement.NODE
 
 
 def test_no_localnet_for_container_without_vms() -> None:
@@ -231,21 +258,36 @@ def test_vm_without_networks_skipped() -> None:
 
 
 def test_multiple_subnet_containers_each_get_own_localnet() -> None:
-    vm_a = build_enriched(
+    """Two subnets, each with >=2 VMs, must each get their own localnet cloud."""
+    vm_a1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    vm_b = build_enriched(
+    vm_a2 = build_enriched(
         host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    vm_b1 = build_enriched(
+        host_id="3",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.1.0/24"],
     )
-    ctx = _setup_with_priors([vm_a, vm_b])
+    vm_b2 = build_enriched(
+        host_id="4",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.1.0/24"],
+    )
+    ctx = _setup_with_priors([vm_a1, vm_a2, vm_b1, vm_b2])
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
@@ -261,22 +303,36 @@ def test_multiple_subnet_containers_each_get_own_localnet() -> None:
 
 
 def test_cloud_id_unique_across_containers() -> None:
-    """Same subnet in two different cities → distinct localnet ids."""
-    vm_msk = build_enriched(
+    """Same subnet in two different cities → distinct localnet ids (>=2 VMs per city)."""
+    vm_msk1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    vm_spb = build_enriched(
+    vm_msk2 = build_enriched(
         host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    vm_spb1 = build_enriched(
+        host_id="3",
         location="Russia",
         city="SPb",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([vm_msk, vm_spb])
+    vm_spb2 = build_enriched(
+        host_id="4",
+        location="Russia",
+        city="SPb",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([vm_msk1, vm_msk2, vm_spb1, vm_spb2])
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
@@ -288,14 +344,21 @@ def test_cloud_id_unique_across_containers() -> None:
 
 
 def test_records_active_rule_in_provenance() -> None:
-    vm = build_enriched(
+    vm1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([vm])
+    vm2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([vm1, vm2])
     links_before = len(ctx.tree.links)
 
     rule = LocalnetPlacementRule()
@@ -303,8 +366,8 @@ def test_records_active_rule_in_provenance() -> None:
         rule.execute(ctx, LocalnetPlacementParams())
 
     new_links = ctx.tree.links[links_before:]
-    assert len(new_links) == 1
-    assert new_links[0].applied_rules == ["localnet.placement"]
+    assert len(new_links) == 2
+    assert all(link.applied_rules == ["localnet.placement"] for link in new_links)
 
     cloud = ctx.get_node("localnet:root/Russia/Moscow/vm/10.0.0.0%2F24")
     assert cloud is not None
@@ -322,7 +385,7 @@ def test_rejects_wrong_params_type() -> None:
 
 
 def test_custom_vm_and_gateway_roles() -> None:
-    """Non-default roles must drive both VM and inner-router link placement."""
+    """Non-default roles must drive both VM and inner-router link placement (>=2 VMs)."""
     edge = build_enriched(
         host_id="100",
         location="Russia",
@@ -330,14 +393,21 @@ def test_custom_vm_and_gateway_roles() -> None:
         role="edge",
         networks=["10.0.0.0/24"],
     )
-    workload = build_enriched(
+    workload1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="workload",
         networks=["10.0.0.0/24"],
     )
-    ctx = _empty_ctx([edge, workload])
+    workload2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="workload",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _empty_ctx([edge, workload1, workload2])
     with ctx.rule("initial_placement"):
         InitialPlacementRule().execute(ctx, InitialPlacementParams(gateway_roles=["edge"]))
     with ctx.rule("hypervisor.subnet_subblocks"):
@@ -348,7 +418,7 @@ def test_custom_vm_and_gateway_roles() -> None:
         RouterInnerPlacementRule().execute(
             ctx, RouterInnerPlacementParams(router_role="edge", vm_role="workload")
         )
-    # Sanity: edge moved into the subnet container next to the workload.
+    # Sanity: edge moved into the subnet container next to the workloads.
     parent = ctx.parent_of("host:100")
     assert parent is not None
     assert parent.id == "root/Russia/Moscow/workload/10.0.0.0%2F24"
@@ -364,6 +434,7 @@ def test_custom_vm_and_gateway_roles() -> None:
     new_links = ctx.tree.links[links_before:]
     by_source = {link.source_id: link for link in new_links if link.target_id == cloud_id}
     assert by_source["host:1"].label_placement == LabelPlacement.NODE
+    assert by_source["host:2"].label_placement == LabelPlacement.NODE
     assert by_source["host:100"].label_placement == LabelPlacement.LINK_LINE
 
 
@@ -376,16 +447,82 @@ def test_rule_registered_in_registry() -> None:
 
 class TestSubnetLocalnetKind:
     def test_subnet_localnet_carries_kind_and_subnet_extra(self) -> None:
-        vm = build_enriched(
+        vm1 = build_enriched(
             host_id="1",
             location="Russia",
             city="Moscow",
             role="vm",
             networks=["10.0.0.0/24"],
         )
-        ctx = _setup_with_priors([vm])
+        vm2 = build_enriched(
+            host_id="2",
+            location="Russia",
+            city="Moscow",
+            role="vm",
+            networks=["10.0.0.0/24"],
+        )
+        ctx = _setup_with_priors([vm1, vm2])
         rule = LocalnetPlacementRule()
         with ctx.rule(rule.name):
             rule.execute(ctx, LocalnetPlacementParams())
         cloud = next(n for n in ctx.find_nodes() if n.metadata.kind == "subnet_localnet")
         assert cloud.metadata.extra.get("subnet") == "10.0.0.0/24"
+
+
+# ---------------------------------------------------------------------------
+# Task D.1 — threshold tests: cloud only when subnet has >=2 VM children
+# ---------------------------------------------------------------------------
+
+
+def _ctx_with_subnet_container(vm_count: int) -> TopologyContext:
+    """Build a minimal TopologyContext with one CONTAINER holding vm_count VM children."""
+    hosts = [
+        build_enriched(
+            host_id=str(i),
+            role="vm",
+            networks=["10.0.0.0/24"],
+        )
+        for i in range(vm_count)
+    ]
+    container = HierarchyNode(
+        id="container:1",
+        label="cluster",
+        node_type=NodeType.CONTAINER,
+        metadata=NodeMetadata(kind="hypervisor_cluster"),
+    )
+    for i, h in enumerate(hosts):
+        container.children.append(
+            HierarchyNode(
+                id=f"host:{i}",
+                label=h.raw.display_name,
+                node_type=NodeType.HOST,
+                metadata=NodeMetadata(host=h),
+            )
+        )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[container],
+    )
+    return TopologyContext(hosts=hosts, tree=TopologyTree(root=root, links=[]))
+
+
+def test_localnet_cloud_created_for_2_hosts() -> None:
+    ctx = _ctx_with_subnet_container(2)
+    LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
+    nodes = ctx.find_nodes(node_type=NodeType.LOCALNET)
+    assert len(nodes) == 1
+
+
+def test_localnet_cloud_not_created_for_1_host() -> None:
+    ctx = _ctx_with_subnet_container(1)
+    LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
+    nodes = ctx.find_nodes(node_type=NodeType.LOCALNET)
+    assert nodes == []
+
+
+def test_localnet_cloud_created_for_3_hosts() -> None:
+    ctx = _ctx_with_subnet_container(3)
+    LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
+    assert len(ctx.find_nodes(node_type=NodeType.LOCALNET)) == 1

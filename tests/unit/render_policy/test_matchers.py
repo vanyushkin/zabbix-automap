@@ -175,3 +175,36 @@ def test_link_matcher_multi_criteria_all_must_match() -> None:
     assert not m.matches(_link(label_placement=LabelPlacement.LINK_LINE), gw, host)
     # Right types, wrong placement
     assert not m.matches(_link(label_placement=LabelPlacement.NODE), gw, inet)
+
+
+# ---------------------------------------------------------------------------
+# ElementMatcher — kind field
+# ---------------------------------------------------------------------------
+
+
+def test_element_matcher_kind_match() -> None:
+    node = HierarchyNode(
+        id="x",
+        label="foo",
+        node_type=NodeType.INTERNET,
+        metadata=NodeMetadata(kind="internet_cloud"),
+    )
+    matcher = ElementMatcher(kind="internet_cloud")
+    assert matcher.matches(node) is True
+
+
+def test_element_matcher_kind_mismatch() -> None:
+    node = HierarchyNode(
+        id="x",
+        label="foo",
+        node_type=NodeType.INTERNET,
+        metadata=NodeMetadata(kind="localnet_cloud"),
+    )
+    matcher = ElementMatcher(kind="internet_cloud")
+    assert matcher.matches(node) is False
+
+
+def test_element_matcher_kind_none_means_no_filter() -> None:
+    node = HierarchyNode(id="x", label="foo", node_type=NodeType.INTERNET)
+    matcher = ElementMatcher(node_type=NodeType.INTERNET)
+    assert matcher.matches(node) is True

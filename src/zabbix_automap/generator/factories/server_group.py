@@ -1,13 +1,18 @@
-"""ServerGroupFactory — second concrete PrimitiveFactory.
+"""ServerGroupFactory — concrete PrimitiveFactory.
 
-Replaces ``generator/topology/server_group.py:ServerGroup``. Consumes a
-``ServerGroupPrimitive`` and creates ``count`` server hosts in the monitoring
-system via ``ctx.writer``.
+Consumes a ``ServerGroupPrimitive`` and creates ``count`` server hosts in
+the monitoring system. Honours ``addressing`` (``public`` -> TEST-NET-3,
+``private`` -> RFC 1918 ``10.99.99.x``) and propagates the optional
+``vpn_localnet`` segment as a ``automap.vpn_localnet`` tag so the builder
+side can render the VPN dashed link.
 """
 
 from __future__ import annotations
 
+import itertools
+
 from zabbix_automap.contracts import ServerGroupPrimitive, TopologyPrimitive
+from zabbix_automap.generator.factories._ip_alloc import private_ip, public_ip
 from zabbix_automap.generator.factories.base import (
     CreatedHost,
     GeneratorContext,
@@ -15,19 +20,18 @@ from zabbix_automap.generator.factories.base import (
 
 
 def _city_prefix(city: str) -> str:
-    """First three lowercase letters of the city name (hostname-safe slug)."""
     return city.lower()[:3]
 
 
-class ServerGroupFactory:
-    """Generator-side factory for ``ServerGroupPrimitive``.
+_PUBLIC_SUBNET = "203.0.113.0/24"
+_PRIVATE_SUBNET = "10.99.99.0/24"
 
-    Stamps every created host with ``automap.primitive=server`` and a
-    stable ``automap.group_id=<role>-<city>`` so the round-trip Builder
-    rules can detect the primitive shape and group hosts back together.
-    """
+
+class ServerGroupFactory:
+    """Generator-side factory for ``ServerGroupPrimitive``."""
 
     primitive_type: type[TopologyPrimitive] = ServerGroupPrimitive
+    _group_counter = itertools.count()
 
     def generate(self, ctx: GeneratorContext, primitive: TopologyPrimitive) -> list[CreatedHost]:
         if not isinstance(primitive, ServerGroupPrimitive):
@@ -38,34 +42,71 @@ class ServerGroupFactory:
         city3 = _city_prefix(ctx.city)
         group_id = ctx.writer.ensure_group("Servers")
         group_id_tag = f"{primitive.role}-{ctx.city}"
+        group_index = next(ServerGroupFactory._group_counter)
 
         results: list[CreatedHost] = []
         for i in range(primitive.count):
             hostname = f"{primitive.role}-{city3}-{i:02d}"
-            inventory = {
-                "type": primitive.role,
-                "location": ctx.location,
-                "site_city": ctx.city,
-                "host_networks": "",
-            }
-            macros = {"{$LINK_IF}": "eth0"}
-            tags: dict[str, list[str]] = {
-                "automap.primitive": ["server"],
-                "automap.group_id": [group_id_tag],
-            }
-            if ctx.client is not None:
-                tags["client"] = [ctx.client]
-
-            host_id = ctx.writer.create_host(
+            host_id = self._create_one(
+                ctx=ctx,
+                primitive=primitive,
                 hostname=hostname,
-                visible_name=hostname,
-                group_ids=[group_id],
-                inventory=inventory,
-                macros=macros,
-                tag_prefix=ctx.tag_prefix,
-                ip=f"10.99.99.{i + 1}",
-                template_ids=[],
-                tags=tags,
+                host_index=i,
+                group_id=group_id,
+                group_id_tag=group_id_tag,
+                group_index=group_index,
             )
             results.append(CreatedHost(host_id=host_id, technical_name=hostname))
         return results
+
+    @staticmethod
+    def _create_one(
+        *,
+        ctx: GeneratorContext,
+        primitive: ServerGroupPrimitive,
+        hostname: str,
+        host_index: int,
+        group_id: str,
+        group_id_tag: str,
+        group_index: int,
+    ) -> str:
+        if primitive.addressing == "public":
+            ip = public_ip(group_index=group_index, host_index=host_index)
+            subnet = _PUBLIC_SUBNET
+        else:
+            ip = private_ip(host_index=host_index)
+            subnet = _PRIVATE_SUBNET
+
+        inventory = {
+            "type": primitive.role,
+            "location": ctx.location,
+            "site_city": ctx.city,
+            "host_networks": subnet,
+        }
+        macros: dict[str, str] = {"{$LINK_IF}": "eth0"}
+        if primitive.addressing == "public":
+            macros["{$AUTOMAP_PUBLIC_IF}"] = "eth0"
+        if primitive.vpn_localnet is not None:
+            macros["{$AUTOMAP_VPN_IF}"] = "tun0"
+
+        tags: dict[str, list[str]] = {
+            "automap.primitive": ["server"],
+            "automap.group_id": [group_id_tag],
+            "automap.addressing": [primitive.addressing],
+        }
+        if primitive.vpn_localnet is not None:
+            tags["automap.vpn_localnet"] = [primitive.vpn_localnet]
+        if ctx.client is not None:
+            tags["client"] = [ctx.client]
+
+        return ctx.writer.create_host(
+            hostname=hostname,
+            visible_name=hostname,
+            group_ids=[group_id],
+            inventory=inventory,
+            macros=macros,
+            tag_prefix=ctx.tag_prefix,
+            ip=ip,
+            template_ids=[],
+            tags=tags,
+        )

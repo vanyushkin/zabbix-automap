@@ -120,7 +120,8 @@ def test_server_group_factory_custom_role_in_hostname() -> None:
 
 def test_server_group_factory_inventory_type_matches_role() -> None:
     ctx, writer = _ctx(city="Moscow")
-    primitive = ServerGroupPrimitive(count=1, role="db")
+    # Use addressing="private" so host_networks is the RFC-1918 subnet (not TEST-NET-3)
+    primitive = ServerGroupPrimitive(count=1, role="db", addressing="private")
 
     ServerGroupFactory().generate(ctx, primitive)
 
@@ -128,7 +129,7 @@ def test_server_group_factory_inventory_type_matches_role() -> None:
     assert inv["type"] == "db"
     assert inv["location"] == "Russia"
     assert inv["site_city"] == "Moscow"
-    assert inv["host_networks"] == ""
+    assert inv["host_networks"] == "10.99.99.0/24"
 
 
 def test_server_group_factory_default_role_is_server() -> None:
@@ -142,7 +143,8 @@ def test_server_group_factory_default_role_is_server() -> None:
 
 def test_server_group_factory_link_if_macro_is_eth0() -> None:
     ctx, writer = _ctx()
-    primitive = ServerGroupPrimitive(count=2)
+    # Use addressing="private" so only {$LINK_IF} is set (no {$AUTOMAP_PUBLIC_IF})
+    primitive = ServerGroupPrimitive(count=2, addressing="private")
 
     ServerGroupFactory().generate(ctx, primitive)
 
@@ -228,7 +230,8 @@ def test_server_group_factory_passes_tag_prefix_through() -> None:
 
 def test_server_group_factory_uses_private_subnet_ip() -> None:
     ctx, writer = _ctx()
-    primitive = ServerGroupPrimitive(count=3)
+    # Explicitly request private addressing to get RFC-1918 IPs
+    primitive = ServerGroupPrimitive(count=3, addressing="private")
 
     ServerGroupFactory().generate(ctx, primitive)
 
@@ -283,3 +286,59 @@ def test_server_group_factory_registered_in_factories_dict() -> None:
     from zabbix_automap.generator.factories import FACTORIES
 
     assert FACTORIES["server_group"] is ServerGroupFactory
+
+
+def test_server_group_default_public_uses_test_net_3() -> None:
+    ctx, writer = _ctx()
+    p = ServerGroupPrimitive(count=3, role="app")
+    ServerGroupFactory().generate(ctx, p)
+    ips = [c["ip"] for c in writer.create_calls]
+    assert all(ip.startswith("203.0.113.") for ip in ips)
+
+
+def test_server_group_addressing_private_uses_legacy() -> None:
+    ctx, writer = _ctx()
+    p = ServerGroupPrimitive(count=2, role="rack", addressing="private")
+    ServerGroupFactory().generate(ctx, p)
+    ips = [c["ip"] for c in writer.create_calls]
+    assert ips == ["10.99.99.1", "10.99.99.2"]
+
+
+def test_server_group_addressing_tagged_on_each_host() -> None:
+    ctx, writer = _ctx()
+    p = ServerGroupPrimitive(count=1, role="app", addressing="public")
+    ServerGroupFactory().generate(ctx, p)
+    tags = writer.create_calls[0]["tags"]
+    assert tags["automap.addressing"] == ["public"]
+
+
+def test_server_group_vpn_localnet_tag_set_when_present() -> None:
+    ctx, writer = _ctx()
+    p = ServerGroupPrimitive(count=1, role="app", addressing="public", vpn_localnet="office-net")
+    ServerGroupFactory().generate(ctx, p)
+    tags = writer.create_calls[0]["tags"]
+    assert tags["automap.vpn_localnet"] == ["office-net"]
+
+
+def test_server_group_vpn_localnet_tag_absent_when_unset() -> None:
+    ctx, writer = _ctx()
+    p = ServerGroupPrimitive(count=1, role="app")
+    ServerGroupFactory().generate(ctx, p)
+    tags = writer.create_calls[0]["tags"]
+    assert "automap.vpn_localnet" not in tags
+
+
+def test_server_group_public_inventory_advertises_test_net_3_subnet() -> None:
+    ctx, writer = _ctx()
+    p = ServerGroupPrimitive(count=1, role="app", addressing="public")
+    ServerGroupFactory().generate(ctx, p)
+    inv = writer.create_calls[0]["inventory"]
+    assert inv["host_networks"] == "203.0.113.0/24"
+
+
+def test_server_group_private_inventory_advertises_rfc1918_subnet() -> None:
+    ctx, writer = _ctx()
+    p = ServerGroupPrimitive(count=1, role="app", addressing="private")
+    ServerGroupFactory().generate(ctx, p)
+    inv = writer.create_calls[0]["inventory"]
+    assert inv["host_networks"] == "10.99.99.0/24"

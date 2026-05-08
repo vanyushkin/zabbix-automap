@@ -178,6 +178,7 @@ def test_internet_node_labelled_internet() -> None:
         label="some-other-label",
         node_type=NodeType.INTERNET,
         children=[],
+        metadata=NodeMetadata(kind="internet_cloud"),
     )
     root = HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER, children=[inet])
     tree = TopologyTree(root=root)

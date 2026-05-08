@@ -87,6 +87,9 @@ class RenderPolicy:
                 label_text=label,
                 background_color=rule.visual.background_color,
                 border_color=rule.visual.border_color,
+                icon_off=rule.visual.icon_off,
+                icon_disabled=rule.visual.icon_disabled,
+                icon_maintenance=rule.visual.icon_maintenance,
             )
 
         return ElementVisual(
@@ -150,6 +153,7 @@ class RenderPolicy:
             matcher = ElementMatcher(
                 node_type=rule.match_node_type,
                 role=rule.match_role,
+                kind=rule.match_node_metadata_kind,
                 tag_key=rule.match_tag_key,
                 tag_value=rule.match_tag_value,
             )
@@ -168,6 +172,7 @@ class RenderPolicy:
                 label_placement=rule.match_label_placement,
                 source_node_type=rule.match_source_node_type,
                 target_node_type=rule.match_target_node_type,
+                applied_rule=rule.match_applied_rule,
             )
             if matcher.matches(link, source, target):
                 return rule

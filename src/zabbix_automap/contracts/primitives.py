@@ -53,6 +53,8 @@ class ServerGroupPrimitive(TopologyPrimitive):
     type: Literal["server_group"] = "server_group"
     count: int
     role: str = "server"
+    addressing: Literal["public", "private"] = "public"
+    vpn_localnet: str | None = None
 
 
 TopologyPrimitiveUnion = Annotated[

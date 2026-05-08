@@ -19,45 +19,53 @@ from zabbix_automap.contracts import (
 
 @dataclass(frozen=True)
 class ElementMatcher:
-    """Matches a HierarchyNode by node_type, role, and/or tag."""
+    """Matches a HierarchyNode by node_type, role, kind, and/or tag."""
 
     node_type: NodeType | None = None
-    role: str | None = None  # match if metadata.host.role.value == role
+    role: str | None = None
+    kind: str | None = None
     tag_key: str | None = None
-    tag_value: str | None = None  # combined with tag_key — both must be set together to filter
+    tag_value: str | None = None
 
     def matches(self, node: HierarchyNode) -> bool:
         if self.node_type is not None and node.node_type != self.node_type:
             return False
-        if self.role is not None:
-            host = node.metadata.host
-            if host is None or host.role is None or host.role.value != self.role:
-                return False
-        if self.tag_key is not None:
-            host = node.metadata.host
-            if host is None:
-                return False
-            values = host.raw.tags.get(self.tag_key, [])
-            if self.tag_value is not None:
-                if self.tag_value not in values:
-                    return False
-            else:
-                if not values:
-                    return False
-        return True
+        if self.kind is not None and node.metadata.kind != self.kind:
+            return False
+        if self.role is not None and not self._role_match(node, self.role):
+            return False
+        return self.tag_key is None or self._tag_match(node, self.tag_key, self.tag_value)
+
+    @staticmethod
+    def _role_match(node: HierarchyNode, role: str) -> bool:
+        host = node.metadata.host
+        return host is not None and host.role is not None and host.role.value == role
+
+    @staticmethod
+    def _tag_match(node: HierarchyNode, key: str, value: str | None) -> bool:
+        host = node.metadata.host
+        if host is None:
+            return False
+        values = host.raw.tags.get(key, [])
+        if value is not None:
+            return value in values
+        return bool(values)
 
 
 @dataclass(frozen=True)
 class LinkMatcher:
-    """Matches a TopologyLink by label_placement, source_node_type, target_node_type."""
+    """Matches a TopologyLink by label_placement, node types, and applied rule."""
 
     label_placement: LabelPlacement | None = None
     source_node_type: NodeType | None = None
     target_node_type: NodeType | None = None
+    applied_rule: str | None = None
 
     def matches(self, link: TopologyLink, source: HierarchyNode, target: HierarchyNode) -> bool:
         if self.label_placement is not None and link.label_placement != self.label_placement:
             return False
         if self.source_node_type is not None and source.node_type != self.source_node_type:
             return False
-        return not (self.target_node_type is not None and target.node_type != self.target_node_type)
+        if self.target_node_type is not None and target.node_type != self.target_node_type:
+            return False
+        return not (self.applied_rule is not None and self.applied_rule not in link.applied_rules)

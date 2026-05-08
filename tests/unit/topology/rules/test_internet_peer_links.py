@@ -69,7 +69,7 @@ def test_applies_to_false_when_no_router_has_peers() -> None:
 
 
 def test_creates_link_between_two_peer_clouds() -> None:
-    """Two routers, A lists B as peer; rule adds 1 link internet:1 ↔ internet:2."""
+    """Two routers in different cities; rule adds 1 link between their :wan clouds."""
     a = build_enriched(
         host_id="1",
         technical_name="router-a",
@@ -94,7 +94,7 @@ def test_creates_link_between_two_peer_clouds() -> None:
     assert len(new_links) == 1
     link = new_links[0]
     endpoints = {link.source_id, link.target_id}
-    assert endpoints == {"internet:1", "internet:2"}
+    assert endpoints == {"internet:Moscow:wan", "internet:SPb:wan"}
     assert link.label_placement == LabelPlacement.NONE
     assert link.in_metric is None
     assert link.out_metric is None
@@ -147,7 +147,11 @@ def test_skips_when_peer_not_in_dataset() -> None:
 
 
 def test_skips_when_peer_cloud_does_not_exist() -> None:
-    """A lists B, but B is a server with no Internet cloud → no peer link."""
+    """A lists B (a server in a different city); B has no :wan cloud → no peer link.
+
+    The peer lookup resolves the peer's city-level :wan cloud. A server in a city
+    with no router has no :wan cloud, so the link is skipped.
+    """
     a = build_enriched(
         host_id="1",
         technical_name="router-a",
@@ -160,12 +164,11 @@ def test_skips_when_peer_cloud_does_not_exist() -> None:
         host_id="2",
         technical_name="srv-b",
         location="Russia",
-        city="Moscow",
+        city="Novosibirsk",
         role="server",
     )
     ctx = _setup_with_prior_rules([a, b])
-    # Sanity: b is a server, no internet cloud created for it
-    assert ctx.get_node("internet:2") is None
+    assert ctx.get_node("internet:Novosibirsk:wan") is None
     links_before = len(ctx.tree.links)
 
     InternetPeerLinksRule().execute(ctx, InternetPeerLinksParams())
@@ -263,7 +266,7 @@ def test_custom_gateway_role() -> None:
     new_links = ctx.tree.links[links_before:]
     assert len(new_links) == 1
     endpoints = {new_links[0].source_id, new_links[0].target_id}
-    assert endpoints == {"internet:1", "internet:2"}
+    assert endpoints == {"internet:Moscow:wan", "internet:SPb:wan"}
 
 
 def test_multiple_peers_per_host() -> None:
@@ -299,8 +302,8 @@ def test_multiple_peers_per_host() -> None:
     assert len(new_links) == 2
     pairs = {frozenset({link.source_id, link.target_id}) for link in new_links}
     assert pairs == {
-        frozenset({"internet:1", "internet:2"}),
-        frozenset({"internet:1", "internet:3"}),
+        frozenset({"internet:Moscow:wan", "internet:SPb:wan"}),
+        frozenset({"internet:Moscow:wan", "internet:Kazan:wan"}),
     }
 
 

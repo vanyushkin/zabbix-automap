@@ -183,13 +183,38 @@ in `src/zabbix_automap/config/`.
 |---|---|---|
 | `router` | `index` (default 0), `peer_cities`, `os_type` (`linux`/`snmp`, default `linux`), `networks` | Router host; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … |
 | `hypervisor_cluster` | `mode` (`small`/`large`/`shared`), `vms_per_subnet`, `subnet_count`, `internet_facing_vms`, `hypervisor_count` | Hypervisor + N VMs per subnet |
-| `server_group` | `count`, `role` | N generic server hosts |
+| `server_group` | `count`, `role`, `addressing` (`public`/`private`, default `public`), `vpn_localnet` | N server hosts. `addressing=public` allocates from `203.0.113.0/24` (TEST-NET-3) and creates a city-level `:edge` Internet cloud link; `addressing=private` keeps `10.99.99.x` for legacy rack scenarios. `vpn_localnet=<segment>` adds a dashed link to the matching localnet cloud (or serving router fallback). When `count > 1`, hosts are grouped in a `Dedicated <Role>s` container. |
 
 Adding a new primitive type requires: (1) extend the `TopologyPrimitive` union in
 `contracts/primitives.py`, (2) add a matching `PrimitiveFactory` to
 `generator/factories/` and register it in `FACTORIES`, (3) add a matching
 `TopologyRule` to `topology/rules/` and register it in `RULES`. See `docs/plugins.md`
 for the full author guide.
+
+### Internet cloud model
+
+Every city has at most two consolidated Internet clouds (rule
+`internet.clouds`):
+
+- `internet:<city>:wan` — single cloud terminus for **all** routers in the
+  city. Each router→cloud link carries bandwidth metric labels
+  (`net.if.in[...]` / `net.if.out[...]`) populated by the
+  `metric_stamping` rule using items prefetched in `Pipeline.run`.
+- `internet:<city>:edge` — single cloud terminus for **all** non-router
+  internet-facing hosts (hypervisors, internet-facing VMs by
+  `extras.internet_facing=true`, `addressing=public` servers). Anchored at
+  the city's left edge via `geometry_hint='left-edge'` so its links don't
+  cross the layout.
+
+The two clouds are independent terminals — no inter-cloud link.
+
+### Localnet cloud threshold
+
+`localnet.placement` creates a `localnet:<container>` cloud only when the
+subnet has 2+ hosts. With one host, the host's existing direct link to its
+serving router is sufficient; introducing a cloud would just add noise.
+The same threshold drives the `vpn_localnet_links` target choice: 2+
+hosts → cloud target, 1 host → router target.
 
 ## Design Decisions
 

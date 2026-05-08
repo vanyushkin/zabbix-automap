@@ -21,6 +21,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
+from dataclasses import replace as dc_replace
 from typing import Any
 
 from pydantic import BaseModel
@@ -41,7 +42,8 @@ from zabbix_automap.config.enrichment import (
     TagNamespaceSourceConfig,
     YamlOverrideSourceConfig,
 )
-from zabbix_automap.contracts import EnrichedHost, RenderedMap
+from zabbix_automap.contracts import EnrichedHost, ItemRef, RenderedMap
+from zabbix_automap.contracts.enriched import ResolvedField
 from zabbix_automap.enrichment.pipeline import EnrichmentPipeline
 from zabbix_automap.enrichment.resolver import FieldResolver
 from zabbix_automap.enrichment.sources.base import MetadataSource
@@ -80,6 +82,7 @@ from zabbix_automap.renderers import MapRenderer
 from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRenderer
 from zabbix_automap.sources import MonitoringSource
 from zabbix_automap.sources.base import HostQuery
+from zabbix_automap.sources.wan_items import resolve_wan_item_keys
 from zabbix_automap.sources.zabbix import ZabbixMonitoringSource
 from zabbix_automap.topology.declarative import DeclarativeRule, DeclarativeRuleSpec
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
@@ -355,6 +358,7 @@ class Pipeline:
 
         raw = source.fetch_hosts(HostQuery())
         enriched = enricher.enrich(raw)
+        enriched = self._prefetch_wan_items(enriched, source)
 
         rendered: list[RenderedMap] = []
         errors: list[str] = []
@@ -373,6 +377,83 @@ class Pipeline:
             )
 
         return PipelineRunReport(rendered=rendered, errors=errors)
+
+    @staticmethod
+    def _make_wan_resolved_field(
+        in_item_id: str,
+        out_item_id: str,
+        technical_name: str,
+        in_key: str,
+        out_key: str,
+        host_id: str,
+    ) -> ResolvedField[object]:
+        """Build a ``ResolvedField`` wrapping a ``(in_ref, out_ref)`` tuple."""
+        wan_refs: tuple[ItemRef, ItemRef] = (
+            ItemRef(item_id=in_item_id, technical_host=technical_name, key=in_key),
+            ItemRef(item_id=out_item_id, technical_host=technical_name, key=out_key),
+        )
+        return ResolvedField[object](
+            value=wan_refs,
+            source="zabbix.fetch_items",
+            confidence=1.0,
+            detail=f"prefetch for router {host_id}",
+        )
+
+    @staticmethod
+    def _prefetch_wan_items(
+        enriched: list[EnrichedHost],
+        source: MonitoringSource,
+    ) -> list[EnrichedHost]:
+        """Fetch WAN items for routers, returning a new list with extras populated.
+
+        Failures (network/auth) leave ``extras['wan_items']`` unset so
+        ``metric_stamping`` simply skips that link silently.
+        """
+        per_router_keys: dict[str, tuple[str, str]] = {}
+        all_keys: set[str] = set()
+        for h in enriched:
+            if h.role is None or h.role.value != "router":
+                continue
+            in_key, out_key = resolve_wan_item_keys(h)
+            per_router_keys[h.raw.host_id] = (in_key, out_key)
+            all_keys.update({in_key, out_key})
+        if not per_router_keys:
+            return enriched
+
+        try:
+            items_by_host = source.fetch_items(
+                host_ids=list(per_router_keys.keys()),
+                key_prefixes=sorted(all_keys),
+            )
+        except (APIRequestError, ProcessingError, OSError) as exc:
+            logger.warning("WAN item prefetch failed: %s", exc)
+            return enriched
+
+        new_enriched: list[EnrichedHost] = []
+        for h in enriched:
+            keys = per_router_keys.get(h.raw.host_id)
+            if keys is None:
+                new_enriched.append(h)
+                continue
+            in_key, out_key = keys
+            host_items = items_by_host.get(h.raw.host_id, [])
+            in_item = next((i for i in host_items if i.key == in_key), None)
+            out_item = next((i for i in host_items if i.key == out_key), None)
+            if in_item is None or out_item is None:
+                new_enriched.append(h)
+                continue
+            wan_field = Pipeline._make_wan_resolved_field(
+                in_item_id=in_item.item_id,
+                out_item_id=out_item.item_id,
+                technical_name=h.raw.technical_name,
+                in_key=in_key,
+                out_key=out_key,
+                host_id=h.raw.host_id,
+            )
+            new_extras: dict[str, ResolvedField[object]] = dict(h.extras)
+            new_extras["wan_items"] = wan_field
+            new_enriched.append(dc_replace(h, extras=new_extras))
+        return new_enriched
 
     def _safe_render(
         self,

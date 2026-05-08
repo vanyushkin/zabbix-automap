@@ -23,6 +23,7 @@ class TestRuleSpec:
     def test_every_rule_resolves_to_rule_and_params(self) -> None:
         assert set(RULES.keys()) == {
             "initial_placement",
+            "dedicated_servers",
             "hypervisor.subnet_subblocks",
             "router.inner_placement",
             "internet.clouds",
@@ -30,6 +31,8 @@ class TestRuleSpec:
             "router.outer_connectivity",
             "localnet.placement",
             "router.subnet_references",
+            "vpn_localnet_links",
+            "metric_stamping",
         }
         for name, spec in RULES.items():
             assert isinstance(spec, RuleSpec), name
