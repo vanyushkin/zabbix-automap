@@ -849,3 +849,65 @@ class TestImagePrefetch:
         assert renderer._resolve_icon("Server", 24) == "2"
         # Icon absent entirely → fallback.
         assert renderer._resolve_icon("Missing", 48) == _ICON_FALLBACK_IMAGEID
+
+
+def test_leaf_selement_label_includes_macro_substituted_metric_template() -> None:
+    """When ElementVisual has in_metric/out_metric/metric_template, the
+    rendered selement label gets the metric portion appended via
+    Zabbix expression macros."""
+    from unittest.mock import MagicMock
+    from zabbix_automap.contracts import (
+        ElementVisual, Geometry, HierarchyNode, ItemRef, NodeType,
+    )
+    from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
+
+    zapi = MagicMock()
+    zapi.image.get.return_value = [{"imageid": "1", "name": "Server_(48)"}]
+    rndr = ZabbixSysmapRenderer(zapi=zapi)
+
+    in_ref = ItemRef(item_id="11", technical_host="vm-x", key="net.if.in[eth0]")
+    out_ref = ItemRef(item_id="12", technical_host="vm-x", key="net.if.out[eth0]")
+    visual = ElementVisual(
+        icon_id="Server",
+        label_text="vm-x\n10.0.0.10",
+        in_metric=in_ref,
+        out_metric=out_ref,
+        metric_template="↑${in}\n↓${out}",
+    )
+    node = HierarchyNode(id="host:1", label="vm-x", node_type=NodeType.HOST)
+    geom = Geometry(x=0, y=0, width=48, height=48)
+
+    selement = rndr._leaf_selement(
+        selementid="1", node=node, geom=geom, visual=visual,
+        ox=0, oy=0, scale=1.0, icon_size=48,
+    )
+
+    expected = (
+        "vm-x\n10.0.0.10\n"
+        "↑{?last(/vm-x/net.if.in[eth0])}\n"
+        "↓{?last(/vm-x/net.if.out[eth0])}"
+    )
+    assert selement["label"] == expected
+
+
+def test_leaf_selement_label_unchanged_when_no_metric_template() -> None:
+    from unittest.mock import MagicMock
+    from zabbix_automap.contracts import (
+        ElementVisual, Geometry, HierarchyNode, NodeType,
+    )
+    from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
+
+    zapi = MagicMock()
+    zapi.image.get.return_value = [{"imageid": "1", "name": "Server_(48)"}]
+    rndr = ZabbixSysmapRenderer(zapi=zapi)
+
+    visual = ElementVisual(icon_id="Server", label_text="vm-x\n10.0.0.10")
+    node = HierarchyNode(id="host:1", label="vm-x", node_type=NodeType.HOST)
+    geom = Geometry(x=0, y=0, width=48, height=48)
+
+    selement = rndr._leaf_selement(
+        selementid="1", node=node, geom=geom, visual=visual,
+        ox=0, oy=0, scale=1.0, icon_size=48,
+    )
+
+    assert selement["label"] == "vm-x\n10.0.0.10"

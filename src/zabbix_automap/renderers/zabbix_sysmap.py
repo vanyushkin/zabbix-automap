@@ -284,7 +284,7 @@ class ZabbixSysmapRenderer:
             "iconid_maintenance": _iconid_for(visual.icon_maintenance),
             "x": self._scaled(geom.x, ox, scale),
             "y": self._scaled(geom.y, oy, scale),
-            "label": visual.label_text,
+            "label": self._element_label(visual),
             "elements": [],
         }
         if elementtype == SELEM_HOST:
@@ -317,6 +317,26 @@ class ZabbixSysmapRenderer:
         if visual.style == "dashed":
             payload["drawtype"] = 4
         return payload
+
+    @staticmethod
+    def _element_label(visual: ElementVisual) -> str:
+        """Concatenate static label_text with macro-substituted metric_template.
+
+        Mirrors :meth:`_link_label` for elements: if ``metric_template`` is set
+        and both ``in_metric`` and ``out_metric`` are populated, substitute the
+        ``${in}`` / ``${out}`` placeholders with Zabbix expression macros and
+        append the result to ``label_text`` separated by a newline.
+        """
+        if not visual.metric_template or visual.in_metric is None or visual.out_metric is None:
+            return visual.label_text
+        in_macro = f"{{?last(/{visual.in_metric.technical_host}/{visual.in_metric.key})}}"
+        out_macro = f"{{?last(/{visual.out_metric.technical_host}/{visual.out_metric.key})}}"
+        metric_part = string.Template(visual.metric_template).safe_substitute(
+            {"in": in_macro, "out": out_macro}
+        )
+        if not visual.label_text:
+            return metric_part
+        return f"{visual.label_text}\n{metric_part}"
 
     @staticmethod
     def _link_label(visual: LinkVisual) -> str:
