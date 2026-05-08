@@ -1,0 +1,82 @@
+# tests/integration/fixtures/visual_topology_50.yaml
+# 50-host scale fixture: 2 clients, EU + Asia.
+# Highlights: shared-hosting (mode=shared), iron-rack (private addressing),
+# proxy-edge (public dedicated), VPN to a remote site.
+source:
+  type: zabbix
+  zabbix:
+    url: "http://localhost:8081"
+    user: "Admin"
+    password: "zabbix"
+
+renderer:
+  type: zabbix_sysmap
+  automap_name_prefix: "test-automap-50-"
+  automap_description_marker: "[automap-managed-test-50]"
+
+enrichment:
+  resolvers:
+    location:
+      sources:
+        - type: inventory_field
+          field: location
+        - type: default
+          value: Unknown
+    city:
+      sources: [{type: inventory_field, field: site_city}]
+    role:
+      sources:
+        - type: inventory_field
+          field: type
+        - type: host_group
+          map: {Routers: router, Hypervisors: hypervisor}
+    clients:
+      sources: [{type: tag_namespace, tag: client}]
+      multi: true
+    networks:
+      sources: [{type: inventory_field, field: host_networks, format: csv}]
+
+topology:
+  rules:
+    - {rule: initial_placement, params: {grouping_field_path: ["location", "city", "role"]}}
+    - {rule: dedicated_servers}
+    - {rule: hypervisor.subnet_subblocks}
+    - {rule: router.inner_placement}
+    - {rule: internet.clouds}
+    - {rule: internet.peer_links}
+    - {rule: router.outer_connectivity}
+    - {rule: localnet.placement}
+    - {rule: router.subnet_references}
+    - {rule: vpn_localnet_links}
+    - {rule: metric_stamping}
+    - {rule: host_metric_stamping}
+
+topology_spec:
+  clients:
+    - name: "shared-host-co"
+      cities:
+        - location: "Europe"
+          city: "Frankfurt"
+          blocks:
+            - {type: router, peer_cities: ["Tokyo"], networks: ["10.10.0.0/24"]}
+            - {type: hypervisor_cluster, mode: shared, vms_per_subnet: 15, subnet_count: 1, hypervisor_count: 1}
+            - {type: server_group, count: 2, role: proxy, addressing: public}
+        - location: "Asia"
+          city: "Tokyo"
+          blocks:
+            - {type: router, peer_cities: ["Frankfurt"], networks: ["10.20.0.0/24"]}
+            - {type: server_group, count: 2, addressing: public, vpn_localnet: "10.10.0.0/24"}
+    - name: "iron-rack-ltd"
+      cities:
+        - location: "Europe"
+          city: "Amsterdam"
+          blocks:
+            - {type: router, peer_cities: [], networks: ["10.30.0.0/24"]}
+            - {type: server_group, count: 10, role: server, addressing: private}
+
+render_policy: {}
+
+output:
+  per_client_maps: true
+  admin_overview: true
+  unscoped_map: false
