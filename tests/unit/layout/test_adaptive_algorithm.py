@@ -235,3 +235,47 @@ def test_leaf_cell_width_called_once_per_icon_size_in_fixed_canvas() -> None:
     # 8 leaves × up to 5 icon sizes = 40 cache-keyed entries max. Without
     # the cache, the search loop calls in the hundreds.
     assert wrapped.call_count <= 8 * 5
+
+
+def test_padding_by_depth_outer_padding_larger_than_inner() -> None:
+    """With padding_by_depth=[40, 16], the root's children sit further from
+    each other than the deeper containers' children."""
+    inner1 = HierarchyNode(id="i1", label="i1", node_type=NodeType.HOST)
+    inner2 = HierarchyNode(id="i2", label="i2", node_type=NodeType.HOST)
+    block_a = HierarchyNode(
+        id="a",
+        label="A",
+        node_type=NodeType.CONTAINER,
+        children=[inner1, inner2],
+    )
+    outer1 = HierarchyNode(id="o1", label="o1", node_type=NodeType.HOST)
+    root = HierarchyNode(
+        id="root",
+        label="r",
+        node_type=NodeType.CONTAINER,
+        children=[block_a, outer1],
+    )
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(padding_by_depth=[40, 16], host_size=24, auto_size=True).compute(
+        tree, _caps()
+    )
+    assert block_a.geometry is not None and root.geometry is not None
+    assert inner1.geometry is not None
+    # Root (depth 0) uses padding 40; block_a (depth 1) uses padding 16.
+    gap_root_to_block = block_a.geometry.x - root.geometry.x
+    gap_block_to_inner = inner1.geometry.x - block_a.geometry.x
+    assert gap_root_to_block > gap_block_to_inner
+
+
+def test_padding_by_depth_clamps_for_deeper_levels() -> None:
+    """A 4-level-deep tree with only 2 padding entries must not IndexError."""
+    leaf = HierarchyNode(id="l", label="l", node_type=NodeType.HOST)
+    l3 = HierarchyNode(id="l3", label="l3", node_type=NodeType.CONTAINER, children=[leaf])
+    l2 = HierarchyNode(id="l2", label="l2", node_type=NodeType.CONTAINER, children=[l3])
+    l1 = HierarchyNode(id="l1", label="l1", node_type=NodeType.CONTAINER, children=[l2])
+    root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[l1])
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(padding_by_depth=[40, 30], host_size=24, auto_size=True).compute(
+        tree, _caps()
+    )
+    assert leaf.geometry is not None

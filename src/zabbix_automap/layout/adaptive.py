@@ -72,6 +72,7 @@ class AdaptiveLayoutAlgorithm:
         self,
         *,
         padding: int = 40,
+        padding_by_depth: list[int] | None = None,
         host_size: int = 48,
         min_container_width: int = 200,
         min_container_height: int = 150,
@@ -81,6 +82,7 @@ class AdaptiveLayoutAlgorithm:
         auto_size: bool = False,
     ) -> None:
         self._padding = padding
+        self._padding_by_depth = padding_by_depth
         self._host_size = host_size
         self._min_container_width = min_container_width
         self._min_container_height = min_container_height
@@ -89,6 +91,12 @@ class AdaptiveLayoutAlgorithm:
         self._map_height = map_height
         self._auto_size = auto_size
         self._leaf_cell_cache: dict[tuple[int, str], int] = {}
+
+    def _padding_at_depth(self, depth: int) -> int:
+        if self._padding_by_depth is None:
+            return self._padding
+        idx = min(depth, len(self._padding_by_depth) - 1)
+        return self._padding_by_depth[idx]
 
     def compute(self, tree: TopologyTree, capabilities: RendererCapabilities) -> LayoutResult:
         del capabilities  # reserved for future per-renderer label-space heuristics
@@ -169,10 +177,10 @@ class AdaptiveLayoutAlgorithm:
         touching the frozen ``Geometry`` dataclass on the node itself.
         """
         rects: dict[int, _Rect] = {}
-        self._compute_size(tree.root, rects, host_size, root_max_columns)
+        self._compute_size(tree.root, rects, host_size, root_max_columns, depth=0)
         rects[id(tree.root)].x = 0
         rects[id(tree.root)].y = 0
-        self._place_children(tree.root, rects, host_size, root_max_columns)
+        self._place_children(tree.root, rects, host_size, root_max_columns, depth=0)
         return rects
 
     def _effective_max_cols(
@@ -191,6 +199,8 @@ class AdaptiveLayoutAlgorithm:
         rects: dict[int, _Rect],
         host_size: int,
         root_max_columns: int | None,
+        *,
+        depth: int,
     ) -> None:
         rect = rects.setdefault(id(node), _Rect())
 
@@ -200,11 +210,11 @@ class AdaptiveLayoutAlgorithm:
             return
 
         for child in node.children:
-            self._compute_size(child, rects, host_size, root_max_columns)
+            self._compute_size(child, rects, host_size, root_max_columns, depth=depth + 1)
 
         regular = [c for c in node.children if c.node_type != NodeType.GATEWAY]
         gateways = [c for c in node.children if c.node_type == NodeType.GATEWAY]
-        padding = self._padding
+        padding = self._padding_at_depth(depth)
 
         def _grid_dims(items: list[ContractsHierarchyNode]) -> tuple[int, int]:
             if not items:
@@ -258,13 +268,15 @@ class AdaptiveLayoutAlgorithm:
         rects: dict[int, _Rect],
         host_size: int,
         root_max_columns: int | None,
+        *,
+        depth: int,
     ) -> None:
         if node.node_type in _LEAF_TYPES:
             return
 
         regular = [c for c in node.children if c.node_type != NodeType.GATEWAY]
         gateways = [c for c in node.children if c.node_type == NodeType.GATEWAY]
-        padding = self._padding
+        padding = self._padding_at_depth(depth)
         node_rect = rects[id(node)]
 
         cols = self._effective_max_cols(node, len(regular), root_max_columns) if regular else 1
@@ -312,7 +324,7 @@ class AdaptiveLayoutAlgorithm:
                 gw_x += gw_rect.width + padding
 
         for child in node.children:
-            self._place_children(child, rects, host_size, root_max_columns)
+            self._place_children(child, rects, host_size, root_max_columns, depth=depth + 1)
 
     def _write_geometry(self, node: ContractsHierarchyNode, rects: dict[int, _Rect]) -> None:
         rect = rects[id(node)]
