@@ -146,9 +146,7 @@ class ZabbixSysmapRenderer:
                 continue
 
             if visual is None:
-                # No visual rule matched this leaf — skip rather than emit
-                # a malformed selement (RenderPolicy is the source of truth).
-                continue
+                raise RenderError(f"RenderPolicy did not populate visual for leaf {node.id!r}")
 
             next_id += 1
             selementid = str(next_id)

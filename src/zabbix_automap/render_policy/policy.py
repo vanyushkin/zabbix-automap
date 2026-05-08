@@ -43,7 +43,7 @@ class RenderPolicy:
 
         elements: dict[str, ElementVisual] = {}
         for node in nodes:
-            if node.node_type == NodeType.CONTAINER and node.id == "root":
+            if node.id == "root":
                 continue
             elements[node.id] = self._element_visual(node)
 

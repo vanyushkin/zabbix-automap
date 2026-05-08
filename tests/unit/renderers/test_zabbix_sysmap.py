@@ -250,17 +250,16 @@ def test_single_host_becomes_one_selem_no_links_no_shapes() -> None:
     assert selem["elements"] == [{"hostid": "123"}]
 
 
-def test_host_without_visual_is_skipped() -> None:
-    """No element_visual entry for a leaf → no selement emitted."""
+def test_host_without_visual_raises_render_error() -> None:
+    """No element_visual entry for a leaf is a RenderPolicy contract violation."""
     zapi = _zapi_with_image()
     renderer = ZabbixSysmapRenderer(zapi=zapi)
 
     host = _host_node(node_id="h1")  # no visual provided
     plan = _plan_with(children=[host])
-    renderer.render(plan)
 
-    payload = _capture_payload(zapi)
-    assert payload["selements"] == []
+    with pytest.raises(RenderError, match="did not populate visual"):
+        renderer.render(plan)
 
 
 def test_node_without_geometry_is_skipped() -> None:
@@ -652,3 +651,93 @@ class TestRenderLinkLabel:
         label = ZabbixSysmapRenderer._link_label(visual)
         assert "{?last(/h1/net.if.in[eth0])}" in label
         assert "{?last(/h1/net.if.in[eth0])}\n" in label
+
+
+class TestNoSkippedLeaf:
+    def test_every_leaf_in_plan_emits_a_selement(self) -> None:
+        """When RenderPolicy populates element_visuals for every non-root
+        node, the renderer must emit a selement for every leaf."""
+        leaf1 = HierarchyNode(
+            id="h1",
+            label="h1",
+            node_type=NodeType.HOST,
+            geometry=Geometry(x=0, y=0, width=24, height=24),
+        )
+        leaf2 = HierarchyNode(
+            id="h2",
+            label="h2",
+            node_type=NodeType.HOST,
+            geometry=Geometry(x=40, y=0, width=24, height=24),
+        )
+        root = HierarchyNode(
+            id="root",
+            label="r",
+            node_type=NodeType.CONTAINER,
+            children=[leaf1, leaf2],
+            geometry=Geometry(x=0, y=0, width=200, height=80),
+        )
+        plan = RenderPlan(
+            descriptor=MapDescriptor(
+                name="automap-test",
+                dimensions=Geometry(x=0, y=0, width=200, height=80),
+                automap_marker="[automap-managed]",
+            ),
+            layout=LayoutResult(
+                tree=TopologyTree(root=root),
+                canvas=Geometry(x=0, y=0, width=200, height=80),
+                icon_size=24,
+                scale=1.0,
+            ),
+            element_visuals={
+                "h1": ElementVisual(icon_id="Server", label_text="h1"),
+                "h2": ElementVisual(icon_id="Server", label_text="h2"),
+            },
+            link_visuals={},
+        )
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = [
+            {"imageid": "999", "name": "Server"},
+            {"imageid": "888", "name": "Server_(24)"},
+        ]
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        selements, _, _ = renderer._build_payload(plan)
+        assert len(selements) == 2
+
+    def test_missing_visual_for_leaf_raises_render_error(self) -> None:
+        """If a leaf's id is missing from element_visuals, the renderer must
+        fail loud — RenderPolicy contract violation, not a silent skip."""
+        leaf = HierarchyNode(
+            id="h1",
+            label="h1",
+            node_type=NodeType.HOST,
+            geometry=Geometry(x=0, y=0, width=24, height=24),
+        )
+        root = HierarchyNode(
+            id="root",
+            label="r",
+            node_type=NodeType.CONTAINER,
+            children=[leaf],
+            geometry=Geometry(x=0, y=0, width=200, height=80),
+        )
+        plan = RenderPlan(
+            descriptor=MapDescriptor(
+                name="automap-test",
+                dimensions=Geometry(x=0, y=0, width=200, height=80),
+                automap_marker="[automap-managed]",
+            ),
+            layout=LayoutResult(
+                tree=TopologyTree(root=root),
+                canvas=Geometry(x=0, y=0, width=200, height=80),
+                icon_size=24,
+                scale=1.0,
+            ),
+            element_visuals={},  # deliberately empty
+            link_visuals={},
+        )
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = []
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        with pytest.raises(RenderError, match="did not populate visual"):
+            renderer._build_payload(plan)
