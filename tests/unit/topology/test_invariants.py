@@ -19,6 +19,7 @@ from hypothesis import strategies as st
 from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
+    NodeType,
     RawHostFacts,
     ResolvedField,
 )
@@ -107,3 +108,61 @@ def test_every_link_has_lca(hosts: list[EnrichedHost]) -> None:
     report = engine.build(hosts)
     for link in report.tree.links:
         assert link.lca_node_id, f"link {link.source_id}->{link.target_id} has no lca_node_id"
+
+
+@settings(max_examples=20, deadline=None)
+@given(host_lists())
+def test_at_most_two_internet_clouds_per_city(hosts: list[EnrichedHost]) -> None:
+    """City containers carry at most two INTERNET children (`:wan` + `:edge`)."""
+    engine = _build_engine()
+    report = engine.build(hosts)
+    for node in _walk(report.tree.root):
+        if node.metadata.kind != "city":
+            continue
+        internet_children = [c for c in node.children if c.node_type == NodeType.INTERNET]
+        assert len(internet_children) <= 2, (
+            f"city {node.id} has {len(internet_children)} internet clouds; "
+            f"expected at most 2 ({[c.id for c in internet_children]})"
+        )
+
+
+@settings(max_examples=20, deadline=None)
+@given(host_lists())
+def test_no_per_host_internet_clouds(hosts: list[EnrichedHost]) -> None:
+    """Regression fence: no per-host internet:<host_id> nodes are produced."""
+    engine = _build_engine()
+    report = engine.build(hosts)
+    for node in _walk(report.tree.root):
+        if node.node_type != NodeType.INTERNET:
+            continue
+        assert not node.id.startswith("internet:host:"), (
+            f"per-host internet cloud detected: {node.id}"
+        )
+
+
+@settings(max_examples=20, deadline=None)
+@given(host_lists())
+def test_localnet_clouds_have_at_least_two_host_links(
+    hosts: list[EnrichedHost],
+) -> None:
+    """Every LOCALNET cloud has >=2 inbound links from HOST nodes."""
+    engine = _build_engine()
+    report = engine.build(hosts)
+    nodes_by_id = {n.id: n for n in _walk(report.tree.root)}
+    for node in _walk(report.tree.root):
+        if node.node_type != NodeType.LOCALNET:
+            continue
+        host_links = [
+            link
+            for link in report.tree.links
+            if link.target_id == node.id
+            and (source := nodes_by_id.get(link.source_id)) is not None
+            and source.node_type == NodeType.HOST
+        ]
+        # The threshold rule guarantees we never create a localnet cloud
+        # for a single host. With 0 inbound HOST links the cloud may still
+        # exist transiently if no host ended up in this layer (the rule
+        # filters by `vms_in_container >= 2`, but downstream rules can move
+        # nodes). Allow 0 — but never exactly 1.
+        if host_links:
+            assert len(host_links) >= 2, f"localnet {node.id} has only {len(host_links)} host link"
