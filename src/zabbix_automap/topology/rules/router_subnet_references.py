@@ -58,7 +58,7 @@ class RouterSubnetReferencesRule:
             if ctx.get_node(cloud_id) is None:
                 continue
 
-            subnet = self._subnet_of_container(container, cfg.vm_role)
+            subnet = self._subnet_of_container(container)
             if subnet is None:
                 continue
 
@@ -91,15 +91,13 @@ class RouterSubnetReferencesRule:
                     label_placement=LabelPlacement.LINK_LINE,
                 )
 
-    def _subnet_of_container(self, container: HierarchyNode, vm_role: str) -> str | None:
-        """Return the subnet served by ``container`` (first VM child's first network)."""
-        for child in container.children:
-            host = child.metadata.host
-            if host is None or host.role is None:
-                continue
-            if host.role.value != vm_role:
-                continue
-            if not host.networks.value:
-                continue
-            return host.networks.value[0]
-        return None
+    def _subnet_of_container(self, container: HierarchyNode) -> str | None:
+        """Return the subnet served by ``container`` based on metadata.extra.
+
+        Reads the subnet from ``container.metadata.extra["subnet"]`` (set by
+        ``hypervisor.subnet_subblocks``). Returns None when the container is
+        not a subnet sub-block.
+        """
+        if container.metadata.kind != "subnet_subblock":
+            return None
+        return container.metadata.extra.get("subnet")

@@ -10,6 +10,7 @@ from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
     LabelPlacement,
+    NodeMetadata,
     NodeType,
     TopologyTree,
 )
@@ -407,3 +408,30 @@ def test_rule_registered_in_registry() -> None:
 
     assert "router.subnet_references" in RULES
     assert RULES["router.subnet_references"].rule_cls is RouterSubnetReferencesRule
+
+
+class TestSubnetFromExtras:
+    def test_subnet_read_from_metadata_extra(self) -> None:
+        """The rule must read subnet from container.metadata.extra['subnet']
+        even when no VM child exists yet."""
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("setup"):
+            block = ctx.ensure_container("root", "10.0.0.0/24", kind="subnet_subblock")
+            block.metadata.extra["subnet"] = "10.0.0.0/24"
+
+        rule = RouterSubnetReferencesRule()
+        # Test the helper directly:
+        assert rule._subnet_of_container(block) == "10.0.0.0/24"
+
+    def test_returns_none_when_kind_not_subnet_subblock(self) -> None:
+        block = HierarchyNode(
+            id="x",
+            label="Random",
+            node_type=NodeType.CONTAINER,
+            metadata=NodeMetadata(kind="city", extra={"subnet": "10.0.0.0/24"}),
+        )
+        rule = RouterSubnetReferencesRule()
+        assert rule._subnet_of_container(block) is None
