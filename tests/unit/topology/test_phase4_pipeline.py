@@ -78,7 +78,7 @@ def test_pipeline_single_router_no_vms() -> None:
     tree = engine.build([router]).tree
 
     cloud_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("internet:")]
-    assert "internet:1" in cloud_ids
+    assert "internet:Moscow:wan" in cloud_ids
 
     localnet_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("localnet:")]
     assert any("10.0.0.0/24" in lid for lid in localnet_ids)
@@ -169,12 +169,13 @@ def test_pipeline_realistic_two_city_topology() -> None:
     tree = engine.build([router_mos, hyp_mos, vm1_mos, vm2_mos, router_fra, vm_fra1, vm_fra2]).tree
 
     cloud_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("internet:")]
-    assert "internet:1" in cloud_ids
-    assert "internet:2" in cloud_ids
-    assert "internet:5" in cloud_ids
+    assert "internet:Moscow:wan" in cloud_ids
+    assert "internet:Moscow:edge" in cloud_ids
+    assert "internet:Frankfurt:wan" in cloud_ids
 
     assert any(
-        {link.source_id, link.target_id} == {"internet:1", "internet:5"} for link in tree.links
+        {link.source_id, link.target_id} == {"internet:Moscow:wan", "internet:Frankfurt:wan"}
+        for link in tree.links
     )
 
     localnet_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("localnet:")]

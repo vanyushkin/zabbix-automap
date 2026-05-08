@@ -1,9 +1,9 @@
 """internet.peer_links — connect peer routers' Internet clouds across the global map.
 
-Runs after ``internet.clouds`` (priority 200) so each gateway already has its
-own per-host Internet cloud node. For every gateway with declared peers, this
-rule adds a link between *its* Internet cloud and the *peer*'s Internet cloud
-so peer routers' internet boxes are visually connected on the global map.
+Runs after ``internet.clouds`` (priority 200) so each city already has a shared
+``:wan`` Internet cloud node. For every gateway with declared peers, this rule
+adds a link between *its* city's ``:wan`` cloud and the *peer city's* ``:wan``
+cloud so peer routers' internet boxes are visually connected on the global map.
 
 These cross-cloud links are pure topology indicators: no per-line metrics, no
 labels (``LabelPlacement.NONE``). Bidirectional peering (A→B and B→A) yields a
@@ -29,13 +29,20 @@ class InternetPeerLinksParams(BaseModel):
     gateway_role: str = "router"
 
 
+def _wan_cloud_id(host: EnrichedHost) -> str | None:
+    """Return the city-level ``:wan`` cloud id for ``host``, or None if city unknown."""
+    if host.city is None:
+        return None
+    return f"internet:{host.city.value}:wan"
+
+
 class InternetPeerLinksRule:
-    """Cross-link peer gateways' per-host Internet cloud nodes."""
+    """Cross-link peer gateways' city-level :wan Internet cloud nodes."""
 
     name: str = "internet.peer_links"
     priority: int = 210
     description: str = (
-        "Connect peer routers' Internet cloud nodes across the global map via cross-cloud links"
+        "Connect peer routers' city-level :wan Internet cloud nodes across the global map"
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
@@ -57,8 +64,8 @@ class InternetPeerLinksRule:
             if not host.peers.value:
                 continue
 
-            self_cloud_id = f"internet:{host.raw.host_id}"
-            if ctx.get_node(self_cloud_id) is None:
+            self_cloud_id = _wan_cloud_id(host)
+            if self_cloud_id is None or ctx.get_node(self_cloud_id) is None:
                 continue
 
             for peer_name in host.peers.value:
@@ -67,8 +74,8 @@ class InternetPeerLinksRule:
                 peer = by_name.get(peer_name)
                 if peer is None:
                     continue
-                peer_cloud_id = f"internet:{peer.raw.host_id}"
-                if ctx.get_node(peer_cloud_id) is None:
+                peer_cloud_id = _wan_cloud_id(peer)
+                if peer_cloud_id is None or ctx.get_node(peer_cloud_id) is None:
                     continue
 
                 pair: frozenset[str] = frozenset({self_cloud_id, peer_cloud_id})
