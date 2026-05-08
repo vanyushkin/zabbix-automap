@@ -12,10 +12,10 @@ Screenshots from visual tests are written to `tests/integration/screenshots/`.
 
 ## Override defaults
 
-By default the suite connects to `http://localhost:8080` with `Admin`/`zabbix`. Override with env vars:
+By default the suite connects to `http://localhost:8081` with `Admin`/`zabbix`. Override with env vars:
 
 ```bash
-ZABBIX_URL=http://localhost:8080 ZABBIX_USER=Admin ZABBIX_PASSWORD=zabbix pytest tests/integration/ -v
+ZABBIX_URL=http://localhost:8081 ZABBIX_USER=Admin ZABBIX_PASSWORD=zabbix pytest tests/integration/ -v
 # or with an API token:
 ZABBIX_TOKEN=mytoken pytest tests/integration/ -v
 ```

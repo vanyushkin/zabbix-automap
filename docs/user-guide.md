@@ -338,7 +338,7 @@ output:
 
 Use `config.example.yaml` as-is — it ships with a complete
 `topology_spec` covering three cities and a `demo-client` tenant. Run
-`scripts/demo.sh` for a one-shot end-to-end demo.
+`scripts/demo` for a one-shot end-to-end demo.
 
 ## Troubleshooting
 
