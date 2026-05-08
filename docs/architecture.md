@@ -247,15 +247,45 @@ column so its links don't cross other producers.
 ## Metric stamping (pre-fetch pattern)
 
 `metric_stamping` is a pure-data topology rule: it does not call
-`MonitoringSource`. Instead, `Pipeline.run` prefetches WAN items for every
-router after enrichment and stores them in `EnrichedHost.extras['wan_items']`
-as `ResolvedField[object]` (whose `.value` is a `tuple[ItemRef, ItemRef]`).
-The rule then reads those ItemRefs and stamps them on the matching
-`host:<id> -> internet:<city>:wan` link. This keeps rules I/O-free
-(testable with no FakeMonitoringSource) and restricts network calls to the
-pipeline orchestration layer.
+`MonitoringSource`. Instead, `Pipeline.run` prefetches **two** ItemRef
+pairs per router and stores them in `EnrichedHost.extras` as
+`ResolvedField[object]` (each `.value` is a `tuple[ItemRef, ItemRef]`):
 
-Item key resolution (`sources/wan_items.py`) consults the host macro
-`{$AUTOMAP_WAN_IF}` first; falls back to per-template defaults
-(Linux → `net.if.in[eth0]/out[eth0]`, MikroTik SNMP →
-`ifHCInOctets[ether1]/ifHCOutOctets[ether1]`).
+- `extras['wan_items']` — uplink interface, populated by
+  `_prefetch_wan_items` and stamped on `host:<id> → internet:<city>:wan`.
+- `extras['router_lan_items']` — downlink interface, populated by
+  `_prefetch_router_lan_items` and stamped on every
+  `host:<id> → localnet:*` link the router serves (including the
+  `ref:host:<id>@…` copies created by `router.subnet_references`).
+
+A separate `extras['host_traffic_items']` holds the eth0 pair for
+non-router hosts; `host_metric_stamping` lifts those refs onto the
+source-host icon label so one-hop NODE-placement links don't compete
+for screen real estate. VPN-tagged servers also gain
+`extras['vpn_traffic_items']` (tunnel interface) which
+`vpn_localnet_links` stamps on the dashed link.
+
+This layout keeps rules I/O-free (testable with no FakeMonitoringSource)
+and restricts network calls to the pipeline orchestration layer.
+
+### Interface-key resolution
+
+All four resolvers (`sources/wan_items.py`, `sources/router_lan_items.py`,
+`sources/host_traffic_items.py`, `sources/vpn_traffic_items.py`) share the
+same shape: an operator-facing `{$AUTOMAP_*_IF}` macro chain wins; on
+miss, the resolver consults `inventory.os` and falls back to a per-OS
+default. Returned keys are **always** agent-style
+`net.if.in[<iface>] / net.if.out[<iface>]` — bundled synthetic templates
+and the test pusher both publish under this pattern, regardless of OS.
+
+| Resolver | Macro | `inventory.os` cue → default |
+|---|---|---|
+| `wan_items` | `{$AUTOMAP_WAN_IF}` | `windows*` → `Ethernet0`; `*network*` → `ether1`; else `eth0` |
+| `router_lan_items` | `{$AUTOMAP_LAN_IF}` | `windows*` → `Ethernet1`; `*network*` → `ether2`; else `eth1` |
+| `host_traffic_items` | `{$AUTOMAP_HOST_IF}` then `{$AUTOMAP_LAN_IF}` | `windows*` → `Ethernet0`; group has `MikroTik` → `ether1`; else `eth0` |
+| `vpn_traffic_items` | `{$AUTOMAP_VPN_IF}` | `windows*` → `Tunnel0`; else `tun0` |
+
+Real-world MikroTik shops storing traffic under `ifHCInOctets[…]` need a
+calculated/aggregate item republished under the agent-style key. This is
+a one-line operator step rather than a divergent SNMP path the resolvers
+would have to maintain forever.
