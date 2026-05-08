@@ -28,6 +28,7 @@ class ElementVisual:
     in_metric: ItemRef | None = None
     out_metric: ItemRef | None = None
     metric_template: str = ""
+    label_location: int = -1  # -1=Zabbix auto; 0=bottom 1=left 2=right 3=top
 
 
 @dataclass(frozen=True)

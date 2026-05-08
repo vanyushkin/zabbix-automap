@@ -19,6 +19,7 @@ class ElementVisualSpec(BaseModel):
 
     icon_id: str | None = None
     label_template: str = "${label}"
+    label_location: int = -1
     background_color: str | None = None
     border_color: str | None = None
     icon_off: str | None = None

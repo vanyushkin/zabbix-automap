@@ -199,3 +199,14 @@ def test_element_visual_metric_fields_default_to_none_and_empty() -> None:
     assert visual.in_metric is None
     assert visual.out_metric is None
     assert visual.metric_template == ""
+
+
+def test_element_visual_default_label_location() -> None:
+    """Default -1 lets Zabbix auto-place the label (existing behavior)."""
+    v = ElementVisual(icon_id="X", label_text="t")
+    assert v.label_location == -1
+
+
+def test_element_visual_explicit_label_location_bottom() -> None:
+    v = ElementVisual(icon_id="X", label_text="t", label_location=0)
+    assert v.label_location == 0
