@@ -6,10 +6,15 @@ TopologyTree (from contracts) and writes Geometry to HierarchyNode.geometry.
 
 from __future__ import annotations
 
+import string
 from collections.abc import Iterator
 from unittest.mock import patch
 
+from hypothesis import given, settings
+from hypothesis import strategies as st
+
 from zabbix_automap.contracts import (
+    Geometry,
     HierarchyNode,
     LayoutResult,
     NodeMetadata,
@@ -343,3 +348,110 @@ def test_node_with_hint_bottom_placed_below_regular_children() -> None:
     AdaptiveLayoutAlgorithm(host_size=48, auto_size=True).compute(tree, _caps())
     assert regular.geometry is not None and edge.geometry is not None
     assert edge.geometry.y > regular.geometry.y
+
+
+# --- Hypothesis property tests for nested-container layout ----------------
+
+
+def _label_strategy() -> st.SearchStrategy[str]:
+    return st.text(
+        alphabet=string.ascii_letters + string.digits + "-_",
+        min_size=1,
+        max_size=8,
+    )
+
+
+def _leaf_strategy() -> st.SearchStrategy[HierarchyNode]:
+    return _label_strategy().map(
+        lambda s: HierarchyNode(id=f"h:{s}", label=s, node_type=NodeType.HOST)
+    )
+
+
+def _container_strategy(depth: int) -> st.SearchStrategy[HierarchyNode]:
+    if depth == 0:
+        children_strategy: st.SearchStrategy[list[HierarchyNode]] = st.lists(
+            _leaf_strategy(), min_size=1, max_size=4
+        )
+    else:
+        children_strategy = st.lists(
+            st.one_of(_leaf_strategy(), _container_strategy(depth - 1)),
+            min_size=1,
+            max_size=3,
+        )
+    return st.tuples(_label_strategy(), children_strategy).map(
+        lambda t: HierarchyNode(
+            id=f"c:{t[0]}",
+            label=t[0],
+            node_type=NodeType.CONTAINER,
+            children=t[1],
+        )
+    )
+
+
+def _renumber_ids(root: HierarchyNode) -> None:
+    """Hypothesis-generated trees may produce duplicate ids; layout indexes
+    by id, so we renumber every node to be unique before computing layout."""
+    counter = [0]
+
+    def _walk_renumber(node: HierarchyNode) -> None:
+        counter[0] += 1
+        node.id = f"{node.id}#{counter[0]}"
+        for child in node.children:
+            _walk_renumber(child)
+
+    _walk_renumber(root)
+
+
+def _walk_all(node: HierarchyNode) -> Iterator[HierarchyNode]:
+    yield node
+    for child in node.children:
+        yield from _walk_all(child)
+
+
+def _rects_overlap(a: Geometry, b: Geometry) -> bool:
+    return not (
+        a.x + a.width <= b.x
+        or b.x + b.width <= a.x
+        or a.y + a.height <= b.y
+        or b.y + b.height <= a.y
+    )
+
+
+@settings(max_examples=15, deadline=None)
+@given(_container_strategy(depth=3))
+def test_layout_no_overlap_among_leaves(root: HierarchyNode) -> None:
+    """No two leaf geometries overlap, regardless of nesting structure."""
+    _renumber_ids(root)
+    AdaptiveLayoutAlgorithm(host_size=24, auto_size=True).compute(TopologyTree(root=root), _caps())
+    leaves = [n for n in _walk_all(root) if n.node_type == NodeType.HOST and n.geometry is not None]
+    for i, a in enumerate(leaves):
+        for b in leaves[i + 1 :]:
+            assert a.geometry is not None and b.geometry is not None
+            assert not _rects_overlap(a.geometry, b.geometry), (a.id, b.id)
+
+
+@settings(max_examples=15, deadline=None)
+@given(_container_strategy(depth=3))
+def test_layout_children_inside_parent(root: HierarchyNode) -> None:
+    """Every child's geometry rectangle fits inside its parent's geometry."""
+    _renumber_ids(root)
+    AdaptiveLayoutAlgorithm(host_size=24, auto_size=True).compute(TopologyTree(root=root), _caps())
+
+    def _check(parent: HierarchyNode) -> None:
+        if parent.geometry is None:
+            return
+        for child in parent.children:
+            if child.geometry is None:
+                continue
+            assert child.geometry.x >= parent.geometry.x
+            assert child.geometry.y >= parent.geometry.y
+            assert (
+                child.geometry.x + child.geometry.width <= parent.geometry.x + parent.geometry.width
+            )
+            assert (
+                child.geometry.y + child.geometry.height
+                <= parent.geometry.y + parent.geometry.height
+            )
+            _check(child)
+
+    _check(root)
