@@ -33,7 +33,13 @@ _LABEL_BELOW_ICON_PX = 36
 
 # Node types rendered as a single icon (not a container rectangle).
 _LEAF_TYPES: frozenset[NodeType] = frozenset(
-    {NodeType.HOST, NodeType.GATEWAY, NodeType.INTERNET, NodeType.LOCALNET}
+    {
+        NodeType.HOST,
+        NodeType.GATEWAY,
+        NodeType.INTERNET,
+        NodeType.LOCALNET,
+        NodeType.REFERENCE,
+    }
 )
 
 

@@ -172,3 +172,20 @@ def test_gateway_placed_below_regular_siblings() -> None:
     assert web.geometry is not None
     assert gw.geometry is not None
     assert gw.geometry.y > web.geometry.y
+
+
+def test_reference_node_sized_as_leaf() -> None:
+    """A REFERENCE node sizes to host_size, not to the min-container box.
+
+    Pre-fix REFERENCE was treated as a non-leaf and inherited container
+    sizing, creating overlap when references and hosts were siblings.
+    """
+    ref = HierarchyNode(id="ref:host:1@root", label="r1", node_type=NodeType.REFERENCE)
+    host = HierarchyNode(id="host:1", label="h1", node_type=NodeType.HOST)
+    root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[host, ref])
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(host_size=48).compute(tree, _caps())
+    assert host.geometry is not None and ref.geometry is not None
+    # Both leaves end up at the same height — reference is no longer puffed
+    # up to min_container_height.
+    assert host.geometry.height == ref.geometry.height
