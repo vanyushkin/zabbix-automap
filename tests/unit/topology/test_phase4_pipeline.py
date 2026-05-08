@@ -99,12 +99,12 @@ def test_pipeline_realistic_two_city_topology() -> None:
 
     Frankfurt:
       - router-fra-00 (peers=[router-mos-00], serves [10.0.1.0/24])
-      - 1 VM in 10.0.1.0/24
+      - 2 VMs in 10.0.1.0/24 (>=2 required for localnet cloud creation)
 
     Asserts:
       - Internet clouds exist for both routers and the hypervisor.
       - A peer link exists between the two routers' Internet clouds.
-      - A localnet cloud exists inside Moscow's 10.0.0.0/24 sub-container.
+      - A localnet cloud exists inside both Moscow's and Frankfurt's subnet containers.
       - Every link has a non-empty ``lca_node_id``.
     """
     router_mos = build_enriched(
@@ -148,7 +148,7 @@ def test_pipeline_realistic_two_city_topology() -> None:
         networks=["10.0.1.0/24"],
         peers=["router-mos-00"],
     )
-    vm_fra = build_enriched(
+    vm_fra1 = build_enriched(
         host_id="6",
         technical_name="vm-fra-00",
         location="Germany",
@@ -156,9 +156,17 @@ def test_pipeline_realistic_two_city_topology() -> None:
         role="vm",
         networks=["10.0.1.0/24"],
     )
+    vm_fra2 = build_enriched(
+        host_id="7",
+        technical_name="vm-fra-01",
+        location="Germany",
+        city="Frankfurt",
+        role="vm",
+        networks=["10.0.1.0/24"],
+    )
 
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router_mos, hyp_mos, vm1_mos, vm2_mos, router_fra, vm_fra]).tree
+    tree = engine.build([router_mos, hyp_mos, vm1_mos, vm2_mos, router_fra, vm_fra1, vm_fra2]).tree
 
     cloud_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("internet:")]
     assert "internet:1" in cloud_ids
@@ -203,7 +211,8 @@ def test_pipeline_provenance_carries_through() -> None:
 
 
 def test_pipeline_link_provenance_records_creating_rule() -> None:
-    """Links carry the name of the rule that created them in ``applied_rules``."""
+    """Links carry the name of the rule that created them in ``applied_rules``.
+    Uses >=2 VMs so that localnet.placement creates a cloud (threshold requirement)."""
     router = build_enriched(
         host_id="1",
         role="router",
@@ -211,15 +220,22 @@ def test_pipeline_link_provenance_records_creating_rule() -> None:
         city="Moscow",
         networks=["10.0.0.0/24"],
     )
-    vm = build_enriched(
+    vm1 = build_enriched(
         host_id="2",
         role="vm",
         location="Russia",
         city="Moscow",
         networks=["10.0.0.0/24"],
     )
+    vm2 = build_enriched(
+        host_id="3",
+        role="vm",
+        location="Russia",
+        city="Moscow",
+        networks=["10.0.0.0/24"],
+    )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router, vm]).tree
+    tree = engine.build([router, vm1, vm2]).tree
 
     # internet.clouds creates a router→internet link
     inet_links = [link for link in tree.links if link.target_id.startswith("internet:")]
@@ -234,7 +250,7 @@ def test_pipeline_link_provenance_records_creating_rule() -> None:
     ]
     assert localnet_links
     # At least one of these must be by localnet.placement (others can be from
-    # router.outer_connectivity for orphan-subnet routers, but here we have a VM).
+    # router.outer_connectivity for orphan-subnet routers, but here we have VMs).
     assert any("localnet.placement" in link.applied_rules for link in localnet_links)
 
 

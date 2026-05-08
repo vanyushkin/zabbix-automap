@@ -1,11 +1,15 @@
 """localnet.placement — create localnet clouds inside subnet containers.
 
-For every container that holds at least one VM child, this rule materialises a
-single ``NodeType.LOCALNET`` cloud beneath that container and links every VM
-into it (``LabelPlacement.NODE`` — the speed label rides on the VM element,
-not on the link line). If ``router.inner_placement`` previously moved an inner
-router into the same container, the router is also linked to the localnet, but
-with ``LabelPlacement.LINK_LINE`` so its throughput label sits on the link.
+For every container that holds **at least two** VM children, this rule
+materialises a single ``NodeType.LOCALNET`` cloud beneath that container and
+links every VM into it (``LabelPlacement.NODE`` — the speed label rides on the
+VM element, not on the link line).  Containers with only one VM are skipped:
+the single-host subnet retains its direct host→router link via
+``router.subnet_references``, which is sufficient and avoids visual noise.
+
+If ``router.inner_placement`` previously moved an inner router into the same
+container, the router is also linked to the localnet, but with
+``LabelPlacement.LINK_LINE`` so its throughput label sits on the link.
 
 Replaces Pass 3 of the legacy ``builder/graph.py`` (lines 302-374). Per-link
 metrics and ``lca_node_id`` are intentionally left empty here;
@@ -35,14 +39,14 @@ class LocalnetPlacementParams(BaseModel):
 
 
 class LocalnetPlacementRule:
-    """Create a localnet cloud per subnet container and wire VM/router links."""
+    """Create a localnet cloud per subnet container (≥2 VMs) and wire VM/router links."""
 
     name: str = "localnet.placement"
     priority: int = 230
     description: str = (
-        "Create a localnet cloud inside each subnet container holding VMs; "
+        "Create a localnet cloud inside each subnet container holding >=2 VMs; "
         "link all VMs (LabelPlacement.NODE) and any inner router "
-        "(LabelPlacement.LINK_LINE) to it"
+        "(LabelPlacement.LINK_LINE) to it; single-VM subnets are skipped"
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
@@ -66,7 +70,7 @@ class LocalnetPlacementRule:
                 elif role == cfg.gateway_role:
                     inner_routers_in_container.append(child)
 
-            if not vms_in_container:
+            if len(vms_in_container) < 2:
                 continue
 
             first_vm_host = vms_in_container[0].metadata.host

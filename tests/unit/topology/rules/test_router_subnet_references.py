@@ -84,7 +84,8 @@ def test_applies_to_skips_when_no_routers() -> None:
 
 def test_outer_router_gets_reference_inside_subnet_container() -> None:
     """Multi-subnet outer router must get a REFERENCE inside the subnet
-    container that holds the localnet cloud, linked to the localnet."""
+    container that holds the localnet cloud, linked to the localnet.
+    Requires >=2 VMs in the subnet to trigger cloud creation."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -92,14 +93,21 @@ def test_outer_router_gets_reference_inside_subnet_container() -> None:
         role="router",
         networks=["10.0.0.0/24", "10.0.1.0/24"],
     )
-    vm = build_enriched(
+    vm1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([router, vm])
+    vm2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([router, vm1, vm2])
     # Sanity: router is NOT a direct child of the subnet container — it's outer.
     parent = ctx.parent_of("host:100")
     assert parent is not None
@@ -158,7 +166,7 @@ def test_inner_router_not_duplicated() -> None:
 
 
 def test_multiple_subnets_get_refs() -> None:
-    """An outer router that serves two subnets, each with VMs, must get a
+    """An outer router that serves two subnets, each with >=2 VMs, must get a
     REFERENCE inside BOTH subnet containers."""
     router = build_enriched(
         host_id="100",
@@ -167,21 +175,35 @@ def test_multiple_subnets_get_refs() -> None:
         role="router",
         networks=["10.0.0.0/24", "10.0.1.0/24"],
     )
-    vm_a = build_enriched(
+    vm_a1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    vm_b = build_enriched(
+    vm_a2 = build_enriched(
         host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    vm_b1 = build_enriched(
+        host_id="3",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.1.0/24"],
     )
-    ctx = _setup_with_priors([router, vm_a, vm_b])
+    vm_b2 = build_enriched(
+        host_id="4",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.1.0/24"],
+    )
+    ctx = _setup_with_priors([router, vm_a1, vm_a2, vm_b1, vm_b2])
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
@@ -252,7 +274,7 @@ def test_non_matching_router_no_ref() -> None:
 
 def test_reference_metadata_source_node_id() -> None:
     """The created REFERENCE node must point back to the original router
-    via metadata.source_node_id."""
+    via metadata.source_node_id. Requires >=2 VMs to trigger cloud creation."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -260,14 +282,21 @@ def test_reference_metadata_source_node_id() -> None:
         role="router",
         networks=["10.0.0.0/24", "10.0.1.0/24"],
     )
-    vm = build_enriched(
+    vm1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([router, vm])
+    vm2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([router, vm1, vm2])
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
@@ -286,14 +315,21 @@ def test_records_active_rule_in_provenance() -> None:
         role="router",
         networks=["10.0.0.0/24", "10.0.1.0/24"],
     )
-    vm = build_enriched(
+    vm1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([router, vm])
+    vm2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([router, vm1, vm2])
     links_before = len(ctx.tree.links)
 
     rule = RouterSubnetReferencesRule()
@@ -321,7 +357,7 @@ def test_rejects_wrong_params_type() -> None:
 
 def test_custom_roles() -> None:
     """Non-default ``gateway_role`` must drive REFERENCE
-    creation and the link to the localnet cloud."""
+    creation and the link to the localnet cloud (>=2 VMs required)."""
     edge = build_enriched(
         host_id="100",
         location="Russia",
@@ -329,14 +365,21 @@ def test_custom_roles() -> None:
         role="edge",
         networks=["10.0.0.0/24", "10.0.1.0/24"],
     )
-    workload = build_enriched(
+    workload1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="workload",
         networks=["10.0.0.0/24"],
     )
-    ctx = _empty_ctx([edge, workload])
+    workload2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="workload",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _empty_ctx([edge, workload1, workload2])
     with ctx.rule("initial_placement"):
         InitialPlacementRule().execute(ctx, InitialPlacementParams(gateway_roles=["edge"]))
     with ctx.rule("hypervisor.subnet_subblocks"):
@@ -374,7 +417,7 @@ def test_custom_roles() -> None:
 
 def test_reference_link_uses_link_line_placement() -> None:
     """The link from the router REFERENCE to the localnet must use
-    ``LabelPlacement.LINK_LINE`` (router→cloud convention)."""
+    ``LabelPlacement.LINK_LINE`` (router→cloud convention). Requires >=2 VMs."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -382,14 +425,21 @@ def test_reference_link_uses_link_line_placement() -> None:
         role="router",
         networks=["10.0.0.0/24", "10.0.1.0/24"],
     )
-    vm = build_enriched(
+    vm1 = build_enriched(
         host_id="1",
         location="Russia",
         city="Moscow",
         role="vm",
         networks=["10.0.0.0/24"],
     )
-    ctx = _setup_with_priors([router, vm])
+    vm2 = build_enriched(
+        host_id="2",
+        location="Russia",
+        city="Moscow",
+        role="vm",
+        networks=["10.0.0.0/24"],
+    )
+    ctx = _setup_with_priors([router, vm1, vm2])
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
