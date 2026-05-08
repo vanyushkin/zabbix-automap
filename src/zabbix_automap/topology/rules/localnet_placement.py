@@ -83,7 +83,10 @@ class LocalnetPlacementRule:
                 id=cloud_id,
                 label=f"localnet\n{subnet}",
                 node_type=NodeType.LOCALNET,
-                metadata=NodeMetadata(),
+                metadata=NodeMetadata(
+                    kind="subnet_localnet",
+                    extra={"subnet": subnet},
+                ),
             )
             ctx.add_node(cloud, container.id)
 

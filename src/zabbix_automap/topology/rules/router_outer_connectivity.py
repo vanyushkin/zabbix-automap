@@ -101,7 +101,10 @@ class RouterOuterConnectivityRule:
                         id=cloud_id,
                         label=f"localnet\n{subnet}",
                         node_type=NodeType.LOCALNET,
-                        metadata=NodeMetadata(),
+                        metadata=NodeMetadata(
+                            kind="router_localnet",
+                            extra={"subnet": subnet},
+                        ),
                     )
                     ctx.add_node(cloud, parent.id)
                 ctx.add_link(

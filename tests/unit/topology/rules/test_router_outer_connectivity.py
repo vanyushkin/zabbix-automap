@@ -378,3 +378,20 @@ def test_rule_registered_in_registry() -> None:
 
     assert "router.outer_connectivity" in RULES
     assert RULES["router.outer_connectivity"].rule_cls is RouterOuterConnectivityRule
+
+
+class TestRouterLocalnetKind:
+    def test_router_localnet_carries_kind_and_subnet_extra(self) -> None:
+        router = build_enriched(
+            host_id="100",
+            location="Russia",
+            city="Moscow",
+            role="router",
+            networks=["10.0.0.0/24"],
+        )
+        ctx = _setup_with_prior_rules([router])
+        rule = RouterOuterConnectivityRule()
+        with ctx.rule(rule.name):
+            rule.execute(ctx, RouterOuterConnectivityParams())
+        cloud = next(n for n in ctx.find_nodes() if n.metadata.kind == "router_localnet")
+        assert cloud.metadata.extra.get("subnet") == "10.0.0.0/24"

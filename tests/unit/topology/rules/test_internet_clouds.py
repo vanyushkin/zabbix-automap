@@ -241,3 +241,19 @@ def test_rule_registered_in_registry() -> None:
 
     assert "internet.clouds" in RULES
     assert RULES["internet.clouds"].rule_cls is InternetCloudsRule
+
+
+class TestInternetCloudKind:
+    def test_internet_cloud_kind(self) -> None:
+        router = build_enriched(
+            host_id="100",
+            location="Russia",
+            city="Moscow",
+            role="router",
+        )
+        ctx = _setup_with_prior_rules([router])
+        rule = InternetCloudsRule()
+        with ctx.rule(rule.name):
+            rule.execute(ctx, InternetCloudsParams())
+        cloud = next(n for n in ctx.find_nodes() if n.metadata.kind == "internet_cloud")
+        assert cloud.node_type.value == "internet"

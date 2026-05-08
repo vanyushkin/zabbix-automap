@@ -372,3 +372,20 @@ def test_rule_registered_in_registry() -> None:
 
     assert "localnet.placement" in RULES
     assert RULES["localnet.placement"].rule_cls is LocalnetPlacementRule
+
+
+class TestSubnetLocalnetKind:
+    def test_subnet_localnet_carries_kind_and_subnet_extra(self) -> None:
+        vm = build_enriched(
+            host_id="1",
+            location="Russia",
+            city="Moscow",
+            role="vm",
+            networks=["10.0.0.0/24"],
+        )
+        ctx = _setup_with_priors([vm])
+        rule = LocalnetPlacementRule()
+        with ctx.rule(rule.name):
+            rule.execute(ctx, LocalnetPlacementParams())
+        cloud = next(n for n in ctx.find_nodes() if n.metadata.kind == "subnet_localnet")
+        assert cloud.metadata.extra.get("subnet") == "10.0.0.0/24"

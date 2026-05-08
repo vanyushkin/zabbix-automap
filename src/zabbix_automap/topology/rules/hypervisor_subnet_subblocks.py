@@ -55,5 +55,6 @@ class HypervisorSubnetSubblocksRule:
             if parent is None:
                 continue
 
-            subnet_container = ctx.ensure_container(parent.id, subnet)
+            subnet_container = ctx.ensure_container(parent.id, subnet, kind="subnet_subblock")
+            subnet_container.metadata.extra["subnet"] = subnet
             ctx.move_node(vm_node_id, subnet_container.id)

@@ -91,7 +91,7 @@ class InternetCloudsRule:
                 id=cloud_id,
                 label="Internet",
                 node_type=NodeType.INTERNET,
-                metadata=NodeMetadata(),
+                metadata=NodeMetadata(kind="internet_cloud"),
             )
             ctx.add_node(cloud, parent.id)
 

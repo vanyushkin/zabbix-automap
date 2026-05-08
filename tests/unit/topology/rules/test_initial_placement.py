@@ -223,3 +223,24 @@ def test_params_accepts_all_known_fields() -> None:
         fallback_to_parent_fields=["segment"],
     )
     assert p.grouping_field_path == ["location", "city", "role", "segment"]
+
+
+class TestKindStamping:
+    def test_initial_placement_stamps_kind_per_grouping_field(self) -> None:
+        host = build_enriched(
+            host_id="42",
+            location="EU",
+            city="Moscow",
+            role="vm",
+        )
+        ctx = _empty_ctx([host])
+        rule = InitialPlacementRule()
+        params = InitialPlacementParams(grouping_field_path=["location", "city", "role"])
+        with ctx.rule(rule.name):
+            rule.execute(ctx, params)
+        eu = ctx.get_node("root/EU")
+        assert eu is not None and eu.metadata.kind == "location"
+        moscow = ctx.get_node("root/EU/Moscow")
+        assert moscow is not None and moscow.metadata.kind == "city"
+        vm_role = ctx.get_node("root/EU/Moscow/vm")
+        assert vm_role is not None and vm_role.metadata.kind == "role"

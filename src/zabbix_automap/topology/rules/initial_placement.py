@@ -92,7 +92,7 @@ class InitialPlacementRule:
                     if field_name in fallback_skip:
                         continue
                     value = cfg.fallback_label
-                container = ctx.ensure_container(container_id, value)
+                container = ctx.ensure_container(container_id, value, kind=field_name)
                 container_id = container.id
 
             role_value = _level_value(host, "role")
