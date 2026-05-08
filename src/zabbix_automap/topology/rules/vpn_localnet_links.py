@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
+    ItemRef,
     LabelPlacement,
     NodeType,
 )
@@ -48,6 +49,24 @@ def _router_for_segment(ctx: TopologyContext, segment: str) -> HierarchyNode | N
     return None
 
 
+def _vpn_ip(host: EnrichedHost, tag_key: str = "automap.vpn_ip") -> str:
+    values = host.raw.tags.get(tag_key, [])
+    return values[0] if values else ""
+
+
+def _vpn_traffic_refs(host: EnrichedHost) -> tuple[ItemRef, ItemRef] | None:
+    field = host.extras.get("vpn_traffic_items")
+    if field is None:
+        return None
+    value = field.value
+    if not isinstance(value, tuple) or len(value) < 2:
+        return None
+    in_ref, out_ref = value[0], value[1]
+    if not isinstance(in_ref, ItemRef) or not isinstance(out_ref, ItemRef):
+        return None
+    return in_ref, out_ref
+
+
 class VpnLocalnetLinksRule:
     """Add a dashed link from each server tagged with automap.vpn_localnet."""
 
@@ -77,8 +96,14 @@ class VpnLocalnetLinksRule:
             host_node_id = f"host:{h.raw.host_id}"
             if ctx.get_node(host_node_id) is None:
                 continue
+            label_override = _vpn_ip(h)
+            refs = _vpn_traffic_refs(h)
+            in_metric, out_metric = (refs[0], refs[1]) if refs else (None, None)
             ctx.add_link(
                 source_id=host_node_id,
                 target_id=target.id,
                 label_placement=LabelPlacement.LINK_LINE,
+                label_override=label_override,
+                in_metric=in_metric,
+                out_metric=out_metric,
             )
