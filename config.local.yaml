@@ -73,6 +73,7 @@ topology_spec:
               peer_cities: ["Paris"]
             - type: server_group
               count: 5
+              addressing: public
         - location: "Germany"
           city: "Frankfurt"
           blocks:
@@ -83,6 +84,8 @@ topology_spec:
               vms_per_subnet: 3
             - type: server_group
               count: 3
+              addressing: public
+              vpn_localnet: "10.0.0.0/24"
         - location: "France"
           city: "Paris"
           blocks:
@@ -90,6 +93,7 @@ topology_spec:
               peer_cities: ["Moscow", "SPb", "Frankfurt"]
             - type: server_group
               count: 2
+              addressing: public
 
 render_policy: {}
 

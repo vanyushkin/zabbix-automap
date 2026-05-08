@@ -105,6 +105,7 @@ topology_spec:
               vms_per_subnet: 3
             - type: server_group
               count: 5
+              addressing: public   # allocates from TEST-NET-3; adds :edge cloud link
         - location: "Germany"
           city: "Frankfurt"
           blocks:
@@ -116,6 +117,8 @@ topology_spec:
               subnet_count: 5
             - type: server_group
               count: 3
+              addressing: private  # legacy rack scenario — stays on 10.99.99.x
+              vpn_localnet: "10.0.0.0/24"  # dashed link to localnet cloud (or router fallback)
 
 # Visual rendering policy (icons, label templates, element/link rules).
 # Empty object = use defaults (preserves legacy behavior).

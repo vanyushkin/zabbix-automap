@@ -228,3 +228,34 @@ pattern. Until then, operators handle it via the standard
     - `LinkVisual.metric_template` placeholder syntax in `contracts.md`.
 - [ ] Branch merged to `main` via `--no-ff`, single merge commit, worktree
       removed. *(checked at merge time)*
+
+## Internet cloud model (post 2026-05)
+
+The first iteration of `internet.clouds` produced one cloud per
+internet-facing host, leading to large maps with many duplicated icons. The
+current rule consolidates these to **at most two clouds per city**:
+
+- `internet:<city>:wan` — bandwidth-labelled router uplink terminus.
+- `internet:<city>:edge` — non-router internet exposure terminus, anchored
+  at the city's left column.
+
+The two clouds are independent (no inter-cloud link). Routers attach to
+`:wan`, hypervisors and internet-facing servers attach to `:edge`. Layout
+uses `geometry_hint="left-edge"` to keep `:edge` in the city's first
+column so its links don't cross other producers.
+
+## Metric stamping (pre-fetch pattern)
+
+`metric_stamping` is a pure-data topology rule: it does not call
+`MonitoringSource`. Instead, `Pipeline.run` prefetches WAN items for every
+router after enrichment and stores them in `EnrichedHost.extras['wan_items']`
+as `ResolvedField[object]` (whose `.value` is a `tuple[ItemRef, ItemRef]`).
+The rule then reads those ItemRefs and stamps them on the matching
+`host:<id> -> internet:<city>:wan` link. This keeps rules I/O-free
+(testable with no FakeMonitoringSource) and restricts network calls to the
+pipeline orchestration layer.
+
+Item key resolution (`sources/wan_items.py`) consults the host macro
+`{$AUTOMAP_WAN_IF}` first; falls back to per-template defaults
+(Linux → `net.if.in[eth0]/out[eth0]`, MikroTik SNMP →
+`ifHCInOctets[ether1]/ifHCOutOctets[ether1]`).
