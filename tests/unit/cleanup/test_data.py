@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock
 
+from zabbix_utils.exceptions import APIRequestError
+
 from zabbix_automap.cleanup.data import clean_test_data
 
 
@@ -81,3 +83,44 @@ def test_clean_test_data_idempotent_when_empty() -> None:
     z.host.delete.assert_not_called()
     z.map.delete.assert_not_called()
     z.image.delete.assert_not_called()
+
+
+def test_clean_test_data_records_host_delete_error() -> None:
+    z = _fake_zapi(
+        hosts=[
+            {
+                "hostid": "1",
+                "host": "test-router",
+                "tags": [{"tag": "automap.test", "value": "test-x"}],
+            },
+        ],
+    )
+    z.host.delete.side_effect = APIRequestError("boom")
+    report = clean_test_data(z, tag_prefix="test-")
+    assert report.hosts_removed == 0
+    assert report.hosts_skipped == 1
+    assert report.errors and "host.delete failed" in report.errors[0]
+
+
+def test_clean_test_data_records_map_delete_error() -> None:
+    z = _fake_zapi(
+        maps=[
+            {"sysmapid": "10", "name": "test-map", "description": "[automap-managed-test] x"},
+        ],
+    )
+    z.map.delete.side_effect = APIRequestError("boom")
+    report = clean_test_data(z, map_marker="[automap-managed-test]")
+    assert report.maps_removed == 0
+    assert report.errors and "map.delete failed" in report.errors[0]
+
+
+def test_clean_test_data_records_image_delete_error() -> None:
+    z = _fake_zapi(
+        images=[
+            {"imageid": "100", "name": "Automap_Waypoint_24"},
+        ],
+    )
+    z.image.delete.side_effect = APIRequestError("boom")
+    report = clean_test_data(z, image_name_prefix="Automap_")
+    assert report.images_removed == 0
+    assert report.errors and "image.delete failed" in report.errors[0]
