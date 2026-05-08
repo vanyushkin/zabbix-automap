@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from zabbix_automap.contracts.enriched import EnrichedHost
+    from zabbix_automap.contracts.lanes import LaneGrid
     from zabbix_automap.contracts.layout import Geometry
 
 
@@ -53,6 +54,7 @@ class NodeMetadata:
     extra: dict[str, str] = field(default_factory=dict)
     geometry_hint: str | None = None
     host_metrics: dict[str, ItemRef] = field(default_factory=dict)
+    lane_grid: LaneGrid | None = None
 
 
 @dataclass

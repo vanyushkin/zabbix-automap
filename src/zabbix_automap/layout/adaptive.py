@@ -10,9 +10,13 @@ from __future__ import annotations
 import logging
 import math
 from dataclasses import dataclass
+from itertools import groupby
+from typing import Literal
 
 from zabbix_automap.contracts import (
     Geometry,
+    LaneGrid,
+    LaneSegment,
     LayoutResult,
     NodeType,
     RendererCapabilities,
@@ -111,6 +115,9 @@ class AdaptiveLayoutAlgorithm:
         map_width: int = 1920,
         map_height: int = 1080,
         auto_size: bool = False,
+        lane_strategy: Literal["dense", "reserved"] = "dense",
+        lane_width_px: int | None = None,
+        outer_lane_width_px: int | None = None,
     ) -> None:
         self._padding = padding
         self._padding_by_depth = padding_by_depth
@@ -121,6 +128,9 @@ class AdaptiveLayoutAlgorithm:
         self._map_width = map_width
         self._map_height = map_height
         self._auto_size = auto_size
+        self._lane_strategy = lane_strategy
+        self._lane_width_px = lane_width_px
+        self._outer_lane_width_px = outer_lane_width_px
         self._leaf_cell_cache: dict[tuple[int, str], int] = {}
         self._caps: RendererCapabilities = RendererCapabilities(
             supports_nested_maps=False,
@@ -141,8 +151,22 @@ class AdaptiveLayoutAlgorithm:
         self._caps = capabilities
         self._leaf_cell_cache.clear()
         if self._auto_size:
-            return self._compute_auto_size(tree)
-        return self._compute_fixed_canvas(tree)
+            result = self._compute_auto_size(tree)
+        else:
+            result = self._compute_fixed_canvas(tree)
+        if self._lane_strategy == "reserved":
+            self._spread_for_lanes(tree.root, caps=capabilities)
+            self._populate_lane_grids(tree.root, capabilities)
+            root_geom = tree.root.geometry
+            if root_geom is not None:
+                outer = self._effective_outer_lane_width(capabilities)
+                result.canvas = Geometry(
+                    x=0,
+                    y=0,
+                    width=max(result.canvas.width, root_geom.width) + 2 * outer,
+                    height=max(result.canvas.height, root_geom.height) + 2 * outer,
+                )
+        return result
 
     # ── auto-size mode (canvas = content) ────────────────────────────────────
 
@@ -520,6 +544,199 @@ class AdaptiveLayoutAlgorithm:
             gw_rect.x = gw_x
             gw_rect.y = gw_y
             gw_x += gw_rect.width + padding
+
+    def _effective_lane_width(self, caps: RendererCapabilities) -> int:
+        if self._lane_width_px is not None:
+            return self._lane_width_px
+        return self._host_size + caps.label_below_icon_px + 16
+
+    def _effective_outer_lane_width(self, caps: RendererCapabilities) -> int:
+        if self._outer_lane_width_px is not None:
+            return self._outer_lane_width_px
+        return int(self._effective_lane_width(caps) * 1.5)
+
+    def _shift_subtree(self, node: ContractsHierarchyNode, *, dx: int, dy: int) -> None:
+        if node.geometry is not None:
+            node.geometry = Geometry(
+                x=node.geometry.x + dx,
+                y=node.geometry.y + dy,
+                width=node.geometry.width,
+                height=node.geometry.height,
+            )
+        for child in node.children:
+            self._shift_subtree(child, dx=dx, dy=dy)
+
+    def _spread_for_lanes(
+        self, root: ContractsHierarchyNode, *, caps: RendererCapabilities
+    ) -> None:
+        """Post-layout pass: shift sibling rects apart by lane_width_px so a
+        clean channel exists between every pair of adjacent rows/cols."""
+        gap = self._effective_lane_width(caps)
+        outer_gap = self._effective_outer_lane_width(caps)
+
+        def _spread(node: ContractsHierarchyNode) -> None:
+            if node.geometry is None:
+                return
+            leaves = [c for c in node.children if c.geometry is not None]
+            # Spread along x within each row (matching y).
+            leaves_x = sorted(
+                leaves,
+                key=lambda n: (n.geometry.y, n.geometry.x) if n.geometry else (0, 0),
+            )
+            for _y, group_iter in groupby(
+                leaves_x, key=lambda n: n.geometry.y if n.geometry else 0
+            ):
+                group = sorted(group_iter, key=lambda n: n.geometry.x if n.geometry else 0)
+                shift = 0
+                for child in group[1:]:
+                    shift += gap
+                    self._shift_subtree(child, dx=shift, dy=0)
+            # Spread along y within each column (matching x AFTER row spread).
+            leaves_y = sorted(
+                leaves,
+                key=lambda n: (n.geometry.x, n.geometry.y) if n.geometry else (0, 0),
+            )
+            for _x, group_iter in groupby(
+                leaves_y, key=lambda n: n.geometry.x if n.geometry else 0
+            ):
+                group = sorted(group_iter, key=lambda n: n.geometry.y if n.geometry else 0)
+                shift = 0
+                for child in group[1:]:
+                    shift += gap
+                    self._shift_subtree(child, dx=0, dy=shift)
+            # Recurse into containers
+            for child in node.children:
+                if child.node_type == NodeType.CONTAINER:
+                    _spread(child)
+
+        _spread(root)
+        # Inflate root's geometry to absorb the spread + outer band
+        if root.geometry is not None:
+            extents_w = max(
+                (c.geometry.x + c.geometry.width for c in root.children if c.geometry is not None),
+                default=root.geometry.width,
+            )
+            extents_h = max(
+                (c.geometry.y + c.geometry.height for c in root.children if c.geometry is not None),
+                default=root.geometry.height,
+            )
+            root.geometry = Geometry(
+                x=root.geometry.x,
+                y=root.geometry.y,
+                width=extents_w + outer_gap,
+                height=extents_h + outer_gap,
+            )
+
+    def _build_lane_grid_for(
+        self,
+        container: ContractsHierarchyNode,
+        *,
+        is_root: bool,
+        caps: RendererCapabilities,
+    ) -> LaneGrid:
+        """Walk the children's geometries and emit a LaneSegment between each
+        consecutive pair sharing a row (vertical gap → col-lane) or column
+        (horizontal gap → row-lane). For the root, also emit four outer
+        perimeter LaneSegments."""
+        if container.geometry is None:
+            return LaneGrid(rows=(), cols=(), outer=())
+        cg = container.geometry
+        leaves = [c for c in container.children if c.geometry is not None]
+        cols: list[LaneSegment] = []
+        rows: list[LaneSegment] = []
+        # Vertical channels between same-row siblings (gaps along x).
+        leaves_by_y = sorted(
+            leaves,
+            key=lambda n: (n.geometry.y, n.geometry.x) if n.geometry else (0, 0),
+        )
+        for _y, group_iter in groupby(leaves_by_y, key=lambda n: n.geometry.y if n.geometry else 0):
+            group = sorted(group_iter, key=lambda n: n.geometry.x if n.geometry else 0)
+            for left, right in zip(group, group[1:], strict=False):
+                lg, rg = left.geometry, right.geometry
+                if lg is None or rg is None:
+                    continue
+                gap_x = (lg.x + lg.width + rg.x) // 2
+                cols.append(
+                    LaneSegment(
+                        axis="vertical",
+                        x=gap_x,
+                        y=lg.y,
+                        length=lg.height,
+                        container_id=container.id,
+                    )
+                )
+        # Horizontal channels between same-column siblings (gaps along y).
+        leaves_by_x = sorted(
+            leaves,
+            key=lambda n: (n.geometry.x, n.geometry.y) if n.geometry else (0, 0),
+        )
+        for _x, group_iter in groupby(leaves_by_x, key=lambda n: n.geometry.x if n.geometry else 0):
+            group = sorted(group_iter, key=lambda n: n.geometry.y if n.geometry else 0)
+            for top, bot in zip(group, group[1:], strict=False):
+                tg, bg = top.geometry, bot.geometry
+                if tg is None or bg is None:
+                    continue
+                gap_y = (tg.y + tg.height + bg.y) // 2
+                rows.append(
+                    LaneSegment(
+                        axis="horizontal",
+                        x=tg.x,
+                        y=gap_y,
+                        length=tg.width,
+                        container_id=container.id,
+                    )
+                )
+        outer: tuple[LaneSegment, ...] = ()
+        if is_root:
+            w = self._effective_outer_lane_width(caps)
+            outer = (
+                LaneSegment(
+                    axis="horizontal",
+                    x=cg.x,
+                    y=cg.y - w // 2,
+                    length=cg.width,
+                    container_id=container.id,
+                ),
+                LaneSegment(
+                    axis="horizontal",
+                    x=cg.x,
+                    y=cg.y + cg.height + w // 2,
+                    length=cg.width,
+                    container_id=container.id,
+                ),
+                LaneSegment(
+                    axis="vertical",
+                    x=cg.x - w // 2,
+                    y=cg.y,
+                    length=cg.height,
+                    container_id=container.id,
+                ),
+                LaneSegment(
+                    axis="vertical",
+                    x=cg.x + cg.width + w // 2,
+                    y=cg.y,
+                    length=cg.height,
+                    container_id=container.id,
+                ),
+            )
+        return LaneGrid(rows=tuple(rows), cols=tuple(cols), outer=outer)
+
+    def _populate_lane_grids(
+        self, root: ContractsHierarchyNode, caps: RendererCapabilities
+    ) -> None:
+        """Walk the tree and stamp lane_grid + lanes_present marker on every
+        container that carries a non-empty grid."""
+
+        def _walk(node: ContractsHierarchyNode, *, is_root: bool) -> None:
+            if node.node_type == NodeType.CONTAINER:
+                grid = self._build_lane_grid_for(node, is_root=is_root, caps=caps)
+                if grid.rows or grid.cols or grid.outer:
+                    node.metadata.lane_grid = grid
+                    node.metadata.extra["lanes_present"] = "true"
+            for child in node.children:
+                _walk(child, is_root=False)
+
+        _walk(root, is_root=True)
 
     def _write_geometry(self, node: ContractsHierarchyNode, rects: dict[int, _Rect]) -> None:
         rect = rects[id(node)]
