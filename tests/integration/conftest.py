@@ -36,9 +36,10 @@ from zabbix_automap.contracts import HypervisorClusterPrimitive, RouterPrimitive
 
 _PROJECT_ROOT = Path(__file__).parents[2]
 _COMPOSE_FILE = str(_PROJECT_ROOT / "docker-compose.test.yml")
+_COMPOSE_PROJECT = "zabbix-automap-tests"
 _READY_TIMEOUT = 300
 
-ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8080")
+ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8081")
 ZABBIX_USER = os.getenv("ZABBIX_USER", "Admin")
 ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 ZABBIX_TOKEN = os.getenv("ZABBIX_TOKEN")
@@ -80,12 +81,18 @@ def zabbix_stack() -> Generator[None, None, None]:
     ``FakeMonitoringSource`` + ``CapturingMapRenderer`` — never trigger
     Docker.
     """
-    subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "up", "-d"], check=True)
+    subprocess.run(
+        ["docker", "compose", "-p", _COMPOSE_PROJECT, "-f", _COMPOSE_FILE, "up", "-d"],
+        check=True,
+    )
     try:
         _wait_until_ready(f"{ZABBIX_URL}/api_jsonrpc.php", _READY_TIMEOUT)
         yield
     finally:
-        subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "down", "-v"], check=True)
+        subprocess.run(
+            ["docker", "compose", "-p", _COMPOSE_PROJECT, "-f", _COMPOSE_FILE, "down", "-v"],
+            check=True,
+        )
 
 
 @pytest.fixture(scope="session")
