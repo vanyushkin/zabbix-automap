@@ -23,7 +23,6 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import BaseModel
 from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.client_scope import ClientScope
@@ -83,39 +82,9 @@ from zabbix_automap.sources.base import HostQuery
 from zabbix_automap.sources.zabbix import ZabbixMonitoringSource
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
-from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
-    HypervisorSubnetSubblocksParams,
-)
-from zabbix_automap.topology.rules.initial_placement import InitialPlacementParams
-from zabbix_automap.topology.rules.internet_clouds import InternetCloudsParams
-from zabbix_automap.topology.rules.internet_peer_links import InternetPeerLinksParams
-from zabbix_automap.topology.rules.localnet_placement import LocalnetPlacementParams
-from zabbix_automap.topology.rules.router_inner_placement import (
-    RouterInnerPlacementParams,
-)
-from zabbix_automap.topology.rules.router_outer_connectivity import (
-    RouterOuterConnectivityParams,
-)
-from zabbix_automap.topology.rules.router_subnet_references import (
-    RouterSubnetReferencesParams,
-)
 
 logger = logging.getLogger(__name__)
 
-
-# Registry mapping rule registry-keys to their pydantic Params classes.
-# Adding a new rule requires touching one place: this map plus the rule's
-# own module.
-_PARAMS_FOR: dict[str, type[BaseModel]] = {
-    "initial_placement": InitialPlacementParams,
-    "hypervisor.subnet_subblocks": HypervisorSubnetSubblocksParams,
-    "router.inner_placement": RouterInnerPlacementParams,
-    "internet.clouds": InternetCloudsParams,
-    "internet.peer_links": InternetPeerLinksParams,
-    "router.outer_connectivity": RouterOuterConnectivityParams,
-    "localnet.placement": LocalnetPlacementParams,
-    "router.subnet_references": RouterSubnetReferencesParams,
-}
 
 # Set of semantic field names handled directly by EnrichmentPipeline.
 # Anything else in ``EnrichmentConfig.resolvers`` becomes an ``extras_resolver``.
@@ -313,14 +282,11 @@ class Pipeline:
 
     @staticmethod
     def _make_rule_entry(rule_cfg: TopologyRuleConfig) -> RuleEntry:
-        rule_cls = RULES.get(rule_cfg.rule)
-        if rule_cls is None:
+        spec = RULES.get(rule_cfg.rule)
+        if spec is None:
             raise ValueError(f"Unknown topology rule: {rule_cfg.rule}")
-        params_cls = _PARAMS_FOR.get(rule_cfg.rule)
-        if params_cls is None:
-            raise ValueError(f"No params class registered for rule: {rule_cfg.rule}")
-        params = params_cls.model_validate(rule_cfg.params)
-        return RuleEntry(rule=rule_cls(), params=params, enabled=rule_cfg.enabled)
+        params = spec.params_cls.model_validate(rule_cfg.params)
+        return RuleEntry(rule=spec.rule_cls(), params=params, enabled=rule_cfg.enabled)
 
     # ── Run ──────────────────────────────────────────────────────────────
 

@@ -44,20 +44,6 @@ from zabbix_automap.enrichment.sources.tag_namespace import (
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
-from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
-    HypervisorSubnetSubblocksParams,
-)
-from zabbix_automap.topology.rules.initial_placement import InitialPlacementParams
-from zabbix_automap.topology.rules.internet_clouds import InternetCloudsParams
-from zabbix_automap.topology.rules.internet_peer_links import InternetPeerLinksParams
-from zabbix_automap.topology.rules.localnet_placement import LocalnetPlacementParams
-from zabbix_automap.topology.rules.router_inner_placement import RouterInnerPlacementParams
-from zabbix_automap.topology.rules.router_outer_connectivity import (
-    RouterOuterConnectivityParams,
-)
-from zabbix_automap.topology.rules.router_subnet_references import (
-    RouterSubnetReferencesParams,
-)
 
 # --------------------------------------------------------------------------- #
 # Recording writer + helpers                                                  #
@@ -184,31 +170,7 @@ def _build_enrichment_pipeline() -> EnrichmentPipeline:
 def _build_topology_engine() -> TopologyEngine:
     """All eight Phase-4 rules with default params."""
     return TopologyEngine(
-        rules=[
-            RuleEntry(rule=RULES["initial_placement"](), params=InitialPlacementParams()),
-            RuleEntry(
-                rule=RULES["hypervisor.subnet_subblocks"](),
-                params=HypervisorSubnetSubblocksParams(),
-            ),
-            RuleEntry(
-                rule=RULES["router.inner_placement"](),
-                params=RouterInnerPlacementParams(),
-            ),
-            RuleEntry(rule=RULES["internet.clouds"](), params=InternetCloudsParams()),
-            RuleEntry(
-                rule=RULES["internet.peer_links"](),
-                params=InternetPeerLinksParams(),
-            ),
-            RuleEntry(
-                rule=RULES["router.outer_connectivity"](),
-                params=RouterOuterConnectivityParams(),
-            ),
-            RuleEntry(rule=RULES["localnet.placement"](), params=LocalnetPlacementParams()),
-            RuleEntry(
-                rule=RULES["router.subnet_references"](),
-                params=RouterSubnetReferencesParams(),
-            ),
-        ]
+        rules=[RuleEntry(rule=spec.rule_cls(), params=spec.params_cls()) for spec in RULES.values()]
     )
 
 

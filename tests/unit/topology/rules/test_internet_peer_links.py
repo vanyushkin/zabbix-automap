@@ -308,4 +308,4 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "internet.peer_links" in RULES
-    assert RULES["internet.peer_links"] is InternetPeerLinksRule
+    assert RULES["internet.peer_links"].rule_cls is InternetPeerLinksRule

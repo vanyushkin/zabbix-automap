@@ -202,4 +202,4 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "hypervisor.subnet_subblocks" in RULES
-    assert RULES["hypervisor.subnet_subblocks"] is HypervisorSubnetSubblocksRule
+    assert RULES["hypervisor.subnet_subblocks"].rule_cls is HypervisorSubnetSubblocksRule

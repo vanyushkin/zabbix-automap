@@ -371,4 +371,4 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "localnet.placement" in RULES
-    assert RULES["localnet.placement"] is LocalnetPlacementRule
+    assert RULES["localnet.placement"].rule_cls is LocalnetPlacementRule

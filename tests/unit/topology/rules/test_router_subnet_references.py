@@ -406,4 +406,4 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "router.subnet_references" in RULES
-    assert RULES["router.subnet_references"] is RouterSubnetReferencesRule
+    assert RULES["router.subnet_references"].rule_cls is RouterSubnetReferencesRule

@@ -197,7 +197,7 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "initial_placement" in RULES
-    assert RULES["initial_placement"] is InitialPlacementRule
+    assert RULES["initial_placement"].rule_cls is InitialPlacementRule
 
 
 def test_params_rejects_unknown_grouping_field() -> None:

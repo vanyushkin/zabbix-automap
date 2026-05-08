@@ -11,44 +11,15 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from pydantic import BaseModel
-
 from tests.fixtures.enriched_hosts import build_enriched
 from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
-from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
-    HypervisorSubnetSubblocksParams,
-)
-from zabbix_automap.topology.rules.initial_placement import InitialPlacementParams
-from zabbix_automap.topology.rules.internet_clouds import InternetCloudsParams
-from zabbix_automap.topology.rules.internet_peer_links import InternetPeerLinksParams
-from zabbix_automap.topology.rules.localnet_placement import LocalnetPlacementParams
-from zabbix_automap.topology.rules.router_inner_placement import (
-    RouterInnerPlacementParams,
-)
-from zabbix_automap.topology.rules.router_outer_connectivity import (
-    RouterOuterConnectivityParams,
-)
-from zabbix_automap.topology.rules.router_subnet_references import (
-    RouterSubnetReferencesParams,
-)
-
-_PARAMS_FOR: dict[str, BaseModel] = {
-    "initial_placement": InitialPlacementParams(),
-    "hypervisor.subnet_subblocks": HypervisorSubnetSubblocksParams(),
-    "router.inner_placement": RouterInnerPlacementParams(),
-    "internet.clouds": InternetCloudsParams(),
-    "internet.peer_links": InternetPeerLinksParams(),
-    "router.outer_connectivity": RouterOuterConnectivityParams(),
-    "localnet.placement": LocalnetPlacementParams(),
-    "router.subnet_references": RouterSubnetReferencesParams(),
-}
 
 
 def _all_rule_entries() -> list[RuleEntry]:
     """Build a RuleEntry covering every rule in the registry with default params."""
-    return [RuleEntry(rule=cls(), params=_PARAMS_FOR[name]) for name, cls in RULES.items()]
+    return [RuleEntry(rule=spec.rule_cls(), params=spec.params_cls()) for spec in RULES.values()]
 
 
 def _walk_ids(node: HierarchyNode) -> Iterator[str]:

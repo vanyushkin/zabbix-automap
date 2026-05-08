@@ -1,5 +1,17 @@
-"""Topology rules registry. Built-in rules will register themselves here in
-Tasks 4.4-4.11. Custom rules are added via the same dict."""
+"""Topology rules registry.
+
+Each entry maps a stable rule name to a :class:`RuleSpec` carrying both the
+rule class and the pydantic params model. Adding a new rule = one new file
+plus one new entry here. The pipeline reads both classes from a single
+lookup so the params dispatch is no longer duplicated in
+``Pipeline._make_rule_entry``.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from pydantic import BaseModel
 
 from zabbix_automap.topology.rules.base import TopologyRule
 from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
@@ -35,19 +47,33 @@ from zabbix_automap.topology.rules.router_subnet_references import (
     RouterSubnetReferencesRule,
 )
 
-RULES: dict[str, type[TopologyRule]] = {
-    "initial_placement": InitialPlacementRule,
-    "hypervisor.subnet_subblocks": HypervisorSubnetSubblocksRule,
-    "router.inner_placement": RouterInnerPlacementRule,
-    "internet.clouds": InternetCloudsRule,
-    "internet.peer_links": InternetPeerLinksRule,
-    "router.outer_connectivity": RouterOuterConnectivityRule,
-    "localnet.placement": LocalnetPlacementRule,
-    "router.subnet_references": RouterSubnetReferencesRule,
+
+@dataclass(frozen=True)
+class RuleSpec:
+    """A registered rule + its pydantic Params class."""
+
+    rule_cls: type[TopologyRule]
+    params_cls: type[BaseModel]
+
+
+RULES: dict[str, RuleSpec] = {
+    "initial_placement": RuleSpec(InitialPlacementRule, InitialPlacementParams),
+    "hypervisor.subnet_subblocks": RuleSpec(
+        HypervisorSubnetSubblocksRule, HypervisorSubnetSubblocksParams
+    ),
+    "router.inner_placement": RuleSpec(RouterInnerPlacementRule, RouterInnerPlacementParams),
+    "internet.clouds": RuleSpec(InternetCloudsRule, InternetCloudsParams),
+    "internet.peer_links": RuleSpec(InternetPeerLinksRule, InternetPeerLinksParams),
+    "router.outer_connectivity": RuleSpec(
+        RouterOuterConnectivityRule, RouterOuterConnectivityParams
+    ),
+    "localnet.placement": RuleSpec(LocalnetPlacementRule, LocalnetPlacementParams),
+    "router.subnet_references": RuleSpec(RouterSubnetReferencesRule, RouterSubnetReferencesParams),
 }
 
 __all__ = [
     "RULES",
+    "RuleSpec",
     "HypervisorSubnetSubblocksParams",
     "HypervisorSubnetSubblocksRule",
     "InitialPlacementParams",

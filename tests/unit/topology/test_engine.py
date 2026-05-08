@@ -226,33 +226,8 @@ def test_finalize_links_populates_lca() -> None:
         networks=["10.0.0.0/24"],
     )
     from zabbix_automap.topology.rules import RULES
-    from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
-        HypervisorSubnetSubblocksParams,
-    )
-    from zabbix_automap.topology.rules.internet_clouds import InternetCloudsParams
-    from zabbix_automap.topology.rules.internet_peer_links import InternetPeerLinksParams
-    from zabbix_automap.topology.rules.localnet_placement import LocalnetPlacementParams
-    from zabbix_automap.topology.rules.router_inner_placement import (
-        RouterInnerPlacementParams,
-    )
-    from zabbix_automap.topology.rules.router_outer_connectivity import (
-        RouterOuterConnectivityParams,
-    )
-    from zabbix_automap.topology.rules.router_subnet_references import (
-        RouterSubnetReferencesParams,
-    )
 
-    params_for: dict[str, BaseModel] = {
-        "initial_placement": InitialPlacementParams(),
-        "hypervisor.subnet_subblocks": HypervisorSubnetSubblocksParams(),
-        "router.inner_placement": RouterInnerPlacementParams(),
-        "internet.clouds": InternetCloudsParams(),
-        "internet.peer_links": InternetPeerLinksParams(),
-        "router.outer_connectivity": RouterOuterConnectivityParams(),
-        "localnet.placement": LocalnetPlacementParams(),
-        "router.subnet_references": RouterSubnetReferencesParams(),
-    }
-    entries = [RuleEntry(rule=cls(), params=params_for[name]) for name, cls in RULES.items()]
+    entries = [RuleEntry(rule=spec.rule_cls(), params=spec.params_cls()) for spec in RULES.values()]
     engine = TopologyEngine(entries)
     tree = engine.build([host_a, host_b])
 

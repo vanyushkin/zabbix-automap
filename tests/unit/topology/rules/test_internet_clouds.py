@@ -240,4 +240,4 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "internet.clouds" in RULES
-    assert RULES["internet.clouds"] is InternetCloudsRule
+    assert RULES["internet.clouds"].rule_cls is InternetCloudsRule

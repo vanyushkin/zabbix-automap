@@ -302,4 +302,4 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "router.inner_placement" in RULES
-    assert RULES["router.inner_placement"] is RouterInnerPlacementRule
+    assert RULES["router.inner_placement"].rule_cls is RouterInnerPlacementRule

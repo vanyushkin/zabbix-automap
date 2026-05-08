@@ -377,4 +377,4 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "router.outer_connectivity" in RULES
-    assert RULES["router.outer_connectivity"] is RouterOuterConnectivityRule
+    assert RULES["router.outer_connectivity"].rule_cls is RouterOuterConnectivityRule
