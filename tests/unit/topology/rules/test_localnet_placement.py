@@ -515,7 +515,7 @@ def test_localnet_cloud_created_for_2_hosts() -> None:
     assert len(nodes) == 1
 
 
-def test_localnet_cloud_NOT_created_for_1_host() -> None:
+def test_localnet_cloud_not_created_for_1_host() -> None:
     ctx = _ctx_with_subnet_container(1)
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
     nodes = ctx.find_nodes(node_type=NodeType.LOCALNET)
