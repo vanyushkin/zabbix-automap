@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import logging
+
+import pytest
+
 from tests.fixtures.monitoring import build_facts
+from zabbix_automap.contracts import ResolvedField
 from zabbix_automap.contracts.enriched import EnrichedHost
 from zabbix_automap.contracts.facts import RawHostFacts
 from zabbix_automap.enrichment.pipeline import EnrichmentPipeline
@@ -140,3 +145,23 @@ class TestPeersAsFrozenset:
         [enriched] = pipeline.enrich([raw])
         assert isinstance(enriched, EnrichedHost)
         assert enriched.peers.value == frozenset({"r2", "r3"})
+
+
+class TestCoerceWarnings:
+    def test_coerce_to_str_logs_warning_on_non_str(self, caplog: pytest.LogCaptureFixture) -> None:
+        rf: ResolvedField[object] = ResolvedField(value=42, source="test", confidence=1.0)
+        with caplog.at_level(logging.WARNING):
+            result = EnrichmentPipeline._coerce_to_str(rf, host_id="42", field_name="role")
+        assert result is None
+        assert any("expected str, got int" in r.message for r in caplog.records)
+
+    def test_coerce_to_frozenset_logs_warning_on_wrong_type(
+        self, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        rf: ResolvedField[object] = ResolvedField(
+            value="not a frozenset", source="test", confidence=1.0
+        )
+        with caplog.at_level(logging.WARNING):
+            result = EnrichmentPipeline._coerce_to_frozenset(rf, host_id="42", field_name="clients")
+        assert result.value == frozenset()
+        assert any("expected frozenset" in r.message for r in caplog.records)
