@@ -13,6 +13,7 @@ import itertools
 
 from zabbix_automap.contracts import ServerGroupPrimitive, TopologyPrimitive
 from zabbix_automap.generator.factories._ip_alloc import private_ip, public_ip
+from zabbix_automap.generator.factories._vpn_ip_alloc import vpn_ip
 from zabbix_automap.generator.factories.base import (
     CreatedHost,
     GeneratorContext,
@@ -99,6 +100,7 @@ class ServerGroupFactory:
         }
         if primitive.vpn_localnet is not None:
             tags["automap.vpn_localnet"] = [primitive.vpn_localnet]
+            tags["automap.vpn_ip"] = [vpn_ip(primitive.vpn_localnet, host_index)]
         if ctx.client is not None:
             tags["client"] = [ctx.client]
 
