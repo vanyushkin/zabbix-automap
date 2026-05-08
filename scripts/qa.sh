@@ -58,4 +58,8 @@ echo "==> pytest with coverage"
     --cov=zabbix_automap --cov-report=term-missing --cov-fail-under=90
 
 echo
+echo "==> visual smoke (1 case)"
+.venv/bin/pytest tests/integration/test_visual_smoke.py -q
+
+echo
 echo "==> ALL QA GATES PASSED"
