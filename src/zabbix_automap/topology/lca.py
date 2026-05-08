@@ -1,12 +1,9 @@
 """Lowest Common Ancestor computation for TopologyLink.lca_node_id.
 
-Phase 3 of the TopologyEngine pipeline (after rules have run, before layout)
-fills in lca_node_id on every link by walking the tree to find the deepest
-common ancestor of the link's source and target.
-
-Algorithm: build the path from root to each endpoint (O(N)), zip them, take
-the longest common prefix. Returns the root id if either endpoint is missing
-(defensive — should not happen in practice).
+After all rules have run, ``finalize_links`` walks the tree once to build a
+path-to-node cache (id -> [root, ..., id]) and then resolves the LCA of every
+link via prefix comparison on the two cached paths. On a 1000-host topology
+with 2k links this trims ~2 M operations to ~50 K.
 """
 
 from __future__ import annotations
@@ -17,41 +14,56 @@ from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
 def compute_lca(tree: TopologyTree, node_id_a: str, node_id_b: str) -> str:
     """Return the id of the lowest common ancestor of two nodes in the tree.
 
-    If either node id is not found in the tree, returns the root id (defensive
-    fallback — caller can decide whether to log/raise on this case).
-    If one node is the ancestor of the other, returns that node's id.
-    If both ids are the same, returns that id.
+    Convenience entry point for callers that need a one-off LCA outside the
+    full ``finalize_links`` flow. Internally builds and discards a cache.
     """
-    path_a = _path_to_node(tree.root, node_id_a)
-    path_b = _path_to_node(tree.root, node_id_b)
+    cache = _build_path_cache(tree.root)
+    return _lca_from_cache(cache, node_id_a, node_id_b, tree.root.id)
+
+
+def finalize_links(tree: TopologyTree) -> None:
+    """Fill in lca_node_id on every link that doesn't already have one set."""
+    cache = _build_path_cache(tree.root)
+    root_id = tree.root.id
+    for link in tree.links:
+        if not link.lca_node_id:
+            link.lca_node_id = _lca_from_cache(cache, link.source_id, link.target_id, root_id)
+
+
+def _build_path_cache(root: HierarchyNode) -> dict[str, list[str]]:
+    """DFS the tree once, returning ``id -> [root, ..., id]`` paths."""
+    cache: dict[str, list[str]] = {}
+    _build_path_cache_walk(root, [], cache)
+    return cache
+
+
+def _build_path_cache_walk(
+    node: HierarchyNode, prefix: list[str], cache: dict[str, list[str]]
+) -> None:
+    new_prefix = [*prefix, node.id]
+    cache[node.id] = new_prefix
+    for child in node.children:
+        _build_path_cache_walk(child, new_prefix, cache)
+
+
+def _lca_from_cache(
+    cache: dict[str, list[str]],
+    node_id_a: str,
+    node_id_b: str,
+    root_id: str,
+) -> str:
+    """Resolve the LCA from two cached root-to-node paths."""
+    path_a = cache.get(node_id_a)
+    path_b = cache.get(node_id_b)
     if path_a is None or path_b is None:
-        return tree.root.id
-    common = ""
+        return root_id
+    common = root_id
     for a, b in zip(path_a, path_b, strict=False):
         if a == b:
             common = a
         else:
             break
-    return common or tree.root.id
-
-
-def _path_to_node(root: HierarchyNode, target_id: str) -> list[str] | None:
-    """DFS for target_id; returns list of node ids from root to target (inclusive),
-    or None if not found."""
-    if root.id == target_id:
-        return [root.id]
-    for child in root.children:
-        sub = _path_to_node(child, target_id)
-        if sub is not None:
-            return [root.id, *sub]
-    return None
-
-
-def finalize_links(tree: TopologyTree) -> None:
-    """Fill in lca_node_id on every link that doesn't already have one set."""
-    for link in tree.links:
-        if not link.lca_node_id:
-            link.lca_node_id = compute_lca(tree, link.source_id, link.target_id)
+    return common
 
 
 def prune_empty_containers(tree: TopologyTree) -> int:
@@ -69,23 +81,13 @@ def prune_empty_containers(tree: TopologyTree) -> int:
 
 
 def _prune_recursive(node: HierarchyNode, *, is_root: bool) -> int:
-    """Prune empty container descendants. Returns count pruned.
-
-    Modifies ``node.children`` in place. ``is_root`` is accepted for symmetry
-    and future-proofing (root protection happens by entry point — root never
-    appears in any other node's ``children`` list).
-    """
-    del is_root  # currently unused; protection enforced by entry point
+    """Prune empty container descendants. Returns count pruned."""
+    del is_root
     if not node.children:
         return 0
-
-    # Recurse first (bottom-up) so containers that become empty after pruning
-    # their own descendants are caught in the same pass.
     count = 0
     for child in node.children:
         count += _prune_recursive(child, is_root=False)
-
-    # Keep non-containers (HOST/INTERNET/LOCALNET/etc.) and non-empty containers.
     new_children = [c for c in node.children if c.node_type != NodeType.CONTAINER or c.children]
     count += len(node.children) - len(new_children)
     node.children = new_children
