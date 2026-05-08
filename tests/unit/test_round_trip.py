@@ -188,7 +188,7 @@ def _round_trip(spec: TopologySpec) -> TopologyTree:
     generator.generate(spec)
     raws = _hosts_to_facts(writer.hosts)
     enriched = _build_enrichment_pipeline().enrich(raws)
-    return _build_topology_engine().build(enriched)
+    return _build_topology_engine().build(enriched).tree
 
 
 # --------------------------------------------------------------------------- #

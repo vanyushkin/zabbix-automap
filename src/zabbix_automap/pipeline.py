@@ -369,19 +369,21 @@ class Pipeline:
         errors: list[str],
     ) -> None:
         try:
-            rendered.append(
-                self._render_for_subset(
-                    hosts,
-                    engine=engine,
-                    layout=layout,
-                    policy=policy,
-                    renderer=renderer,
-                    map_name=map_name,
-                )
+            mapped, rule_errors = self._render_for_subset(
+                hosts,
+                engine=engine,
+                layout=layout,
+                policy=policy,
+                renderer=renderer,
+                map_name=map_name,
             )
         except _RENDER_LOOP_EXCEPTIONS as exc:
             errors.append(f"{label}: {exc}")
             logger.error("rendering %s failed: %s", label, exc, exc_info=True)
+            return
+        rendered.append(mapped)
+        for err in rule_errors:
+            errors.append(f"{label}: {err}")
 
     @staticmethod
     def _render_for_subset(
@@ -392,8 +394,10 @@ class Pipeline:
         policy: RenderPolicy,
         renderer: MapRenderer,
         map_name: str,
-    ) -> RenderedMap:
-        tree = engine.build(hosts)
-        layout_result = layout.compute(tree, capabilities=renderer.capabilities())
+    ) -> tuple[RenderedMap, list[str]]:
+        report = engine.build(hosts)
+        layout_result = layout.compute(report.tree, capabilities=renderer.capabilities())
         plan = policy.build_plan(layout_result, map_name=map_name)
-        return renderer.render(plan)
+        rendered = renderer.render(plan)
+        rule_errors = [f"rule {f.rule_name}: {f.message}" for f in report.rule_failures]
+        return rendered, rule_errors

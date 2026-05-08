@@ -50,7 +50,7 @@ def _every_link_has_lca(tree: TopologyTree) -> None:
 def test_pipeline_handles_empty_hosts() -> None:
     """No hosts → root container only, no links, no errors."""
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([])
+    tree = engine.build([]).tree
     assert tree.root.id == "root"
     assert tree.root.children == []
     assert tree.links == []
@@ -75,7 +75,7 @@ def test_pipeline_single_router_no_vms() -> None:
         networks=["10.0.0.0/24"],
     )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router])
+    tree = engine.build([router]).tree
 
     cloud_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("internet:")]
     assert "internet:1" in cloud_ids
@@ -158,7 +158,7 @@ def test_pipeline_realistic_two_city_topology() -> None:
     )
 
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router_mos, hyp_mos, vm1_mos, vm2_mos, router_fra, vm_fra])
+    tree = engine.build([router_mos, hyp_mos, vm1_mos, vm2_mos, router_fra, vm_fra]).tree
 
     cloud_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("internet:")]
     assert "internet:1" in cloud_ids
@@ -194,7 +194,7 @@ def test_pipeline_provenance_carries_through() -> None:
         networks=["10.0.0.0/24"],
     )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router, vm])
+    tree = engine.build([router, vm]).tree
 
     router_node = _find(tree.root, "host:1")
     assert router_node is not None
@@ -219,7 +219,7 @@ def test_pipeline_link_provenance_records_creating_rule() -> None:
         networks=["10.0.0.0/24"],
     )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router, vm])
+    tree = engine.build([router, vm]).tree
 
     # internet.clouds creates a router→internet link
     inet_links = [link for link in tree.links if link.target_id.startswith("internet:")]
@@ -255,7 +255,7 @@ def test_pipeline_leaves_no_empty_containers() -> None:
         networks=["10.0.0.0/24"],
     )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router, vm])
+    tree = engine.build([router, vm]).tree
 
     def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
         yield node
