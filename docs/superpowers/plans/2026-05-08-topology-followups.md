@@ -1128,7 +1128,8 @@ class TestKindStamping:
             InitialPlacementRule,
         )
         # Re-use whatever EnrichedHost factory exists in this test module.
-        host = _make_host(            display_name="h1",
+        host = _make_host(
+            display_name="h1",
             location="EU",
             city="Moscow",
             role="vm",
@@ -1158,7 +1159,8 @@ class TestSubnetSubblockKind:
         # container and one VM inside it. After running the rule the rule must
         # have created a sub-container with kind=subnet_subblock and
         # extra["subnet"]=<cidr>.
-        ctx = _build_ctx_with_one_vm("10.0.0.0/24")        from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
+        ctx = _build_ctx_with_one_vm("10.0.0.0/24")
+        from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
             HypervisorSubnetSubblocksParams,
             HypervisorSubnetSubblocksRule,
         )
@@ -1180,7 +1182,8 @@ class TestKindOnCloud:
     def test_internet_cloud_kind(self) -> None:
         # Build minimal ctx with one router host; run InternetCloudsRule.
         # Assert the new INTERNET node has metadata.kind == "internet_cloud".
-        ctx = _build_router_ctx()        from zabbix_automap.topology.rules.internet_clouds import (
+        ctx = _build_router_ctx()
+        from zabbix_automap.topology.rules.internet_clouds import (
             InternetCloudsParams,
             InternetCloudsRule,
         )
@@ -1592,7 +1595,8 @@ class TestOuterConnectivityAncestorFilter:
             hyp_b.metadata.extra["subnet"] = "10.0.0.0/24"
 
         # Router host node placed under city A.
-        router_host = _build_router_host(            host_id="r1",
+        router_host = _build_router_host(
+            host_id="r1",
             networks=["10.0.0.0/24"],
         )
         ctx.hosts.append(router_host)
