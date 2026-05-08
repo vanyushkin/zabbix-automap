@@ -91,6 +91,15 @@ def _default_icons() -> IconConfig:
 def _default_element_rules() -> list[ElementRule]:
     return [
         ElementRule(
+            name="waypoint",
+            match_node_type=NodeType.WAYPOINT,
+            visual=ElementVisualSpec(
+                icon_id="Automap_Waypoint",
+                label_template="${label_text}",
+                metric_template="↑${in}\n↓${out}",
+            ),
+        ),
+        ElementRule(
             name="host_with_ip",
             match_node_type=NodeType.HOST,
             visual=ElementVisualSpec(

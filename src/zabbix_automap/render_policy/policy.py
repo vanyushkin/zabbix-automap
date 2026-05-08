@@ -115,6 +115,8 @@ class RenderPolicy:
             parts = node.label.split("\n")
             if len(parts) > 1:
                 ctx["subnet"] = parts[1]
+        if node.node_type == NodeType.WAYPOINT:
+            ctx["label_text"] = node.metadata.extra.get("label_text", "")
         return ctx
 
     def _link_visual(
