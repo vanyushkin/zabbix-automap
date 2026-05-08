@@ -24,6 +24,7 @@ class ElementVisualSpec(BaseModel):
     icon_off: str | None = None
     icon_disabled: str | None = None
     icon_maintenance: str | None = None
+    metric_template: str = ""
 
 
 class ElementRule(BaseModel):
@@ -90,7 +91,10 @@ def _default_element_rules() -> list[ElementRule]:
         ElementRule(
             name="host_with_ip",
             match_node_type=NodeType.HOST,
-            visual=ElementVisualSpec(label_template="${name}\n${ip}"),
+            visual=ElementVisualSpec(
+                label_template="${name}\n${ip}",
+                metric_template="↑${in}\n↓${out}",
+            ),
         ),
         ElementRule(
             name="gateway_with_ip",

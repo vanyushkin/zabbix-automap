@@ -393,3 +393,82 @@ class TestStructuredLinkVisual:
         assert visual.in_metric is None
         assert visual.out_metric is None
         assert visual.metric_template == ""
+
+
+def test_element_visual_carries_metric_template_when_host_has_metrics() -> None:
+    """A host node with metadata.host_metrics populated should produce an
+    ElementVisual whose in_metric/out_metric/metric_template are non-empty."""
+    from zabbix_automap.config.render_policy import RenderPolicyConfig
+    from zabbix_automap.contracts import (
+        Geometry, HierarchyNode, ItemRef, LayoutResult, NodeMetadata, NodeType,
+        RendererCapabilities, TopologyTree,
+    )
+    from zabbix_automap.render_policy.policy import RenderPolicy
+
+    in_ref = ItemRef(item_id="11", technical_host="vm-x", key="net.if.in[eth0]")
+    out_ref = ItemRef(item_id="12", technical_host="vm-x", key="net.if.out[eth0]")
+    vm = HierarchyNode(
+        id="host:1", label="vm-x", node_type=NodeType.HOST,
+        metadata=NodeMetadata(host_metrics={"in": in_ref, "out": out_ref}),
+        geometry=Geometry(x=0, y=0, width=48, height=48),
+    )
+    root = HierarchyNode(
+        id="root", label="r", node_type=NodeType.CONTAINER,
+        geometry=Geometry(x=0, y=0, width=200, height=200),
+    )
+    root.children = [vm]
+    layout = LayoutResult(
+        tree=TopologyTree(root=root),
+        canvas=Geometry(x=0, y=0, width=1920, height=1080),
+        icon_size=48,
+        scale=1.0,
+    )
+    caps = RendererCapabilities(
+        supports_nested_maps=False, supports_link_labels=True,
+        supports_macros_in_labels=True, max_elements_per_map=None,
+        supports_dynamic_metrics=True, supports_explicit_layout=True,
+    )
+
+    plan = RenderPolicy(RenderPolicyConfig(), capabilities=caps).build_plan(layout, "test")
+
+    visual = plan.element_visuals["host:1"]
+    assert visual.in_metric is in_ref
+    assert visual.out_metric is out_ref
+    assert visual.metric_template == "↑${in}\n↓${out}"
+
+
+def test_element_visual_metric_fields_empty_when_no_host_metrics() -> None:
+    """A host node without metadata.host_metrics keeps the historical
+    label-only ElementVisual."""
+    from zabbix_automap.config.render_policy import RenderPolicyConfig
+    from zabbix_automap.contracts import (
+        Geometry, HierarchyNode, LayoutResult, NodeType,
+        RendererCapabilities, TopologyTree,
+    )
+    from zabbix_automap.render_policy.policy import RenderPolicy
+
+    vm = HierarchyNode(
+        id="host:1", label="vm-x", node_type=NodeType.HOST,
+        geometry=Geometry(x=0, y=0, width=48, height=48),
+    )
+    root = HierarchyNode(
+        id="root", label="r", node_type=NodeType.CONTAINER,
+        geometry=Geometry(x=0, y=0, width=200, height=200),
+    )
+    root.children = [vm]
+    layout = LayoutResult(
+        tree=TopologyTree(root=root),
+        canvas=Geometry(x=0, y=0, width=1920, height=1080),
+        icon_size=48, scale=1.0,
+    )
+    caps = RendererCapabilities(
+        supports_nested_maps=False, supports_link_labels=True,
+        supports_macros_in_labels=True, max_elements_per_map=None,
+        supports_dynamic_metrics=True, supports_explicit_layout=True,
+    )
+
+    plan = RenderPolicy(RenderPolicyConfig(), capabilities=caps).build_plan(layout, "test")
+    visual = plan.element_visuals["host:1"]
+    assert visual.in_metric is None
+    assert visual.out_metric is None
+    assert visual.metric_template == ""

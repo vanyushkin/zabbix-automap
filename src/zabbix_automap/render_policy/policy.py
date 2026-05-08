@@ -78,10 +78,13 @@ class RenderPolicy:
     def _element_visual(self, node: HierarchyNode) -> ElementVisual:
         rule = self._find_element_rule(node)
         ctx = self._element_context(node)
+        in_ref = node.metadata.host_metrics.get("in") if node.metadata.host_metrics else None
+        out_ref = node.metadata.host_metrics.get("out") if node.metadata.host_metrics else None
 
         if rule is not None:
             label = render_label(rule.visual.label_template, ctx)
             icon_id = rule.visual.icon_id or self._icon_id(node)
+            metric_template = rule.visual.metric_template if (in_ref and out_ref) else ""
             return ElementVisual(
                 icon_id=icon_id,
                 label_text=label,
@@ -90,6 +93,9 @@ class RenderPolicy:
                 icon_off=rule.visual.icon_off,
                 icon_disabled=rule.visual.icon_disabled,
                 icon_maintenance=rule.visual.icon_maintenance,
+                in_metric=in_ref,
+                out_metric=out_ref,
+                metric_template=metric_template,
             )
 
         return ElementVisual(
