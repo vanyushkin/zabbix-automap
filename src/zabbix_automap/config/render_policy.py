@@ -81,6 +81,7 @@ def _default_icons() -> IconConfig:
             NodeType.HOST: "Server",
             NodeType.CONTAINER: None,
             NodeType.REFERENCE: "Router",
+            NodeType.WAYPOINT: "Automap_Waypoint",
         },
         fallback="Server",
     )
