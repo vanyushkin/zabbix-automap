@@ -224,7 +224,14 @@ def _check_layout_integrity(page: Page, name: str) -> None:
     # of these are placed by our layout. Exempt them from the overlap check:
     # if EITHER label in the pair is Zabbix/routing-placed, we cannot move it
     # without blowing up the topology, so the overlap is unavoidable.
-    _zabbix_placed_re = re.compile(r"[↑↓]|^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$|^VPN$")
+    #
+    # The literal "Internet" label is exempt for a separate reason: every city
+    # has up to two Internet-cloud terminals (`:wan` and `:edge`) and both
+    # render with the same fixed label "Internet". In dense multi-city layouts
+    # the two terminals from adjacent cities can end up perimeter-adjacent;
+    # since both labels are identical and immutable, the overlap is unavoidable
+    # without changing the topology vocabulary.
+    _zabbix_placed_re = re.compile(r"[↑↓]|^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$|^VPN$|^Internet$")
 
     for i, t_i in enumerate(texts):
         for j in range(i + 1, len(texts)):
@@ -301,7 +308,7 @@ def _point_on_segment(
     seg_len = max(1.0, ((sx2 - sx1) ** 2 + (sy2 - sy1) ** 2) ** 0.5)
     if abs(cross) / seg_len > tol:
         return False
-    if not (min(sx1, sx2) - tol <= px <= max(sx1, sx2) + tol):
+    if not min(sx1, sx2) - tol <= px <= max(sx1, sx2) + tol:
         return False
     return min(sy1, sy2) - tol <= py <= max(sy1, sy2) + tol
 

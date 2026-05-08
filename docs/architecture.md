@@ -49,6 +49,12 @@ YAML config
            │ LayoutResult
            ▼
 ┌──────────────────────┐
+│  routing/            │  EdgeRouter inserts WAYPOINT nodes to bend
+│                      │  links + place link labels (mutates tree)
+└──────────┬───────────┘
+           │ LayoutResult (waypoints injected)
+           ▼
+┌──────────────────────┐
 │  render_policy/      │  Decide visuals from matchers + templates
 │                      │  → RenderPlan
 └──────────┬───────────┘
@@ -74,6 +80,7 @@ hermetic, no-Docker coverage.
 | `client_scope.py` | `list[EnrichedHost]` + client name | filtered `list[EnrichedHost]` | — (stateless) |
 | `topology/` | `list[EnrichedHost]` | `TopologyTree` | `TopologyRule` (n rules, priority-ordered) |
 | `layout/` | `TopologyTree` + `RendererCapabilities` | `LayoutResult` | `LayoutAlgorithm` |
+| `routing/` | `LayoutResult` | `LayoutResult` (waypoints injected) | `EdgeRouter` |
 | `render_policy/` | `LayoutResult` + matchers | `RenderPlan` | — (data-driven via config) |
 | `renderers/` | `RenderPlan` | `RenderedMap` | `MapRenderer` |
 
@@ -119,7 +126,7 @@ after it are tenant-agnostic.
 
 ## Plugin extension points
 
-Six plugin Protocols, each in its own registry. New plugins are typically a
+Seven plugin Protocols, each in its own registry. New plugins are typically a
 single file plus a one-line registration in the registry.
 
 | Protocol | Where defined | Registry | What you build |
@@ -128,6 +135,7 @@ single file plus a one-line registration in the registry.
 | `MetadataSource` | `enrichment/sources/base.py` | `enrichment/sources/__init__.py::METADATA_SOURCES` | Resolver for one semantic field from one mechanism (inventory field, tag, macro, host group, subnet rule, hostname pattern, YAML override, default). |
 | `TopologyRule` | `topology/rules/base.py` | `topology/rules/__init__.py::RULES` | Mutates the `TopologyTree` via the high-level `TopologyContext` DSL. Each rule has a unique name, a priority, and a pydantic Params model. |
 | `LayoutAlgorithm` | `layout/base.py` | (constructed by `Pipeline`; no central registry yet — `AdaptiveLayoutAlgorithm` is the only built-in) | Computes geometry for a `TopologyTree` against a renderer's capabilities. |
+| `EdgeRouter` | `routing/base.py` | `routing/__init__.py::ROUTERS` | Mutates a `LayoutResult` to insert `NodeType.WAYPOINT` nodes that bend links around obstacles and pin link labels. Two built-ins: `LaneTrackStrategy` (admin/unscoped — uses reserved row/col lanes) and `GapFillStrategy` (per-client — bitmap free-zone search). |
 | `MapRenderer` | `renderers/base.py` | `renderers/__init__.py::RENDERERS` | Translates a `RenderPlan` into target-system API calls. Idempotent via `automap_marker`. Implements `cleanup(marker)`. |
 | `PrimitiveFactory` | `generator/factories/base.py` | `generator/factories/__init__.py::FACTORIES` | Generator-side: turn a `TopologyPrimitive` into hosts in the monitoring system, tagged for round-trip detection. |
 
@@ -167,6 +175,11 @@ src/zabbix_automap/
 ├── layout/
 │   ├── base.py                  #   LayoutAlgorithm Protocol
 │   └── adaptive.py              #   AdaptiveLayoutAlgorithm
+├── routing/
+│   ├── base.py                  #   EdgeRouter Protocol + ROUTERS registry
+│   ├── _bitmap.py               #   shared bitmap obstacle helper
+│   ├── lane_track.py            #   LaneTrackStrategy (reserved-lane Manhattan)
+│   └── gap_fill.py              #   GapFillStrategy (free-zone bitmap search)
 ├── render_policy/
 │   ├── policy.py                #   RenderPolicy (build_plan)
 │   ├── matchers.py              #   ElementMatcher, LinkMatcher
@@ -243,6 +256,49 @@ The two clouds are independent (no inter-cloud link). Routers attach to
 `:wan`, hypervisors and internet-facing servers attach to `:edge`. Layout
 uses `geometry_hint="left-edge"` to keep `:edge` in the city's first
 column so its links don't cross other producers.
+
+## Edge routing (post-layout link-bend pass)
+
+Zabbix sysmaps draw every link as a single straight segment between two
+selements. With the unconstrained adaptive layout this produces label
+collisions on dense maps (a label landing on top of a hypervisor icon, two
+labels stacking on the midpoint of overlapping links) and unavoidable
+crossings between long-range links (router→VPN, router→peer-router) and
+short-range ones (host→host inside a container).
+
+`routing/` is a pluggable pipeline stage that runs after `layout/` and
+before `render_policy/`. An `EdgeRouter` mutates the existing
+`HierarchyTree` in place: for any link that would benefit, it inserts one
+or more `NodeType.WAYPOINT` nodes (synthetic, label-less host-shaped
+elements) and replaces the original link with a multi-segment polyline
+through those waypoints. A waypoint can also carry the link's label,
+shifting the label off-collision while the dashed/colored segments
+preserve the visual chain.
+
+Two strategies ship out of the box and are selected per render scope by
+`Pipeline`:
+
+- **`LaneTrackStrategy`** — admin overview + unscoped maps. Consumes the
+  `LaneGrid` emitted by `AdaptiveLayoutAlgorithm` when configured with
+  `lane_strategy="reserved"`: row/col gaps are widened so every container
+  perimeter is bordered by a free lane, and waypoints snap to the
+  midpoints of those lanes for crisp Manhattan polylines. Works best on
+  maps where the router-mesh dominates and lane reservation is
+  affordable.
+
+- **`GapFillStrategy`** — per-client maps. Walks the rendered geometry as
+  a bitmap, scanning for free zones large enough to host a label
+  waypoint. No lane reservation needed: dense per-client maps already
+  have idiosyncratic free space wherever the user's footprint stops, and
+  reserved lanes would just shrink the icons. The strategy gracefully
+  degrades to "no waypoint, straight link" when no free zone is found.
+
+Both strategies inherit a single bitmap-obstacle helper
+(`routing/_bitmap.py`) so they agree on what counts as a collision. The
+renderer (`renderers/zabbix_sysmap.py`) handles waypoint elements by
+uploading a transparent `Automap_Waypoint` PNG once per session and using
+Zabbix's `label_location` field to anchor the migrated label, keeping the
+sysmap valid against the existing API contract.
 
 ## Metric stamping (pre-fetch pattern)
 
