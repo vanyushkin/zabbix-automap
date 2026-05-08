@@ -139,3 +139,20 @@ def test_private_server_does_not_attach_to_edge() -> None:
     ctx = _city_tree("Moscow", [_host("9", role="server", addressing="private")])
     InternetCloudsRule().execute(ctx, InternetCloudsParams())
     assert ctx.find_nodes(node_type=NodeType.INTERNET) == []
+
+
+def test_wan_cloud_carries_geometry_hint_right_edge() -> None:
+    """Per design: Internet:wan should anchor to the right edge of its city
+    so router (also right-side) sits next to it without crossings."""
+    from tests.fixtures.enriched_hosts import build_enriched
+
+    router = build_enriched(
+        host_id="1", technical_name="r", role="router",
+        location="L", city="Moscow",
+    )
+    ctx = _city_tree("Moscow", [router])
+
+    InternetCloudsRule().execute(ctx, InternetCloudsParams())
+
+    wan = next(n for n in ctx.find_nodes(node_type=NodeType.INTERNET) if n.id.endswith(":wan"))
+    assert wan.metadata.geometry_hint == "right-edge"
