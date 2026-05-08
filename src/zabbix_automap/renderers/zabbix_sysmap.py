@@ -309,11 +309,14 @@ class ZabbixSysmapRenderer:
 
     @staticmethod
     def _link_payload(src: str, tgt: str, visual: LinkVisual) -> dict[str, Any]:
-        return {
+        payload: dict[str, Any] = {
             "selementid1": src,
             "selementid2": tgt,
             "label": ZabbixSysmapRenderer._link_label(visual),
         }
+        if visual.style == "dashed":
+            payload["drawtype"] = 4
+        return payload
 
     @staticmethod
     def _link_label(visual: LinkVisual) -> str:
