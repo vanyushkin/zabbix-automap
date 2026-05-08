@@ -225,6 +225,72 @@ def test_params_accepts_all_known_fields() -> None:
     assert p.grouping_field_path == ["location", "city", "role", "segment"]
 
 
+def test_flatten_role_containers_attaches_router_to_city_directly() -> None:
+    """Routers (role in flatten_role_containers) skip the role-level container."""
+    from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
+    from zabbix_automap.topology.context import TopologyContext
+    from zabbix_automap.topology.rules.initial_placement import (
+        InitialPlacementParams,
+        InitialPlacementRule,
+    )
+    from tests.fixtures.enriched_hosts import build_enriched
+
+    router = build_enriched(
+        host_id="1", technical_name="r-mos", role="router",
+        location="Russia", city="Moscow",
+    )
+    tree = TopologyTree(
+        root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+    )
+    ctx = TopologyContext(hosts=[router], tree=tree)
+
+    InitialPlacementRule().execute(
+        ctx,
+        InitialPlacementParams(
+            grouping_field_path=["location", "city", "role"],
+            flatten_role_containers=["router"],
+        ),
+    )
+
+    russia = next(c for c in ctx.tree.root.children if "Russia" in c.id)
+    moscow = next(c for c in russia.children if "Moscow" in c.id)
+    children_ids = [c.id for c in moscow.children]
+    assert "host:1" in children_ids
+    role_containers = [c for c in moscow.children if c.node_type == NodeType.CONTAINER]
+    assert all("router" not in c.label for c in role_containers)
+
+
+def test_gateway_role_uses_geometry_hint_right() -> None:
+    """Gateway hosts get geometry_hint='right' (not 'bottom')."""
+    from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
+    from zabbix_automap.topology.context import TopologyContext
+    from zabbix_automap.topology.rules.initial_placement import (
+        InitialPlacementParams,
+        InitialPlacementRule,
+    )
+    from tests.fixtures.enriched_hosts import build_enriched
+
+    def _walk(node: HierarchyNode):
+        yield node
+        for c in node.children:
+            yield from _walk(c)
+
+    router = build_enriched(host_id="1", role="router", location="L", city="C")
+    tree = TopologyTree(
+        root=HierarchyNode(id="root", label="x", node_type=NodeType.CONTAINER)
+    )
+    ctx = TopologyContext(hosts=[router], tree=tree)
+
+    InitialPlacementRule().execute(
+        ctx,
+        InitialPlacementParams(flatten_role_containers=["router"]),
+    )
+
+    found = [n for n in _walk(ctx.tree.root) if n.id == "host:1"]
+    assert found, "router host node missing"
+    assert found[0].metadata.geometry_hint == "right"
+
+
 class TestKindStamping:
     def test_initial_placement_stamps_kind_per_grouping_field(self) -> None:
         host = build_enriched(

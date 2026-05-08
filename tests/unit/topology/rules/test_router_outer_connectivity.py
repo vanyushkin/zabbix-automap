@@ -88,10 +88,10 @@ def test_outer_router_links_to_existing_hyp_container() -> None:
         networks=["10.0.0.0/24"],
     )
     ctx = _setup_with_prior_rules([router, vm])
-    # sanity: router is NOT inner — it stayed under city/router
+    # sanity: router is NOT inner — it stayed under city (flattened, no role container)
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/router"
+    assert parent.id == "root/Russia/Moscow"
     # sanity: hyp container exists for 10.0.0.0/24
     hyp = ctx.get_node("root/Russia/Moscow/vm/10.0.0.0%2F24")
     assert hyp is not None
@@ -131,10 +131,10 @@ def test_outer_router_creates_localnet_when_no_hyp() -> None:
     assert cloud is not None
     assert cloud.node_type == NodeType.LOCALNET
     assert cloud.label == "localnet\n10.99.0.0/24"
-    # cloud sits at the router's parent (city-level "router" container)
+    # cloud sits at the router's parent (city-level container, router is flattened)
     cloud_parent = ctx.parent_of(cloud_id)
     assert cloud_parent is not None
-    assert cloud_parent.id == "root/Russia/Moscow/router"
+    assert cloud_parent.id == "root/Russia/Moscow"
 
     new_links = ctx.tree.links[links_before:]
     assert len(new_links) == 1
@@ -315,8 +315,8 @@ def test_localnet_cloud_unique_per_router_and_subnet() -> None:
     assert cloud_a is not cloud_b
     parent_a = ctx.parent_of(cloud_a.id)
     parent_b = ctx.parent_of(cloud_b.id)
-    assert parent_a is not None and parent_a.id == "root/Russia/Moscow/router"
-    assert parent_b is not None and parent_b.id == "root/Russia/SPb/router"
+    assert parent_a is not None and parent_a.id == "root/Russia/Moscow"
+    assert parent_b is not None and parent_b.id == "root/Russia/SPb"
 
 
 def test_records_active_rule_in_provenance() -> None:

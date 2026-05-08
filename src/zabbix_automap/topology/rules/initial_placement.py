@@ -37,6 +37,7 @@ class InitialPlacementParams(BaseModel):
     fallback_label: str = "Unknown"
     fallback_to_parent_fields: list[str] = Field(default_factory=list)
     gateway_roles: list[str] = Field(default_factory=lambda: ["router"])
+    flatten_role_containers: list[str] = Field(default_factory=lambda: ["router"])
 
     @field_validator("grouping_field_path", "fallback_to_parent_fields")
     @classmethod
@@ -83,10 +84,14 @@ class InitialPlacementRule:
 
         gateway_roles = set(cfg.gateway_roles)
         fallback_skip = set(cfg.fallback_to_parent_fields)
+        flatten_set = set(cfg.flatten_role_containers)
 
         for host in ctx.hosts:
+            host_role = _level_value(host, "role")
             container_id = ctx.tree.root.id
             for field_name in cfg.grouping_field_path:
+                if field_name == "role" and host_role in flatten_set:
+                    continue
                 value = _level_value(host, field_name)
                 if value is None:
                     if field_name in fallback_skip:
@@ -95,12 +100,11 @@ class InitialPlacementRule:
                 container = ctx.ensure_container(container_id, value, kind=field_name)
                 container_id = container.id
 
-            role_value = _level_value(host, "role")
-            is_gateway = role_value in gateway_roles
+            is_gateway = host_role in gateway_roles
             node_type = NodeType.GATEWAY if is_gateway else NodeType.HOST
             metadata = NodeMetadata(
                 host=host,
-                geometry_hint="bottom" if is_gateway else None,
+                geometry_hint="right" if is_gateway else None,
             )
             node = HierarchyNode(
                 id=f"host:{host.raw.host_id}",

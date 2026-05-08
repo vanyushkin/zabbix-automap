@@ -80,11 +80,11 @@ def test_moves_router_into_unique_subnet_container() -> None:
     )
     ctx = _setup_with_prior_rules([router, vm])
 
-    # Sanity: router started in /Russia/Moscow/router (gateway), VM in subnet sub-container.
+    # Sanity: router started in /Russia/Moscow (flattened — no role container), VM in subnet sub-container.
     router_node_id = "host:100"
     parent_before = ctx.parent_of(router_node_id)
     assert parent_before is not None
-    assert parent_before.id == "root/Russia/Moscow/router"
+    assert parent_before.id == "root/Russia/Moscow"
     vm_parent = ctx.parent_of("host:1")
     assert vm_parent is not None
     assert vm_parent.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
@@ -117,7 +117,7 @@ def test_skips_router_with_multiple_subnets() -> None:
 
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/router"
+    assert parent.id == "root/Russia/Moscow"
 
 
 def test_skips_router_with_no_subnets() -> None:
@@ -141,7 +141,7 @@ def test_skips_router_with_no_subnets() -> None:
 
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/router"
+    assert parent.id == "root/Russia/Moscow"
 
 
 def test_skips_when_subnet_has_multiple_parents() -> None:
@@ -180,7 +180,7 @@ def test_skips_when_subnet_has_multiple_parents() -> None:
 
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/router"
+    assert parent.id == "root/Russia/Moscow"
 
 
 def test_skips_when_no_vms_on_subnet() -> None:
@@ -204,7 +204,7 @@ def test_skips_when_no_vms_on_subnet() -> None:
 
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/router"
+    assert parent.id == "root/Russia/Moscow"
 
 
 def test_records_active_rule_in_provenance() -> None:
