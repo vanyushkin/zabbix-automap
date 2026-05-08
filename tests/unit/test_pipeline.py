@@ -21,7 +21,14 @@ from zabbix_automap.config.app import (
     TopologyRuleConfig,
 )
 from zabbix_automap.config.enrichment import EnrichmentConfig
-from zabbix_automap.contracts import HierarchyNode, RawHostFacts, RenderedMap, RenderPlan
+from zabbix_automap.contracts import (
+    EnrichedHost,
+    HierarchyNode,
+    RawHostFacts,
+    RenderedMap,
+    RenderPlan,
+    ResolvedField,
+)
 from zabbix_automap.pipeline import Pipeline, PipelineRunReport
 from zabbix_automap.renderers._testing import CapturingMapRenderer
 from zabbix_automap.sources._testing import FakeMonitoringSource
@@ -454,3 +461,53 @@ class TestDeclarativeRuleEndToEnd:
         ha_container = next(n for n in _walk_tree(root) if n.label == "HA Pair: alpha")
         child_ids = {c.id for c in ha_container.children}
         assert {"host:r1", "host:r2"} <= child_ids
+
+
+def _enriched_host_with_clients(clients: set[str]) -> EnrichedHost:
+    """Minimal EnrichedHost for _render_targets tests — only needs clients populated."""
+    raw = RawHostFacts(
+        source="test",
+        host_id=str(hash(frozenset(clients))),
+        technical_name=f"h-{'-'.join(sorted(clients))}",
+        display_name=f"h-{'-'.join(sorted(clients))}",
+    )
+    return EnrichedHost(
+        raw=raw,
+        location=None,
+        city=None,
+        role=None,
+        segment=None,
+        clients=ResolvedField(value=frozenset(clients), source="test", confidence=1.0),
+        networks=ResolvedField(value=[], source="test", confidence=1.0),
+        peers=ResolvedField(value=frozenset(), source="test", confidence=1.0),
+    )
+
+
+class TestRenderTargets:
+    def test_render_targets_yields_per_client_admin_and_unscoped(self) -> None:
+        cfg = AppConfig.model_validate(
+            {
+                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "renderer": {
+                    "type": "zabbix_sysmap",
+                    "automap_name_prefix": "automap-",
+                },
+                "output": {
+                    "per_client_maps": True,
+                    "admin_overview": True,
+                    "unscoped_map": True,
+                },
+            }
+        )
+        pipeline = Pipeline(cfg)
+        h1 = _enriched_host_with_clients({"acme"})
+        h2 = _enriched_host_with_clients({"globex"})
+
+        targets = list(pipeline._render_targets([h1, h2]))
+        labels = [t[0] for t in targets]
+        assert labels == [
+            "client=acme",
+            "client=globex",
+            "admin",
+            "unscoped",
+        ]

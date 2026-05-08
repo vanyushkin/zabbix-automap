@@ -19,7 +19,7 @@ two construction modes:
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
@@ -321,6 +321,23 @@ class Pipeline:
 
     # ── Run ──────────────────────────────────────────────────────────────
 
+    def _render_targets(
+        self, enriched: list[EnrichedHost]
+    ) -> Iterator[tuple[str, list[EnrichedHost], str]]:
+        """Yield ``(label, host_subset, map_name)`` for each configured map output."""
+        prefix = self._config.renderer.automap_name_prefix
+        if self._config.output.per_client_maps:
+            for client in sorted(ClientScope.discover_clients(enriched)):
+                yield (
+                    f"client={client}",
+                    ClientScope.filter_for_client(enriched, client),
+                    f"{prefix}{client}",
+                )
+        if self._config.output.admin_overview:
+            yield "admin", enriched, f"{prefix}admin-overview"
+        if self._config.output.unscoped_map:
+            yield "unscoped", enriched, f"{prefix}global"
+
     def run(self) -> PipelineRunReport:
         """Fetch hosts, enrich, render every configured map.
 
@@ -342,40 +359,11 @@ class Pipeline:
         rendered: list[RenderedMap] = []
         errors: list[str] = []
 
-        prefix = self._config.renderer.automap_name_prefix
-
-        if self._config.output.per_client_maps:
-            for client in sorted(ClientScope.discover_clients(enriched)):
-                self._safe_render(
-                    label=f"client={client}",
-                    hosts=ClientScope.filter_for_client(enriched, client),
-                    map_name=f"{prefix}{client}",
-                    engine=engine,
-                    layout=layout,
-                    policy=policy,
-                    renderer=renderer,
-                    rendered=rendered,
-                    errors=errors,
-                )
-
-        if self._config.output.admin_overview:
+        for label, host_subset, map_name in self._render_targets(enriched):
             self._safe_render(
-                label="admin",
-                hosts=enriched,
-                map_name=f"{prefix}admin-overview",
-                engine=engine,
-                layout=layout,
-                policy=policy,
-                renderer=renderer,
-                rendered=rendered,
-                errors=errors,
-            )
-
-        if self._config.output.unscoped_map:
-            self._safe_render(
-                label="unscoped",
-                hosts=enriched,
-                map_name=f"{prefix}global",
+                label=label,
+                hosts=host_subset,
+                map_name=map_name,
                 engine=engine,
                 layout=layout,
                 policy=policy,
