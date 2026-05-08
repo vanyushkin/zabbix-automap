@@ -64,8 +64,43 @@ def _enriched_host() -> st.SearchStrategy[EnrichedHost]:
     )
 
 
+def _with_unique_host_ids(hosts: list[EnrichedHost]) -> list[EnrichedHost]:
+    """Disambiguate host_id collisions Hypothesis would otherwise produce.
+
+    ``initial_placement`` raises ``ValueError`` when two hosts share an id
+    (it builds ``f"host:{host.raw.host_id}"`` keys). Hypothesis happily
+    samples duplicates from a small alphabet, so we postfix-rename
+    duplicates with their list index to keep the property under test
+    focused on topology shape, not on input collision handling.
+    """
+    seen: set[str] = set()
+    out: list[EnrichedHost] = []
+    for idx, host in enumerate(hosts):
+        hid = host.raw.host_id
+        if hid in seen:
+            hid = f"{hid}_{idx}"
+            host = EnrichedHost(
+                raw=RawHostFacts(
+                    source=host.raw.source,
+                    host_id=hid,
+                    technical_name=host.raw.technical_name,
+                    display_name=host.raw.display_name,
+                ),
+                location=host.location,
+                city=host.city,
+                role=host.role,
+                segment=host.segment,
+                clients=host.clients,
+                networks=host.networks,
+                peers=host.peers,
+            )
+        seen.add(hid)
+        out.append(host)
+    return out
+
+
 def host_lists() -> st.SearchStrategy[list[EnrichedHost]]:
-    return st.lists(_enriched_host(), min_size=1, max_size=8)
+    return st.lists(_enriched_host(), min_size=1, max_size=8).map(_with_unique_host_ids)
 
 
 def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
