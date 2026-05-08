@@ -151,7 +151,12 @@ class InternetCloudsRule:
 
         if routers:
             wan_id = f"internet:{city}:wan"
-            _ensure_cloud(ctx, cloud_id=wan_id, parent_id=city_container_id, geometry_hint="right-edge")
+            _ensure_cloud(
+                ctx,
+                cloud_id=wan_id,
+                parent_id=city_container_id,
+                geometry_hint="right-edge",
+            )
             for r in routers:
                 self._add_link(ctx, r, wan_id, LabelPlacement.LINK_LINE)
 

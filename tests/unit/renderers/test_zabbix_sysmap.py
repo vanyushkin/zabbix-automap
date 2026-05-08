@@ -856,8 +856,13 @@ def test_leaf_selement_label_includes_macro_substituted_metric_template() -> Non
     rendered selement label gets the metric portion appended via
     Zabbix expression macros."""
     from unittest.mock import MagicMock
+
     from zabbix_automap.contracts import (
-        ElementVisual, Geometry, HierarchyNode, ItemRef, NodeType,
+        ElementVisual,
+        Geometry,
+        HierarchyNode,
+        ItemRef,
+        NodeType,
     )
     from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
@@ -878,22 +883,28 @@ def test_leaf_selement_label_includes_macro_substituted_metric_template() -> Non
     geom = Geometry(x=0, y=0, width=48, height=48)
 
     selement = rndr._leaf_selement(
-        selementid="1", node=node, geom=geom, visual=visual,
-        ox=0, oy=0, scale=1.0, icon_size=48,
+        selementid="1",
+        node=node,
+        geom=geom,
+        visual=visual,
+        ox=0,
+        oy=0,
+        scale=1.0,
+        icon_size=48,
     )
 
-    expected = (
-        "vm-x\n10.0.0.10\n"
-        "↑{?last(/vm-x/net.if.in[eth0])}\n"
-        "↓{?last(/vm-x/net.if.out[eth0])}"
-    )
+    expected = "vm-x\n10.0.0.10\n↑{?last(/vm-x/net.if.in[eth0])}\n↓{?last(/vm-x/net.if.out[eth0])}"
     assert selement["label"] == expected
 
 
 def test_leaf_selement_label_unchanged_when_no_metric_template() -> None:
     from unittest.mock import MagicMock
+
     from zabbix_automap.contracts import (
-        ElementVisual, Geometry, HierarchyNode, NodeType,
+        ElementVisual,
+        Geometry,
+        HierarchyNode,
+        NodeType,
     )
     from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
@@ -906,8 +917,14 @@ def test_leaf_selement_label_unchanged_when_no_metric_template() -> None:
     geom = Geometry(x=0, y=0, width=48, height=48)
 
     selement = rndr._leaf_selement(
-        selementid="1", node=node, geom=geom, visual=visual,
-        ox=0, oy=0, scale=1.0, icon_size=48,
+        selementid="1",
+        node=node,
+        geom=geom,
+        visual=visual,
+        ox=0,
+        oy=0,
+        scale=1.0,
+        icon_size=48,
     )
 
     assert selement["label"] == "vm-x\n10.0.0.10"

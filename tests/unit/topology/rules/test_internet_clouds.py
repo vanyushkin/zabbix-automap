@@ -147,8 +147,11 @@ def test_wan_cloud_carries_geometry_hint_right_edge() -> None:
     from tests.fixtures.enriched_hosts import build_enriched
 
     router = build_enriched(
-        host_id="1", technical_name="r", role="router",
-        location="L", city="Moscow",
+        host_id="1",
+        technical_name="r",
+        role="router",
+        location="L",
+        city="Moscow",
     )
     ctx = _city_tree("Moscow", [router])
 

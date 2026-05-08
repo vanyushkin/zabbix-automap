@@ -506,8 +506,16 @@ class Pipeline:
             if in_item is None or out_item is None:
                 new_enriched.append(h)
                 continue
-            in_ref = ItemRef(item_id=in_item.item_id, technical_host=h.raw.technical_name, key=in_key)
-            out_ref = ItemRef(item_id=out_item.item_id, technical_host=h.raw.technical_name, key=out_key)
+            in_ref = ItemRef(
+                item_id=in_item.item_id,
+                technical_host=h.raw.technical_name,
+                key=in_key,
+            )
+            out_ref = ItemRef(
+                item_id=out_item.item_id,
+                technical_host=h.raw.technical_name,
+                key=out_key,
+            )
             rf: ResolvedField[object] = ResolvedField[object](
                 value=(in_ref, out_ref),
                 source="zabbix.fetch_items",

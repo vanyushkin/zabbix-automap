@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
 from pydantic import BaseModel
 
@@ -227,17 +229,20 @@ def test_params_accepts_all_known_fields() -> None:
 
 def test_flatten_role_containers_attaches_router_to_city_directly() -> None:
     """Routers (role in flatten_role_containers) skip the role-level container."""
+    from tests.fixtures.enriched_hosts import build_enriched
     from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
     from zabbix_automap.topology.context import TopologyContext
     from zabbix_automap.topology.rules.initial_placement import (
         InitialPlacementParams,
         InitialPlacementRule,
     )
-    from tests.fixtures.enriched_hosts import build_enriched
 
     router = build_enriched(
-        host_id="1", technical_name="r-mos", role="router",
-        location="Russia", city="Moscow",
+        host_id="1",
+        technical_name="r-mos",
+        role="router",
+        location="Russia",
+        city="Moscow",
     )
     tree = TopologyTree(
         root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
@@ -262,23 +267,21 @@ def test_flatten_role_containers_attaches_router_to_city_directly() -> None:
 
 def test_gateway_role_uses_geometry_hint_right() -> None:
     """Gateway hosts get geometry_hint='right' (not 'bottom')."""
+    from tests.fixtures.enriched_hosts import build_enriched
     from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
     from zabbix_automap.topology.context import TopologyContext
     from zabbix_automap.topology.rules.initial_placement import (
         InitialPlacementParams,
         InitialPlacementRule,
     )
-    from tests.fixtures.enriched_hosts import build_enriched
 
-    def _walk(node: HierarchyNode):
+    def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
         yield node
         for c in node.children:
             yield from _walk(c)
 
     router = build_enriched(host_id="1", role="router", location="L", city="C")
-    tree = TopologyTree(
-        root=HierarchyNode(id="root", label="x", node_type=NodeType.CONTAINER)
-    )
+    tree = TopologyTree(root=HierarchyNode(id="root", label="x", node_type=NodeType.CONTAINER))
     ctx = TopologyContext(hosts=[router], tree=tree)
 
     InitialPlacementRule().execute(

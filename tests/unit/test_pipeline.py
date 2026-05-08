@@ -621,10 +621,10 @@ def test_pipeline_prefetches_wan_items_for_routers() -> None:
 def test_prefetch_host_traffic_items_populates_extras_for_vms() -> None:
     """Pipeline prefetches eth0 in/out items for vm/server/hypervisor hosts
     and stores ``(in_ref, out_ref)`` in ``extras['host_traffic_items']``."""
+    from tests.fixtures.monitoring import build_facts
     from zabbix_automap.contracts import EnrichedHost, HostItem, ResolvedField
     from zabbix_automap.pipeline import Pipeline
     from zabbix_automap.sources._testing import FakeMonitoringSource
-    from tests.fixtures.monitoring import build_facts
 
     raw = build_facts(
         host_id="1",
@@ -661,10 +661,10 @@ def test_prefetch_host_traffic_items_populates_extras_for_vms() -> None:
 
 def test_prefetch_host_traffic_items_skips_routers() -> None:
     """Routers already get refs via ``_prefetch_wan_items`` — must not double-stamp."""
+    from tests.fixtures.monitoring import build_facts
     from zabbix_automap.contracts import EnrichedHost, ResolvedField
     from zabbix_automap.pipeline import Pipeline
     from zabbix_automap.sources._testing import FakeMonitoringSource
-    from tests.fixtures.monitoring import build_facts
 
     raw = build_facts(host_id="1", technical_name="r-x")
     router = EnrichedHost(

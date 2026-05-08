@@ -18,6 +18,10 @@ from zabbix_automap.topology.rules.dedicated_servers import (
     DedicatedServersParams,
     DedicatedServersRule,
 )
+from zabbix_automap.topology.rules.host_metric_stamping import (
+    HostMetricStampingParams,
+    HostMetricStampingRule,
+)
 from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
     HypervisorSubnetSubblocksParams,
     HypervisorSubnetSubblocksRule,
@@ -37,10 +41,6 @@ from zabbix_automap.topology.rules.internet_peer_links import (
 from zabbix_automap.topology.rules.localnet_placement import (
     LocalnetPlacementParams,
     LocalnetPlacementRule,
-)
-from zabbix_automap.topology.rules.host_metric_stamping import (
-    HostMetricStampingParams,
-    HostMetricStampingRule,
 )
 from zabbix_automap.topology.rules.metric_stamping import (
     MetricStampingParams,

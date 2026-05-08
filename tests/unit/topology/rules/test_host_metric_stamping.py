@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from tests.fixtures.monitoring import build_facts
 from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
@@ -15,7 +16,6 @@ from zabbix_automap.topology.rules.host_metric_stamping import (
     HostMetricStampingParams,
     HostMetricStampingRule,
 )
-from tests.fixtures.monitoring import build_facts
 
 
 def _ctx_with_vm_to_localnet_link() -> TopologyContext:

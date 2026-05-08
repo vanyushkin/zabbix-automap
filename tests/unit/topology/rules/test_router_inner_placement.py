@@ -80,7 +80,8 @@ def test_moves_router_into_unique_subnet_container() -> None:
     )
     ctx = _setup_with_prior_rules([router, vm])
 
-    # Sanity: router started in /Russia/Moscow (flattened — no role container), VM in subnet sub-container.
+    # Sanity: router started in /Russia/Moscow (flattened — no role container);
+    # VM lives in subnet sub-container.
     router_node_id = "host:100"
     parent_before = ctx.parent_of(router_node_id)
     assert parent_before is not None
