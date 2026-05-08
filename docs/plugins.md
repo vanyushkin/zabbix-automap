@@ -564,7 +564,7 @@ items present to verify the audit-safety guarantee.
 |---|---|---|
 | `MonitoringSource` | `SOURCES` | `src/zabbix_automap/sources/__init__.py` |
 | `MetadataSource` | `METADATA_SOURCES` | `src/zabbix_automap/enrichment/sources/__init__.py` |
-| `TopologyRule` | `RULES` (+ `_PARAMS_FOR` in `pipeline.py`) | `src/zabbix_automap/topology/rules/__init__.py` |
+| `TopologyRule` | `RULES: dict[str, RuleSpec]` (`RuleSpec` carries both `rule_cls` and `params_cls`) | `src/zabbix_automap/topology/rules/__init__.py` |
 | `MapRenderer` | `RENDERERS` | `src/zabbix_automap/renderers/__init__.py` |
 | `PrimitiveFactory` | `FACTORIES` | `src/zabbix_automap/generator/factories/__init__.py` |
 
@@ -572,3 +572,50 @@ A `LayoutAlgorithm` Protocol exists at `src/zabbix_automap/layout/base.py` but
 has no central registry yet — `AdaptiveLayoutAlgorithm` is the only built-in.
 Custom layout algorithms can be wired via `Pipeline` extension or by editing
 `pipeline.py::run` directly until a registry is added.
+
+## Declarative rules
+
+For simple groupings that do not warrant a new Python rule file, the
+`declarative` rule type lets users add custom topology behaviour from YAML.
+
+### Example
+
+```yaml
+topology:
+  rules:
+    - rule: declarative
+      params:
+        name: "ha_pair"
+        priority: 150
+        match:
+          role: "router"
+          tag: {ha_pair: "true"}
+        action:
+          group_by: "tag.ha_pair_id"
+          create_container:
+            label_template: "HA Pair: ${group_value}"
+```
+
+### Supported fields
+
+#### `match`
+
+| Key | Type | Notes |
+|---|---|---|
+| `role` | `string | null` | Matches `host.role.value`. |
+| `tag` | `dict[str, str] | null` | All entries must hold (logical AND). Multi-tag matching is one pair per rule in v1. |
+
+#### `action`
+
+| Key | Type | Notes |
+|---|---|---|
+| `group_by` | `string` | One of: `"location"`, `"city"`, `"role"`, `"segment"`, `"tag.<key>"`, `"extras.<key>"`. |
+| `create_container.label_template` | `string` | `string.Template` with `${group_value}` plus any defined semantic field on the matched host (`${location}`, `${city}`, `${role}`, `${segment}`). Unknown placeholders pass through unchanged via `safe_substitute`. |
+
+### Limitations (v1)
+
+- No link actions — declarative rules can only create containers and move hosts.
+- No multi-tag matching — only one `tag: {key: value}` pair per match clause.
+- No predicate functions — only equality matches on role/tag/group_by.
+
+For richer behaviour, write a Python rule and register it in `RULES`.
