@@ -421,6 +421,6 @@ class ZabbixSysmapRenderer:
             supports_dynamic_metrics=True,
             supports_explicit_layout=True,
             font_char_px=5,
-            label_below_icon_px=36,
+            label_below_icon_px=64,
             container_label_px=20,
         )

@@ -199,7 +199,7 @@ def test_capabilities_declares_zabbix_features() -> None:
     assert caps.supports_macros_in_labels is True
     assert caps.max_elements_per_map == 500
     assert caps.font_char_px == 5
-    assert caps.label_below_icon_px == 36
+    assert caps.label_below_icon_px == 64
     assert caps.container_label_px == 20
 
 
