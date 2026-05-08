@@ -267,6 +267,94 @@ class TestServerGroupRoundTrip:
         hosts = [n for n in _walk_tree(tree.root) if n.node_type == NodeType.HOST]
         assert len(hosts) == 5
 
+    def test_public_servers_attach_to_edge_cloud(self) -> None:
+        """addressing=public (default) → servers link to internet:<city>:edge.
+
+        The factory sets ``inventory["type"] = primitive.role`` which the
+        enrichment pipeline resolves as the host ``role``.  ``InternetCloudsRule``
+        requires ``role == "server"`` (its ``server_role`` param default) before
+        it checks the ``automap.addressing`` tag, so the primitive role must be
+        ``"server"`` for the `:edge` link to be created.
+        """
+        spec = TopologySpec(
+            clients=[
+                ClientSpec(
+                    name="t",
+                    cities=[
+                        CitySpec(
+                            location="Russia",
+                            city="Moscow",
+                            blocks=[
+                                ServerGroupPrimitive(count=3, role="server", addressing="public"),
+                            ],
+                        ),
+                    ],
+                )
+            ]
+        )
+        tree = _round_trip(spec)
+        edge_links = [link for link in tree.links if link.target_id == "internet:Moscow:edge"]
+        assert len(edge_links) == 3
+
+    def test_private_servers_do_not_attach_to_edge_cloud(self) -> None:
+        """addressing=private → no link to :edge cloud."""
+        spec = TopologySpec(
+            clients=[
+                ClientSpec(
+                    name="t",
+                    cities=[
+                        CitySpec(
+                            location="Russia",
+                            city="Moscow",
+                            blocks=[
+                                ServerGroupPrimitive(count=2, role="rack", addressing="private"),
+                            ],
+                        ),
+                    ],
+                )
+            ]
+        )
+        tree = _round_trip(spec)
+        edge_links = [link for link in tree.links if link.target_id == "internet:Moscow:edge"]
+        assert edge_links == []
+
+    def test_public_with_vpn_localnet_creates_dashed_links(self) -> None:
+        """vpn_localnet=<subnet> → dashed VPN link per server to the localnet cloud.
+
+        The hypervisor cluster (mode=small, vms_per_subnet=2) creates VMs on
+        subnet ``10.0.0.0/24`` (via ``_subnet_for(0)``). ``LocalnetPlacementRule``
+        materialises a LOCALNET cloud with ``extra["subnet"] == "10.0.0.0/24"``
+        inside that subnet container.  Pointing ``vpn_localnet`` at the same CIDR
+        ensures ``VpnLocalnetLinksRule`` resolves the target and stamps
+        ``"vpn_localnet_links"`` on each resulting link.
+        """
+        spec = TopologySpec(
+            clients=[
+                ClientSpec(
+                    name="t",
+                    cities=[
+                        CitySpec(
+                            location="Russia",
+                            city="Moscow",
+                            blocks=[
+                                RouterPrimitive(),
+                                HypervisorClusterPrimitive(mode="small", vms_per_subnet=2),
+                                ServerGroupPrimitive(
+                                    count=2,
+                                    role="app",
+                                    addressing="public",
+                                    vpn_localnet="10.0.0.0/24",
+                                ),
+                            ],
+                        ),
+                    ],
+                )
+            ]
+        )
+        tree = _round_trip(spec)
+        vpn_links = [link for link in tree.links if "vpn_localnet_links" in link.applied_rules]
+        assert len(vpn_links) == 2
+
 
 class TestHypervisorClusterRoundTrip:
     def test_small_mode_yields_one_hyp_plus_n_vms(self) -> None:
