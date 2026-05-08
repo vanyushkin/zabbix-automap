@@ -9,8 +9,8 @@ The translation is flat: every container in the tree (except the synthetic
 root) becomes a ``SHAPE_RECT`` shape, every leaf node (host, gateway,
 internet, localnet, reference) becomes a ``selement``. ``RenderPolicy``
 stores icon names (e.g. ``"Server"``) on each ``ElementVisual``; this
-adapter resolves those names to Zabbix imageids via ``image.get`` and
-caches per (name, size) pair.
+adapter resolves those names to Zabbix imageids via a single ``image.get``
+prefetch performed at construction time.
 """
 
 from __future__ import annotations
@@ -70,7 +70,14 @@ class ZabbixSysmapRenderer:
         self._zapi = zapi
         self._name_prefix = automap_name_prefix
         self._marker = automap_description_marker
-        self._icon_cache: dict[tuple[str, int], str] = {}
+        self._image_index: dict[str, str] = self._prefetch_images()
+
+    def _prefetch_images(self) -> dict[str, str]:
+        """Fetch every icon image once, keyed by image name."""
+        images: list[dict[str, Any]] = self._zapi.image.get(
+            filter={"imagetype": 1}, output=["imageid", "name"]
+        )
+        return {str(img["name"]): str(img["imageid"]) for img in images}
 
     def render(self, plan: RenderPlan) -> RenderedMap:
         if not plan.descriptor.name.startswith(self._name_prefix):
@@ -290,26 +297,15 @@ class ZabbixSysmapRenderer:
         return visual.label_text
 
     def _resolve_icon(self, icon_name: str, size: int) -> str:
-        """Return the Zabbix imageid for an icon name, cached per (name, size).
+        """Return the Zabbix imageid for an icon name (cache built at init).
 
-        Zabbix's stock image library names sized icons as ``<base>_(<size>)``
-        (e.g. ``Server_(48)``). We try the sized form first, then the bare
-        name. If neither exists, log a warning and fall back to a known-good
-        imageid so the map still renders.
+        Tries ``<icon_name>_(<size>)`` first, then the bare name, then a
+        last-resort fallback imageid. The fallback case logs a warning so
+        operators can correct the icon library.
         """
-        cache_key = (icon_name, size)
-        cached = self._icon_cache.get(cache_key)
-        if cached is not None:
-            return cached
-
         for candidate in (f"{icon_name}_({size})", icon_name):
-            images: list[dict[str, Any]] = self._zapi.image.get(
-                filter={"name": candidate, "imagetype": 1},
-                output=["imageid"],
-            )
-            if images:
-                imageid = str(images[0]["imageid"])
-                self._icon_cache[cache_key] = imageid
+            imageid = self._image_index.get(candidate)
+            if imageid is not None:
                 return imageid
 
         logger.warning(
@@ -318,7 +314,6 @@ class ZabbixSysmapRenderer:
             size,
             _ICON_FALLBACK_IMAGEID,
         )
-        self._icon_cache[cache_key] = _ICON_FALLBACK_IMAGEID
         return _ICON_FALLBACK_IMAGEID
 
     # ------------------------------------------------------------------

@@ -39,9 +39,22 @@ from zabbix_automap.renderers.zabbix_sysmap import (
 
 
 def _zapi_with_image(image_id: str = "55") -> MagicMock:
-    """A MagicMock ZabbixAPI that returns a single image for image.get."""
+    """A MagicMock ZabbixAPI that returns a single image for image.get.
+
+    The image is registered under both the bare name ``Server`` and the
+    sized form ``Server_(48)`` / ``Cloud`` / ``Router`` so the prefetch
+    index covers the icon names used in tests below.
+    """
     zapi = MagicMock()
-    zapi.image.get.return_value = [{"imageid": image_id}]
+    zapi.image.get.return_value = [
+        {"imageid": image_id, "name": "Server"},
+        {"imageid": image_id, "name": "Server_(48)"},
+        {"imageid": image_id, "name": "Server_(24)"},
+        {"imageid": image_id, "name": "Cloud"},
+        {"imageid": image_id, "name": "Cloud_(48)"},
+        {"imageid": image_id, "name": "Router"},
+        {"imageid": image_id, "name": "Router_(48)"},
+    ]
     zapi.map.get.return_value = []
     zapi.map.create.return_value = {"sysmapids": ["1"]}
     return zapi
@@ -531,9 +544,12 @@ def test_scaling_is_applied_to_coordinates() -> None:
 
 
 def test_icon_resolution_uses_sized_form_first() -> None:
-    """Renderer queries 'Server_(48)' before bare 'Server'."""
+    """Renderer prefers 'Server_(48)' over bare 'Server' from the prefetched index."""
     zapi = MagicMock()
-    zapi.image.get.return_value = [{"imageid": "200"}]
+    zapi.image.get.return_value = [
+        {"imageid": "100", "name": "Server"},
+        {"imageid": "200", "name": "Server_(48)"},
+    ]
     zapi.map.get.return_value = []
     zapi.map.create.return_value = {"sysmapids": ["1"]}
     renderer = ZabbixSysmapRenderer(zapi=zapi)
@@ -546,15 +562,14 @@ def test_icon_resolution_uses_sized_form_first() -> None:
     )
     renderer.render(plan)
 
-    # First call must have queried the sized form.
-    first_call = zapi.image.get.call_args_list[0]
-    assert first_call.kwargs["filter"]["name"] == "Server_(48)"
+    payload = _capture_payload(zapi)
+    assert payload["selements"][0]["iconid_off"] == "200"
 
 
 def test_icon_resolution_falls_back_to_bare_name_when_sized_missing() -> None:
     zapi = MagicMock()
-    # First lookup (sized) returns nothing; second (bare) returns an imageid.
-    zapi.image.get.side_effect = [[], [{"imageid": "300"}]]
+    # Only the bare name is in the icon library.
+    zapi.image.get.return_value = [{"imageid": "300", "name": "Server"}]
     zapi.map.get.return_value = []
     zapi.map.create.return_value = {"sysmapids": ["1"]}
     renderer = ZabbixSysmapRenderer(zapi=zapi)
@@ -603,7 +618,7 @@ def test_icon_resolution_caches_repeat_lookups() -> None:
     )
     renderer.render(plan)
 
-    # Two hosts but same icon name+size → image.get called only once.
+    # Prefetch happens once at construction; rendering does not re-hit the API.
     assert zapi.image.get.call_count == 1
 
 
@@ -741,3 +756,33 @@ class TestNoSkippedLeaf:
         renderer = ZabbixSysmapRenderer(zapi=zapi)
         with pytest.raises(RenderError, match="did not populate visual"):
             renderer._build_payload(plan)
+
+
+class TestImagePrefetch:
+    def test_prefetch_runs_once_at_init(self) -> None:
+        zapi = MagicMock()
+        zapi.image.get.return_value = [
+            {"imageid": "100", "name": "Server"},
+            {"imageid": "101", "name": "Server_(48)"},
+            {"imageid": "200", "name": "Router"},
+        ]
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        assert zapi.image.get.call_count == 1
+        renderer._resolve_icon("Server", 48)
+        renderer._resolve_icon("Router", 48)
+        renderer._resolve_icon("Server", 48)
+        assert zapi.image.get.call_count == 1
+
+    def test_resolve_icon_uses_size_specific_then_bare_then_fallback(self) -> None:
+        from zabbix_automap.renderers.zabbix_sysmap import _ICON_FALLBACK_IMAGEID
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = [
+            {"imageid": "1", "name": "Server"},
+            {"imageid": "2", "name": "Server_(48)"},
+            {"imageid": "3", "name": "Router_(24)"},
+        ]
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        assert renderer._resolve_icon("Server", 48) == "2"
+        assert renderer._resolve_icon("Server", 24) == "1"
+        assert renderer._resolve_icon("Missing", 48) == _ICON_FALLBACK_IMAGEID
