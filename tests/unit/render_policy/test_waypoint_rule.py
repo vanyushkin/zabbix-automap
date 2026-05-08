@@ -73,4 +73,4 @@ def test_waypoint_metric_template_only_with_refs() -> None:
     plan_no = policy.build_plan(_layout_with_waypoint(label_text="x", with_metrics=False), "m")
     assert plan_no.element_visuals["wp:1"].metric_template == ""
     plan_yes = policy.build_plan(_layout_with_waypoint(label_text="x", with_metrics=True), "m")
-    assert plan_yes.element_visuals["wp:1"].metric_template == "↑${in}\n↓${out}"
+    assert plan_yes.element_visuals["wp:1"].metric_template == "↑${in} ↓${out}"

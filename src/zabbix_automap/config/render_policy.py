@@ -9,9 +9,31 @@ translates a ``LayoutResult`` into a ``RenderPlan``.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
 
 from zabbix_automap.contracts import LabelPlacement, NodeType
+
+# (label_template, metric_template) per compaction mode for HOST elements.
+# full:    4 lines total — 2-line label ("${name}\n${ip}") + 2-line metric
+# compact: 2 lines total — 1-line label + 1-line metric (in/out on same line)
+# minimal: 1 line  total — name only, no metric
+_HOST_LABEL_BY_COMPACTION: dict[str, tuple[str, str]] = {
+    "full": ("${name}\n${ip}", "↑${in}\n↓${out}"),
+    "compact": ("${name}", "↑${in} ↓${out}"),
+    "minimal": ("${name}", ""),
+}
+
+# (label_template, metric_template) per compaction mode for WAYPOINT elements.
+# full:    2 lines — label_text + single-line in/out metric
+# compact: 2 lines — empty label, two-line in/out metric
+# minimal: 1 line  — label_text only, no metric
+_WAYPOINT_LABEL_BY_COMPACTION: dict[str, tuple[str, str]] = {
+    "full": ("${label_text}", "↑${in} ↓${out}"),
+    "compact": ("", "↑${in}\n↓${out}"),
+    "minimal": ("${label_text}", ""),
+}
 
 
 class ElementVisualSpec(BaseModel):
@@ -88,23 +110,25 @@ def _default_icons() -> IconConfig:
     )
 
 
-def _default_element_rules() -> list[ElementRule]:
+def _default_element_rules(compaction: str = "full") -> list[ElementRule]:
+    host_label, host_metric = _HOST_LABEL_BY_COMPACTION[compaction]
+    wp_label, wp_metric = _WAYPOINT_LABEL_BY_COMPACTION[compaction]
     return [
         ElementRule(
             name="waypoint",
             match_node_type=NodeType.WAYPOINT,
             visual=ElementVisualSpec(
                 icon_id="Automap_Waypoint",
-                label_template="${label_text}",
-                metric_template="↑${in}\n↓${out}",
+                label_template=wp_label,
+                metric_template=wp_metric,
             ),
         ),
         ElementRule(
             name="host_with_ip",
             match_node_type=NodeType.HOST,
             visual=ElementVisualSpec(
-                label_template="${name}\n${ip}",
-                metric_template="↑${in}\n↓${out}",
+                label_template=host_label,
+                metric_template=host_metric,
             ),
         ),
         ElementRule(
@@ -187,6 +211,35 @@ class RenderPolicyConfig(BaseModel):
 
     automap_marker: str = "[automap-managed]"
     icons: IconConfig = Field(default_factory=_default_icons)
-    element_rules: list[ElementRule] = Field(default_factory=_default_element_rules)
+    label_compaction: Literal["full", "compact", "minimal"] = Field(
+        default="full",
+        description=(
+            "Controls element label density. "
+            "'full' (default): host shows name+IP+metrics (4 lines); "
+            "'compact': drops IP, keeps metrics (2 lines); "
+            "'minimal': name only (1 line). "
+            "Waypoint labels follow a corresponding matrix."
+        ),
+    )
+    element_rules: list[ElementRule] = Field(
+        default_factory=lambda: _default_element_rules("full"),
+    )
     link_rules: list[LinkRule] = Field(default_factory=_default_link_rules)
     default_label_template: str = "${label}"
+
+    @model_validator(mode="after")
+    def _apply_compaction_to_default_rules(self) -> RenderPolicyConfig:
+        """Regenerate element rules when compaction differs from 'full'.
+
+        Pydantic builds ``element_rules`` from the default factory before
+        ``label_compaction`` is known, so the validator runs after the full
+        model is constructed and replaces the default rules when needed.
+        Only fires when the caller has NOT supplied explicit ``element_rules``
+        (i.e. the value still matches the 'full' defaults).
+        """
+        if self.label_compaction == "full":
+            return self
+        full_defaults = _default_element_rules("full")
+        if self.element_rules == full_defaults:
+            self.element_rules = _default_element_rules(self.label_compaction)
+        return self
