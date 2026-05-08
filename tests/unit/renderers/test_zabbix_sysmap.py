@@ -758,6 +758,39 @@ class TestNoSkippedLeaf:
             renderer._build_payload(plan)
 
 
+class TestCleanupAndPredicate:
+    def test_cleanup_requires_both_prefix_and_marker(self) -> None:
+        zapi = MagicMock()
+        zapi.image.get.return_value = []
+        zapi.map.get.return_value = [
+            {
+                "sysmapid": "1",
+                "name": "automap-foo",
+                "description": "[automap-managed]",
+            },  # both — DELETE
+            {
+                "sysmapid": "2",
+                "name": "automap-bar",
+                "description": "user-edited",
+            },  # prefix only — SKIP
+            {
+                "sysmapid": "3",
+                "name": "renamed-foo",
+                "description": "[automap-managed]",
+            },  # marker only — SKIP
+            {
+                "sysmapid": "4",
+                "name": "user-foo",
+                "description": "user-stuff",
+            },  # neither — SKIP
+        ]
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        report = renderer.cleanup("[automap-managed]")
+        assert report.removed_maps == ["automap-foo"]
+        # Verify only one delete was issued.
+        zapi.map.delete.assert_called_once_with("1")
+
+
 class TestUpsertRace:
     def test_upsert_falls_through_to_create_when_map_vanishes(self) -> None:
         from zabbix_utils.exceptions import APIRequestError

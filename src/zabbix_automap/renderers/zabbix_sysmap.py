@@ -329,6 +329,14 @@ class ZabbixSysmapRenderer:
     # ------------------------------------------------------------------
 
     def cleanup(self, marker: str) -> CleanupReport:
+        """Delete every map carrying *both* the configured name prefix *and* the marker.
+
+        The predicate is a strict AND: a map must satisfy ``name.startswith(prefix)``
+        *and* contain ``marker`` in its description before it is eligible for
+        deletion. Renaming a generated map (so it no longer carries the prefix)
+        therefore opts the map out of automated cleanup, even if the description
+        marker is still present — operator-renamed maps are preserved.
+        """
         all_maps: list[dict[str, Any]] = self._zapi.map.get(
             output=["sysmapid", "name", "description"]
         )
@@ -339,7 +347,7 @@ class ZabbixSysmapRenderer:
         for m in all_maps:
             name = str(m.get("name", ""))
             description = str(m.get("description", ""))
-            if not (name.startswith(self._name_prefix) or marker in description):
+            if not (name.startswith(self._name_prefix) and marker in description):
                 continue
             try:
                 self._zapi.map.delete(str(m["sysmapid"]))
