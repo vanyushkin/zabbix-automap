@@ -34,7 +34,7 @@ from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
 from zabbix_automap.pipeline import Pipeline
 from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
-_ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8080")
+_ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8081")
 _ZABBIX_USER = os.getenv("ZABBIX_USER", "Admin")
 _ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 
