@@ -8,6 +8,7 @@ dependency injection.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from typing import Literal
 
 import pytest
 from zabbix_utils.exceptions import APIRequestError
@@ -749,3 +750,57 @@ def test_prefetch_vpn_traffic_items_skips_non_vpn_hosts() -> None:
     out = Pipeline._prefetch_vpn_traffic_items([vm], src)
 
     assert "vpn_traffic_items" not in out[0].extras
+
+
+class TestLayoutAndRouterFor:
+    """Strategy selection per map scope (admin / client / unscoped)."""
+
+    @staticmethod
+    def _make_pipeline(
+        *, unscoped_routing: Literal["lane_track", "gap_fill"] = "lane_track"
+    ) -> Pipeline:
+        cfg = _build_app_config(
+            output=OutputConfig(
+                per_client_maps=True,
+                admin_overview=True,
+                unscoped_map=True,
+                unscoped_routing=unscoped_routing,
+            )
+        )
+        return Pipeline(
+            cfg,
+            source=FakeMonitoringSource(hosts=[]),
+            renderer=CapturingMapRenderer(),
+        )
+
+    def test_admin_uses_lane_track_with_reserved_layout(self) -> None:
+        from zabbix_automap.routing.lane_track import LaneTrackStrategy
+
+        pipeline = self._make_pipeline()
+        layout, router = pipeline._layout_and_router_for("admin")
+        assert isinstance(router, LaneTrackStrategy)
+        assert layout._lane_strategy == "reserved"
+
+    def test_per_client_uses_gap_fill_with_dense_layout(self) -> None:
+        from zabbix_automap.routing.gap_fill import GapFillStrategy
+
+        pipeline = self._make_pipeline()
+        layout, router = pipeline._layout_and_router_for("client")
+        assert isinstance(router, GapFillStrategy)
+        assert layout._lane_strategy == "dense"
+
+    def test_unscoped_default_lane_track(self) -> None:
+        from zabbix_automap.routing.lane_track import LaneTrackStrategy
+
+        pipeline = self._make_pipeline(unscoped_routing="lane_track")
+        layout, router = pipeline._layout_and_router_for("unscoped")
+        assert isinstance(router, LaneTrackStrategy)
+        assert layout._lane_strategy == "reserved"
+
+    def test_unscoped_overridden_to_gap_fill(self) -> None:
+        from zabbix_automap.routing.gap_fill import GapFillStrategy
+
+        pipeline = self._make_pipeline(unscoped_routing="gap_fill")
+        layout, router = pipeline._layout_and_router_for("unscoped")
+        assert isinstance(router, GapFillStrategy)
+        assert layout._lane_strategy == "reserved"

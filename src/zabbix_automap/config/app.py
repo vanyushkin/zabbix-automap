@@ -6,6 +6,8 @@ consumes AppConfig to wire all subsystems.
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, Field, model_validator
 
 from zabbix_automap.config.enrichment import EnrichmentConfig
@@ -83,11 +85,16 @@ class OutputConfig(BaseModel):
     - ``per_client_maps``: one map per discovered client (multi-tenant view).
     - ``admin_overview``: one combined map with every host.
     - ``unscoped_map``: a single global "all hosts" map (legacy parity).
+
+    ``unscoped_routing`` selects the EdgeRouter strategy used for the
+    unscoped map only (admin always uses ``lane_track``; per-client always
+    uses ``gap_fill``).
     """
 
     per_client_maps: bool = True
     admin_overview: bool = True
     unscoped_map: bool = False
+    unscoped_routing: Literal["lane_track", "gap_fill"] = "lane_track"
 
 
 class AppConfig(BaseModel):

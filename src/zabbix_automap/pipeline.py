@@ -80,6 +80,9 @@ from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.render_policy.policy import RenderPolicy
 from zabbix_automap.renderers import MapRenderer
 from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRenderer
+from zabbix_automap.routing.base import EdgeRouter
+from zabbix_automap.routing.gap_fill import GapFillStrategy
+from zabbix_automap.routing.lane_track import LaneTrackStrategy
 from zabbix_automap.sources import MonitoringSource
 from zabbix_automap.sources.base import HostQuery
 from zabbix_automap.sources.host_traffic_items import resolve_host_traffic_item_keys
@@ -333,8 +336,13 @@ class Pipeline:
 
     def _render_targets(
         self, enriched: list[EnrichedHost]
-    ) -> Iterator[tuple[str, list[EnrichedHost], str]]:
-        """Yield ``(label, host_subset, map_name)`` for each configured map output."""
+    ) -> Iterator[tuple[str, list[EnrichedHost], str, str]]:
+        """Yield ``(label, host_subset, map_name, scope)`` for each configured map output.
+
+        ``scope`` is one of ``"client"``, ``"admin"``, ``"unscoped"`` and
+        drives the per-scope (LayoutAlgorithm, EdgeRouter) selection in
+        :meth:`_layout_and_router_for`.
+        """
         prefix = self._config.renderer.automap_name_prefix
         if self._config.output.per_client_maps:
             for client in sorted(ClientScope.discover_clients(enriched)):
@@ -342,11 +350,32 @@ class Pipeline:
                     f"client={client}",
                     ClientScope.filter_for_client(enriched, client),
                     f"{prefix}{client}",
+                    "client",
                 )
         if self._config.output.admin_overview:
-            yield "admin", enriched, f"{prefix}admin-overview"
+            yield "admin", enriched, f"{prefix}admin-overview", "admin"
         if self._config.output.unscoped_map:
-            yield "unscoped", enriched, f"{prefix}global"
+            yield "unscoped", enriched, f"{prefix}global", "unscoped"
+
+    def _layout_and_router_for(self, scope: str) -> tuple[AdaptiveLayoutAlgorithm, EdgeRouter]:
+        """Pick (layout, router) pair based on map scope.
+
+        - ``admin``: reserved-lane layout + lane_track routing.
+        - ``client``: dense layout + gap_fill routing.
+        - ``unscoped``: reserved-lane layout; router follows
+          :attr:`OutputConfig.unscoped_routing` (default ``lane_track``).
+        """
+        if scope == "client":
+            return AdaptiveLayoutAlgorithm(lane_strategy="dense"), GapFillStrategy()
+        if scope == "unscoped":
+            layout = AdaptiveLayoutAlgorithm(lane_strategy="reserved")
+            router_strategy = self._config.output.unscoped_routing
+            router: EdgeRouter = (
+                LaneTrackStrategy() if router_strategy == "lane_track" else GapFillStrategy()
+            )
+            return layout, router
+        # admin (default)
+        return AdaptiveLayoutAlgorithm(lane_strategy="reserved"), LaneTrackStrategy()
 
     def run(self) -> PipelineRunReport:
         """Fetch hosts, enrich, render every configured map.
@@ -360,7 +389,6 @@ class Pipeline:
         renderer = self._build_renderer()
         enricher = self._build_enrichment_pipeline()
         engine = self._build_topology_engine()
-        layout = AdaptiveLayoutAlgorithm()
         policy = RenderPolicy(self._config.render_policy, capabilities=renderer.capabilities())
 
         raw = source.fetch_hosts(HostQuery())
@@ -373,13 +401,15 @@ class Pipeline:
         rendered: list[RenderedMap] = []
         errors: list[str] = []
 
-        for label, host_subset, map_name in self._render_targets(enriched):
+        for label, host_subset, map_name, scope in self._render_targets(enriched):
+            layout, router = self._layout_and_router_for(scope)
             self._safe_render(
                 label=label,
                 hosts=host_subset,
                 map_name=map_name,
                 engine=engine,
                 layout=layout,
+                router=router,
                 policy=policy,
                 renderer=renderer,
                 rendered=rendered,
@@ -673,6 +703,7 @@ class Pipeline:
         map_name: str,
         engine: TopologyEngine,
         layout: AdaptiveLayoutAlgorithm,
+        router: EdgeRouter,
         policy: RenderPolicy,
         renderer: MapRenderer,
         rendered: list[RenderedMap],
@@ -683,6 +714,7 @@ class Pipeline:
                 hosts,
                 engine=engine,
                 layout=layout,
+                router=router,
                 policy=policy,
                 renderer=renderer,
                 map_name=map_name,
@@ -701,12 +733,14 @@ class Pipeline:
         *,
         engine: TopologyEngine,
         layout: AdaptiveLayoutAlgorithm,
+        router: EdgeRouter,
         policy: RenderPolicy,
         renderer: MapRenderer,
         map_name: str,
     ) -> tuple[RenderedMap, list[str]]:
         report = engine.build(hosts)
         layout_result = layout.compute(report.tree, capabilities=renderer.capabilities())
+        layout_result = router.route(layout_result)
         plan = policy.build_plan(layout_result, map_name=map_name)
         rendered = renderer.render(plan)
         rule_errors = [f"rule {f.rule_name}: {f.message}" for f in report.rule_failures]
