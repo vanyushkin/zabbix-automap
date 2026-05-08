@@ -29,6 +29,7 @@ class ElementRule(BaseModel):
     name: str
     match_node_type: NodeType | None = None
     match_role: str | None = None
+    match_node_metadata_kind: str | None = None
     match_tag_key: str | None = None
     match_tag_value: str | None = None
     visual: ElementVisualSpec

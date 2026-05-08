@@ -19,12 +19,13 @@ from zabbix_automap.contracts import (
 
 @dataclass(frozen=True)
 class ElementMatcher:
-    """Matches a HierarchyNode by node_type, role, and/or tag."""
+    """Matches a HierarchyNode by node_type, role, kind, and/or tag."""
 
     node_type: NodeType | None = None
-    role: str | None = None  # match if metadata.host.role.value == role
+    role: str | None = None
+    kind: str | None = None
     tag_key: str | None = None
-    tag_value: str | None = None  # combined with tag_key — both must be set together to filter
+    tag_value: str | None = None
 
     def matches(self, node: HierarchyNode) -> bool:
         if self.node_type is not None and node.node_type != self.node_type:
@@ -33,6 +34,8 @@ class ElementMatcher:
             host = node.metadata.host
             if host is None or host.role is None or host.role.value != self.role:
                 return False
+        if self.kind is not None and node.metadata.kind != self.kind:
+            return False
         if self.tag_key is not None:
             host = node.metadata.host
             if host is None:

@@ -150,6 +150,7 @@ class RenderPolicy:
             matcher = ElementMatcher(
                 node_type=rule.match_node_type,
                 role=rule.match_role,
+                kind=rule.match_node_metadata_kind,
                 tag_key=rule.match_tag_key,
                 tag_value=rule.match_tag_value,
             )
