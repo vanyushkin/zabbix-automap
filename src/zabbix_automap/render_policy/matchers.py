@@ -30,24 +30,26 @@ class ElementMatcher:
     def matches(self, node: HierarchyNode) -> bool:
         if self.node_type is not None and node.node_type != self.node_type:
             return False
-        if self.role is not None:
-            host = node.metadata.host
-            if host is None or host.role is None or host.role.value != self.role:
-                return False
         if self.kind is not None and node.metadata.kind != self.kind:
             return False
-        if self.tag_key is not None:
-            host = node.metadata.host
-            if host is None:
-                return False
-            values = host.raw.tags.get(self.tag_key, [])
-            if self.tag_value is not None:
-                if self.tag_value not in values:
-                    return False
-            else:
-                if not values:
-                    return False
-        return True
+        if self.role is not None and not self._role_match(node, self.role):
+            return False
+        return self.tag_key is None or self._tag_match(node, self.tag_key, self.tag_value)
+
+    @staticmethod
+    def _role_match(node: HierarchyNode, role: str) -> bool:
+        host = node.metadata.host
+        return host is not None and host.role is not None and host.role.value == role
+
+    @staticmethod
+    def _tag_match(node: HierarchyNode, key: str, value: str | None) -> bool:
+        host = node.metadata.host
+        if host is None:
+            return False
+        values = host.raw.tags.get(key, [])
+        if value is not None:
+            return value in values
+        return bool(values)
 
 
 @dataclass(frozen=True)
