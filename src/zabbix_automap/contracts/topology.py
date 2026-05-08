@@ -40,7 +40,9 @@ class NodeMetadata:
     ``"router_localnet"``) used by downstream rules to disambiguate
     structurally-similar nodes without parsing labels. ``extra`` is a
     string-only typed bag for rule-defined metadata (e.g. ``{"subnet":
-    "10.0.0.0/24"}``).
+    "10.0.0.0/24"}``). ``host_metrics`` carries ``ItemRef`` pairs that
+    ``host_metric_stamping`` lifts off NODE-placement links and that the
+    render policy materialises into icon-label macros.
     """
 
     host: EnrichedHost | None = None
@@ -49,6 +51,7 @@ class NodeMetadata:
     kind: str | None = None
     extra: dict[str, str] = field(default_factory=dict)
     geometry_hint: str | None = None
+    host_metrics: dict[str, ItemRef] = field(default_factory=dict)
 
 
 @dataclass

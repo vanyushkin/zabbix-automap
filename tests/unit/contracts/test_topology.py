@@ -136,3 +136,22 @@ class TestGeometryHint:
         for value in ("bottom", "edge", "center"):
             meta = NodeMetadata(geometry_hint=value)
             assert meta.geometry_hint == value
+
+
+def test_node_metadata_host_metrics_default_empty() -> None:
+    from zabbix_automap.contracts import NodeMetadata
+
+    md = NodeMetadata()
+
+    assert md.host_metrics == {}
+
+
+def test_node_metadata_host_metrics_holds_item_refs() -> None:
+    from zabbix_automap.contracts import ItemRef, NodeMetadata
+
+    in_ref = ItemRef(item_id="1", technical_host="vm-x", key="net.if.in[eth0]")
+    out_ref = ItemRef(item_id="2", technical_host="vm-x", key="net.if.out[eth0]")
+    md = NodeMetadata(host_metrics={"in": in_ref, "out": out_ref})
+
+    assert md.host_metrics["in"] is in_ref
+    assert md.host_metrics["out"] is out_ref
