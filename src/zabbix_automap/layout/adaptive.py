@@ -88,9 +88,11 @@ class AdaptiveLayoutAlgorithm:
         self._map_width = map_width
         self._map_height = map_height
         self._auto_size = auto_size
+        self._leaf_cell_cache: dict[tuple[int, str], int] = {}
 
     def compute(self, tree: TopologyTree, capabilities: RendererCapabilities) -> LayoutResult:
         del capabilities  # reserved for future per-renderer label-space heuristics
+        self._leaf_cell_cache.clear()
         if self._auto_size:
             return self._compute_auto_size(tree)
         return self._compute_fixed_canvas(tree)
@@ -240,9 +242,15 @@ class AdaptiveLayoutAlgorithm:
         rect.height = inner_h + 2 * padding
 
     def _leaf_cell_width(self, node: ContractsHierarchyNode, host_size: int) -> int:
+        cache_key = (host_size, node.id)
+        cached = self._leaf_cell_cache.get(cache_key)
+        if cached is not None:
+            return cached
         lines = node.label.split("\n")
         label_w = max(len(line) * _CHAR_PX for line in lines)
-        return max(host_size, label_w)
+        result = max(host_size, label_w)
+        self._leaf_cell_cache[cache_key] = result
+        return result
 
     def _place_children(
         self,

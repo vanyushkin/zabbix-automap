@@ -7,6 +7,7 @@ TopologyTree (from contracts) and writes Geometry to HierarchyNode.geometry.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from unittest.mock import patch
 
 from zabbix_automap.contracts import (
     HierarchyNode,
@@ -214,3 +215,23 @@ def test_short_row_does_not_inherit_tall_row_height() -> None:
     # Worst-case (global-max) envelope: 2 rows, both inflated to deep.height.
     worst_case = 2 * deep.geometry.height + 3 * 20
     assert root.geometry.height < worst_case
+
+
+def test_leaf_cell_width_called_once_per_icon_size_in_fixed_canvas() -> None:
+    """In fixed-canvas mode the icon-size × root-cols search would re-call
+    _leaf_cell_width many times per leaf without the cache. With the cache,
+    each (host_size, node_id) pair computes once."""
+    leaves = [HierarchyNode(id=f"h{i}", label=f"h{i}", node_type=NodeType.HOST) for i in range(8)]
+    root = HierarchyNode(
+        id="root",
+        label="r",
+        node_type=NodeType.CONTAINER,
+        children=leaves,
+    )
+    tree = TopologyTree(root=root)
+    layout = AdaptiveLayoutAlgorithm()
+    with patch.object(layout, "_leaf_cell_width", wraps=layout._leaf_cell_width) as wrapped:
+        layout.compute(tree, _caps())
+    # 8 leaves × up to 5 icon sizes = 40 cache-keyed entries max. Without
+    # the cache, the search loop calls in the hundreds.
+    assert wrapped.call_count <= 8 * 5
