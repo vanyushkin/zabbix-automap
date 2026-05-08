@@ -38,6 +38,10 @@ from zabbix_automap.topology.rules.localnet_placement import (
     LocalnetPlacementParams,
     LocalnetPlacementRule,
 )
+from zabbix_automap.topology.rules.metric_stamping import (
+    MetricStampingParams,
+    MetricStampingRule,
+)
 from zabbix_automap.topology.rules.router_inner_placement import (
     RouterInnerPlacementParams,
     RouterInnerPlacementRule,
@@ -79,6 +83,7 @@ RULES: dict[str, RuleSpec] = {
     "localnet.placement": RuleSpec(LocalnetPlacementRule, LocalnetPlacementParams),
     "router.subnet_references": RuleSpec(RouterSubnetReferencesRule, RouterSubnetReferencesParams),
     "vpn_localnet_links": RuleSpec(VpnLocalnetLinksRule, VpnLocalnetLinksParams),
+    "metric_stamping": RuleSpec(MetricStampingRule, MetricStampingParams),
 }
 
 __all__ = [
@@ -104,5 +109,7 @@ __all__ = [
     "RouterSubnetReferencesRule",
     "VpnLocalnetLinksParams",
     "VpnLocalnetLinksRule",
+    "MetricStampingParams",
+    "MetricStampingRule",
     "TopologyRule",
 ]

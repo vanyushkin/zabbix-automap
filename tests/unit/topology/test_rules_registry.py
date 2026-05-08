@@ -32,6 +32,7 @@ class TestRuleSpec:
             "localnet.placement",
             "router.subnet_references",
             "vpn_localnet_links",
+            "metric_stamping",
         }
         for name, spec in RULES.items():
             assert isinstance(spec, RuleSpec), name
