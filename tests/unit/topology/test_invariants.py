@@ -2,10 +2,19 @@
 
 Properties:
     - every non-root node carries at least one applied_rules entry,
-    - every link has a non-empty lca_node_id.
+    - every link has a non-empty lca_node_id,
+    - city containers carry at most two INTERNET clouds,
+    - no per-host ``internet:host:*`` clouds,
+    - localnet clouds never have exactly one inbound HOST link,
+    - router hosts have exactly ONE node in the tree (no REFERENCE copies):
+      enforces the city-level-only rule — even when a router serves a
+      private hypervisor subnet, its single canonical node carries the
+      direct router→localnet link rather than spawning a duplicate
+      reference inside the subnet container.
 
 These are the regression net that catches future rules forgetting to
-register provenance or skipping ``finalize_links``.
+register provenance, skipping ``finalize_links``, or re-introducing
+router duplicates.
 """
 
 from __future__ import annotations
@@ -172,6 +181,32 @@ def test_no_per_host_internet_clouds(hosts: list[EnrichedHost]) -> None:
             continue
         assert not node.id.startswith("internet:host:"), (
             f"per-host internet cloud detected: {node.id}"
+        )
+
+
+@settings(max_examples=20, deadline=None)
+@given(host_lists())
+def test_routers_have_exactly_one_node(hosts: list[EnrichedHost]) -> None:
+    """Each router host appears as exactly one node in the tree.
+
+    Enforces the city-level-only architecture: the canonical router node
+    is the visual anchor for every link the router owns (uplink to
+    ``internet:<city>:wan`` and downlinks to ``localnet:*``). REFERENCE
+    duplicates inside subnet containers — the legacy shape — would show
+    up here as a second node carrying the same ``metadata.host``.
+    """
+    engine = _build_engine()
+    report = engine.build(hosts)
+    counts: dict[str, int] = {}
+    for node in _walk(report.tree.root):
+        host = node.metadata.host
+        if host is None or host.role is None or host.role.value != "router":
+            continue
+        counts[host.raw.host_id] = counts.get(host.raw.host_id, 0) + 1
+    for host_id, count in counts.items():
+        assert count == 1, (
+            f"router host {host_id!r} represented by {count} nodes; "
+            "expected exactly one (no REFERENCE duplicates)"
         )
 
 
