@@ -16,7 +16,7 @@ runner = CliRunner()
 
 def _minimal_app_config_dict() -> dict[str, object]:
     return {
-        "source": {"type": "zabbix", "url": "http://fake/api", "api_token": "tok"},
+        "source": {"type": "zabbix", "zabbix": {"url": "http://fake/api", "api_token": "tok"}},
         "renderer": {"type": "zabbix_sysmap"},
         "topology": {"rules": []},
     }

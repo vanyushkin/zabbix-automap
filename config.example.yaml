@@ -1,12 +1,15 @@
 # Top-level monitoring source: where hosts/items come from.
 # `type` selects the registered MonitoringSource backend (default: zabbix).
+# Connection params live under a backend-specific sub-block (e.g. `zabbix:`)
+# so different sources (prometheus, grafana, etc.) can carry their own schema.
 # Token-first auth — if api_token is set, user/password are ignored.
 source:
   type: zabbix
-  url: "https://zabbix.example.com"
-  api_token: "your-token-here"
-  # user: "Admin"
-  # password: "zabbix"
+  zabbix:
+    url: "https://zabbix.example.com"
+    api_token: "your-token-here"
+    # user: "Admin"
+    # password: "zabbix"
 
 # Map renderer backend selection + behavior.
 # `type` selects the registered MapRenderer (default: zabbix_sysmap).

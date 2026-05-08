@@ -132,11 +132,14 @@ def app_config() -> AppConfig:
     The topology spec uses two clients across Moscow and Frankfurt to
     exercise the multi-tenant path.
     """
-    source_cfg = (
-        SourceConfig(type="zabbix", url=ZABBIX_URL, api_token=ZABBIX_TOKEN)
+    from zabbix_automap.config.app import ZabbixSourceConfig
+
+    zbx_block = (
+        ZabbixSourceConfig(url=ZABBIX_URL, api_token=ZABBIX_TOKEN)
         if ZABBIX_TOKEN
-        else SourceConfig(type="zabbix", url=ZABBIX_URL, user=ZABBIX_USER, password=ZABBIX_PASSWORD)
+        else ZabbixSourceConfig(url=ZABBIX_URL, user=ZABBIX_USER, password=ZABBIX_PASSWORD)
     )
+    source_cfg = SourceConfig(type="zabbix", zabbix=zbx_block)
     return AppConfig(
         source=source_cfg,
         renderer=RendererConfig(

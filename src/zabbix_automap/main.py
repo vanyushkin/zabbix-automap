@@ -61,15 +61,19 @@ def _load_app_config(path: Path) -> AppConfig:
 
 
 def _connect_app(cfg: AppConfig) -> ZabbixAPI:
-    """Build a logged-in ``ZabbixAPI`` from ``AppConfig.source``."""
-    zapi = ZabbixAPI(url=cfg.source.url)
-    if cfg.source.api_token:
-        zapi.login(token=cfg.source.api_token)
-    elif cfg.source.user and cfg.source.password:
-        zapi.login(user=cfg.source.user, password=cfg.source.password)
+    """Build a logged-in ``ZabbixAPI`` from ``AppConfig.source.zabbix``."""
+    if cfg.source.zabbix is None:
+        typer.echo("source.type='zabbix' requires a source.zabbix block", err=True)
+        raise typer.Exit(code=1)
+    zbx_cfg = cfg.source.zabbix
+    zapi = ZabbixAPI(url=zbx_cfg.url)
+    if zbx_cfg.api_token:
+        zapi.login(token=zbx_cfg.api_token)
+    elif zbx_cfg.user and zbx_cfg.password:
+        zapi.login(user=zbx_cfg.user, password=zbx_cfg.password)
     else:
         typer.echo(
-            "source config requires api_token or both user and password",
+            "source.zabbix requires api_token or both user and password",
             err=True,
         )
         raise typer.Exit(code=1)

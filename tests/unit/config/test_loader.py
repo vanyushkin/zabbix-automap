@@ -15,8 +15,9 @@ def test_load_valid_config(tmp_path: Path) -> None:
         textwrap.dedent("""\
         source:
           type: zabbix
-          url: "http://zabbix.test"
-          api_token: "abc123"
+          zabbix:
+            url: "http://zabbix.test"
+            api_token: "abc123"
         renderer:
           type: zabbix_sysmap
         topology:
@@ -24,8 +25,9 @@ def test_load_valid_config(tmp_path: Path) -> None:
     """)
     )
     cfg = load_config(cfg_file)
-    assert cfg.source.url == "http://zabbix.test"
-    assert cfg.source.api_token == "abc123"
+    assert cfg.source.zabbix is not None
+    assert cfg.source.zabbix.url == "http://zabbix.test"
+    assert cfg.source.zabbix.api_token == "abc123"
 
 
 def test_load_missing_file_raises(tmp_path: Path) -> None:

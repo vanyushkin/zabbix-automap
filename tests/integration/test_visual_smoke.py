@@ -38,7 +38,7 @@ def test_smoke_minimal_topology() -> None:
     """A 2-host map renders with both hosts at distinct, in-canvas positions."""
     cfg = AppConfig.model_validate(
         {
-            "source": {"type": "zabbix", "url": "http://fake/api"},
+            "source": {"type": "zabbix", "zabbix": {"url": "http://fake/api"}},
             "renderer": {
                 "type": "zabbix_sysmap",
                 "automap_name_prefix": "automap-",
@@ -96,7 +96,7 @@ def test_smoke_consolidated_internet_clouds() -> None:
     """A city with a router + an internet-facing host emits at most :wan + :edge."""
     cfg = AppConfig.model_validate(
         {
-            "source": {"type": "zabbix", "url": "http://fake/api"},
+            "source": {"type": "zabbix", "zabbix": {"url": "http://fake/api"}},
             "renderer": {
                 "type": "zabbix_sysmap",
                 "automap_name_prefix": "automap-",

@@ -108,13 +108,16 @@ def main() -> None:
 
     config_data = yaml.safe_load(Path(args.config).read_text(encoding="utf-8"))
     cfg = AppConfig.model_validate(config_data)
-    zapi = ZabbixAPI(url=cfg.source.url)
-    if cfg.source.api_token:
-        zapi.login(token=cfg.source.api_token)
-    elif cfg.source.user and cfg.source.password:
-        zapi.login(user=cfg.source.user, password=cfg.source.password)
+    if cfg.source.zabbix is None:
+        raise SystemExit("source.type='zabbix' requires a source.zabbix block")
+    zbx_cfg = cfg.source.zabbix
+    zapi = ZabbixAPI(url=zbx_cfg.url)
+    if zbx_cfg.api_token:
+        zapi.login(token=zbx_cfg.api_token)
+    elif zbx_cfg.user and zbx_cfg.password:
+        zapi.login(user=zbx_cfg.user, password=zbx_cfg.password)
     else:
-        raise SystemExit("source config requires api_token or both user and password")
+        raise SystemExit("source.zabbix requires api_token or both user and password")
 
     out_dir = Path(__file__).parent
     try:

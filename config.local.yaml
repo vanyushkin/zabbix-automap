@@ -1,8 +1,9 @@
 source:
   type: zabbix
-  url: "http://localhost:8080"
-  user: "Admin"
-  password: "zabbix"
+  zabbix:
+    url: "http://localhost:8080"
+    user: "Admin"
+    password: "zabbix"
 
 renderer:
   type: zabbix_sysmap

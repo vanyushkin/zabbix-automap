@@ -21,12 +21,16 @@ def test_minimal_app_config() -> None:
     """The smallest valid AppConfig: just source + renderer."""
     cfg = AppConfig.model_validate(
         {
-            "source": {"type": "zabbix", "url": "http://zbx.example/api_jsonrpc.php"},
+            "source": {
+                "type": "zabbix",
+                "zabbix": {"url": "http://zbx.example/api_jsonrpc.php"},
+            },
             "renderer": {"type": "zabbix_sysmap"},
         }
     )
     assert cfg.source.type == "zabbix"
-    assert cfg.source.url == "http://zbx.example/api_jsonrpc.php"
+    assert cfg.source.zabbix is not None
+    assert cfg.source.zabbix.url == "http://zbx.example/api_jsonrpc.php"
     assert cfg.renderer.type == "zabbix_sysmap"
     # Defaults compose:
     assert isinstance(cfg.enrichment, EnrichmentConfig)
@@ -42,8 +46,10 @@ def test_full_app_config_validates() -> None:
         {
             "source": {
                 "type": "zabbix",
-                "url": "http://zbx/api",
-                "api_token": "tok-abc",
+                "zabbix": {
+                    "url": "http://zbx/api",
+                    "api_token": "tok-abc",
+                },
             },
             "renderer": {
                 "type": "zabbix_sysmap",
@@ -68,7 +74,8 @@ def test_full_app_config_validates() -> None:
             },
         }
     )
-    assert cfg.source.api_token == "tok-abc"
+    assert cfg.source.zabbix is not None
+    assert cfg.source.zabbix.api_token == "tok-abc"
     assert cfg.renderer.automap_name_prefix == "my-prefix-"
     assert len(cfg.topology.rules) == 1
     assert cfg.topology.rules[0].rule == "initial_placement"
@@ -86,7 +93,9 @@ def test_missing_source_rejected() -> None:
 def test_missing_renderer_rejected() -> None:
     """AppConfig without `renderer` should fail validation."""
     with pytest.raises(ValidationError):
-        AppConfig.model_validate({"source": {"type": "zabbix", "url": "http://zbx/api"}})
+        AppConfig.model_validate(
+            {"source": {"type": "zabbix", "zabbix": {"url": "http://zbx/api"}}}
+        )
 
 
 def test_output_defaults() -> None:
@@ -101,7 +110,7 @@ def test_topology_spec_is_optional() -> None:
     """topology_spec is optional — pipeline supports rule-only mode."""
     cfg = AppConfig.model_validate(
         {
-            "source": {"type": "zabbix", "url": "http://zbx/api"},
+            "source": {"type": "zabbix", "zabbix": {"url": "http://zbx/api"}},
             "renderer": {"type": "zabbix_sysmap"},
         }
     )
@@ -118,11 +127,18 @@ def test_topology_rule_config_defaults() -> None:
 
 def test_source_config_defaults() -> None:
     """SourceConfig defaults: type=zabbix, no credentials populated."""
-    cfg = SourceConfig.model_validate({"url": "http://zbx/api"})
+    cfg = SourceConfig.model_validate({"zabbix": {"url": "http://zbx/api"}})
     assert cfg.type == "zabbix"
-    assert cfg.api_token is None
-    assert cfg.user is None
-    assert cfg.password is None
+    assert cfg.zabbix is not None
+    assert cfg.zabbix.api_token is None
+    assert cfg.zabbix.user is None
+    assert cfg.zabbix.password is None
+
+
+def test_source_config_zabbix_block_required_when_type_zabbix() -> None:
+    """source.type='zabbix' without source.zabbix block fails validation."""
+    with pytest.raises(ValidationError):
+        SourceConfig.model_validate({"type": "zabbix"})
 
 
 def test_renderer_config_defaults() -> None:

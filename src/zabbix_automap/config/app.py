@@ -6,21 +6,48 @@ consumes AppConfig to wire all subsystems.
 
 from __future__ import annotations
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 from zabbix_automap.config.enrichment import EnrichmentConfig
 from zabbix_automap.config.render_policy import RenderPolicyConfig
 from zabbix_automap.config.topology_spec import TopologySpec
 
 
-class SourceConfig(BaseModel):
-    """Monitoring source backend selection + connection."""
+class ZabbixSourceConfig(BaseModel):
+    """Connection params for the Zabbix monitoring backend.
 
-    type: str = "zabbix"  # registry key in SOURCES
+    ``api_token`` takes priority over ``user``/``password`` when both are
+    provided (matches the runtime behaviour of ``ZabbixMonitoringSource``).
+    """
+
     url: str
     api_token: str | None = None
     user: str | None = None
     password: str | None = None
+
+
+class SourceConfig(BaseModel):
+    """Monitoring source backend selection + per-backend connection block.
+
+    Connection details live under a backend-keyed sub-block so different
+    monitoring backends (zabbix today, prometheus tomorrow, etc.) can carry
+    their own connection schemas without polluting the top-level surface.
+    The ``type`` field selects the registry key in ``SOURCES``; the matching
+    sub-block (e.g. ``zabbix:`` for ``type: zabbix``) MUST be present.
+    """
+
+    type: str = "zabbix"  # registry key in SOURCES
+    zabbix: ZabbixSourceConfig | None = None
+
+    @model_validator(mode="after")
+    def _require_backend_block(self) -> SourceConfig:
+        if self.type == "zabbix" and self.zabbix is None:
+            raise ValueError(
+                "source.type='zabbix' requires a 'source.zabbix:' block "
+                "with at least 'url' and credentials (api_token or "
+                "user/password)."
+            )
+        return self
 
 
 class RendererConfig(BaseModel):

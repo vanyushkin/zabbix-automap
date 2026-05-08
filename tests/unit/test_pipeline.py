@@ -93,8 +93,13 @@ def _build_app_config(
     rules: RulesConfig | None = None,
     enrichment: EnrichmentConfig | None = None,
 ) -> AppConfig:
+    from zabbix_automap.config.app import ZabbixSourceConfig
+
     return AppConfig(
-        source=SourceConfig(type="zabbix", url="http://fake/api"),
+        source=SourceConfig(
+            type="zabbix",
+            zabbix=ZabbixSourceConfig(url="http://fake/api"),
+        ),
         renderer=RendererConfig(type="zabbix_sysmap"),
         enrichment=enrichment or _enrichment_config_via_inventory(),
         topology=rules or _all_rules_config(),
@@ -488,7 +493,7 @@ class TestRenderTargets:
     def test_render_targets_yields_per_client_admin_and_unscoped(self) -> None:
         cfg = AppConfig.model_validate(
             {
-                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "source": {"type": "zabbix", "zabbix": {"url": "http://fake/api"}},
                 "renderer": {
                     "type": "zabbix_sysmap",
                     "automap_name_prefix": "automap-",
@@ -519,7 +524,7 @@ class TestNarrowExceptions:
         """A ValueError from a programming bug must NOT be swallowed."""
         cfg = AppConfig.model_validate(
             {
-                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "source": {"type": "zabbix", "zabbix": {"url": "http://fake/api"}},
                 "renderer": {
                     "type": "zabbix_sysmap",
                     "automap_name_prefix": "automap-",
@@ -540,7 +545,7 @@ class TestNarrowExceptions:
     def test_apirequest_error_recorded_in_errors(self) -> None:
         cfg = AppConfig.model_validate(
             {
-                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "source": {"type": "zabbix", "zabbix": {"url": "http://fake/api"}},
                 "renderer": {
                     "type": "zabbix_sysmap",
                     "automap_name_prefix": "automap-",

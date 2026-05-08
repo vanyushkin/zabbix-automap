@@ -30,7 +30,10 @@ runner = CliRunner()
 def _minimal_app_config_dict() -> dict[str, object]:
     """A minimal new-schema config dict that validates as ``AppConfig``."""
     return {
-        "source": {"type": "zabbix", "url": "http://fake/api", "api_token": "tok"},
+        "source": {
+            "type": "zabbix",
+            "zabbix": {"url": "http://fake/api", "api_token": "tok"},
+        },
         "renderer": {"type": "zabbix_sysmap"},
         "topology": {"rules": []},
     }
@@ -92,9 +95,11 @@ def test_map_command_user_password_auth(tmp_path: Path) -> None:
     cfg_data = _minimal_app_config_dict()
     cfg_data["source"] = {
         "type": "zabbix",
-        "url": "http://fake/api",
-        "user": "Admin",
-        "password": "secret",
+        "zabbix": {
+            "url": "http://fake/api",
+            "user": "Admin",
+            "password": "secret",
+        },
     }
     cfg = _write_config(tmp_path, cfg_data)
 
@@ -114,7 +119,10 @@ def test_map_command_user_password_auth(tmp_path: Path) -> None:
 
 def test_map_command_missing_auth_exits_nonzero(tmp_path: Path) -> None:
     cfg_data = _minimal_app_config_dict()
-    cfg_data["source"] = {"type": "zabbix", "url": "http://fake/api"}  # no auth
+    cfg_data["source"] = {
+        "type": "zabbix",
+        "zabbix": {"url": "http://fake/api"},
+    }  # no auth
     cfg = _write_config(tmp_path, cfg_data)
 
     fake_zapi = MagicMock()
