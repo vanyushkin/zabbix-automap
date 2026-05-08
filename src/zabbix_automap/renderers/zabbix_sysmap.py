@@ -107,8 +107,16 @@ class ZabbixSysmapRenderer:
         )
         if existing:
             sysmap_id = str(existing[0]["sysmapid"])
-            self._zapi.map.update({"sysmapid": sysmap_id, **payload})
-            return sysmap_id
+            try:
+                self._zapi.map.update({"sysmapid": sysmap_id, **payload})
+                return sysmap_id
+            except (APIRequestError, ProcessingError) as exc:
+                msg = str(exc).lower()
+                if "not found" in msg or "no permissions" in msg:
+                    # Map vanished between get and update — fall through to create.
+                    pass
+                else:
+                    raise
         result = self._zapi.map.create(payload)
         return str(result["sysmapids"][0])
 

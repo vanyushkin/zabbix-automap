@@ -758,6 +758,32 @@ class TestNoSkippedLeaf:
             renderer._build_payload(plan)
 
 
+class TestUpsertRace:
+    def test_upsert_falls_through_to_create_when_map_vanishes(self) -> None:
+        from zabbix_utils.exceptions import APIRequestError
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = []
+        zapi.map.get.return_value = [{"sysmapid": "42"}]
+        zapi.map.update.side_effect = APIRequestError("Map with the given ID not found")
+        zapi.map.create.return_value = {"sysmapids": ["43"]}
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        result = renderer._upsert("automap-test", {"name": "automap-test"})
+        assert result == "43"
+        zapi.map.create.assert_called_once()
+
+    def test_upsert_propagates_unrelated_errors(self) -> None:
+        from zabbix_utils.exceptions import APIRequestError
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = []
+        zapi.map.get.return_value = [{"sysmapid": "42"}]
+        zapi.map.update.side_effect = APIRequestError("invalid params")
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        with pytest.raises(APIRequestError, match="invalid params"):
+            renderer._upsert("automap-test", {"name": "automap-test"})
+
+
 class TestImagePrefetch:
     def test_prefetch_runs_once_at_init(self) -> None:
         zapi = MagicMock()
