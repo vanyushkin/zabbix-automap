@@ -320,7 +320,7 @@ def test_rejects_wrong_params_type() -> None:
 
 
 def test_custom_roles() -> None:
-    """Non-default ``gateway_role`` / ``vm_role`` must drive both REFERENCE
+    """Non-default ``gateway_role`` must drive REFERENCE
     creation and the link to the localnet cloud."""
     edge = build_enriched(
         host_id="100",
@@ -358,7 +358,7 @@ def test_custom_roles() -> None:
 
     RouterSubnetReferencesRule().execute(
         ctx,
-        RouterSubnetReferencesParams(gateway_role="edge", vm_role="workload"),
+        RouterSubnetReferencesParams(gateway_role="edge"),
     )
 
     container_id = "root/Russia/Moscow/workload/10.0.0.0%2F24"

@@ -32,7 +32,6 @@ class RouterSubnetReferencesParams(BaseModel):
     """YAML-configurable knobs for the router.subnet_references rule."""
 
     gateway_role: str = "router"
-    vm_role: str = "vm"
 
 
 class RouterSubnetReferencesRule:
