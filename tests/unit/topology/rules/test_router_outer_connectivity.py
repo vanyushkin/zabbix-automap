@@ -10,6 +10,7 @@ from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
     LabelPlacement,
+    NodeMetadata,
     NodeType,
     TopologyTree,
 )
@@ -29,6 +30,7 @@ from zabbix_automap.topology.rules.router_inner_placement import (
 from zabbix_automap.topology.rules.router_outer_connectivity import (
     RouterOuterConnectivityParams,
     RouterOuterConnectivityRule,
+    _is_inner_router,
 )
 
 
@@ -395,3 +397,38 @@ class TestRouterLocalnetKind:
             rule.execute(ctx, RouterOuterConnectivityParams())
         cloud = next(n for n in ctx.find_nodes() if n.metadata.kind == "router_localnet")
         assert cloud.metadata.extra.get("subnet") == "10.0.0.0/24"
+
+
+class TestInnerRouterDetection:
+    def test_label_with_slash_does_not_false_positive(self) -> None:
+        """A container labelled 'HA/Pair' must NOT be treated as a subnet sub-block."""
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("test"):
+            ha_pair = ctx.ensure_container("root", "HA/Pair", kind=None)
+        router = HierarchyNode(
+            id="host:1",
+            label="r1",
+            node_type=NodeType.GATEWAY,
+            metadata=NodeMetadata(),
+        )
+        ctx.add_node(router, ha_pair.id)
+        assert _is_inner_router(ctx, "host:1") is False
+
+    def test_subnet_subblock_ancestor_marks_inner(self) -> None:
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("test"):
+            block = ctx.ensure_container("root", "10.0.0.0/24", kind="subnet_subblock")
+        router = HierarchyNode(
+            id="host:1",
+            label="r1",
+            node_type=NodeType.GATEWAY,
+            metadata=NodeMetadata(),
+        )
+        ctx.add_node(router, block.id)
+        assert _is_inner_router(ctx, "host:1") is True

@@ -1,8 +1,9 @@
 """router.outer_connectivity — link non-inner routers to served subnets.
 
 For every gateway that has NOT been moved into a subnet sub-container by
-``router.inner_placement`` (i.e. its ancestry contains no CIDR-shaped label),
-this rule wires a link for each subnet the router serves:
+``router.inner_placement`` (i.e. its ancestry contains no container with
+``metadata.kind == "subnet_subblock"``), this rule wires a link for each
+subnet the router serves:
 
 - if a hypervisor sub-container labelled with that exact CIDR exists, link the
   router directly to that container with ``LabelPlacement.NONE`` (the link is
@@ -38,10 +39,10 @@ class RouterOuterConnectivityParams(BaseModel):
 
 
 def _is_inner_router(ctx: TopologyContext, router_node_id: str) -> bool:
-    """A router is 'inner' if any ancestor container's label contains '/' (CIDR)."""
+    """A router is 'inner' iff some ancestor container has kind='subnet_subblock'."""
     parent = ctx.parent_of(router_node_id)
     while parent is not None and parent.id != "root":
-        if "/" in parent.label:
+        if parent.metadata.kind == "subnet_subblock":
             return True
         parent = ctx.parent_of(parent.id)
     return False
