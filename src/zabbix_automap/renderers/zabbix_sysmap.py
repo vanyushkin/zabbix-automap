@@ -271,10 +271,17 @@ class ZabbixSysmapRenderer:
         icon_size: int,
     ) -> dict[str, Any]:
         elementtype = self._elementtype_for(node)
+
+        def _iconid_for(override: str | None) -> str:
+            return self._resolve_icon(override or visual.icon_id, icon_size)
+
         selement: dict[str, Any] = {
             "selementid": selementid,
             "elementtype": elementtype,
-            "iconid_off": self._resolve_icon(visual.icon_id, icon_size),
+            "iconid_off": _iconid_for(visual.icon_off),
+            "iconid_on": self._resolve_icon(visual.icon_id, icon_size),
+            "iconid_disabled": _iconid_for(visual.icon_disabled),
+            "iconid_maintenance": _iconid_for(visual.icon_maintenance),
             "x": self._scaled(geom.x, ox, scale),
             "y": self._scaled(geom.y, oy, scale),
             "label": visual.label_text,
