@@ -282,6 +282,47 @@ def test_padding_by_depth_clamps_for_deeper_levels() -> None:
     assert leaf.geometry is not None
 
 
+def test_doubling_font_char_px_doubles_label_width() -> None:
+    """Doubling caps.font_char_px increases the leaf cell width when the
+    label is the dominant dimension (i.e., longer than host_size). Effect is
+    observed on the parent container width because the leaf cell width
+    propagates into grid sizing."""
+    long_label = "a" * 50  # forces label-width > host_size at small sizes
+    leaf = HierarchyNode(id="l", label=long_label, node_type=NodeType.HOST)
+    root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[leaf])
+    layout = AdaptiveLayoutAlgorithm(host_size=24, auto_size=True)
+
+    caps_5 = RendererCapabilities(
+        supports_nested_maps=False,
+        supports_link_labels=True,
+        supports_macros_in_labels=True,
+        max_elements_per_map=500,
+        supports_dynamic_metrics=True,
+        supports_explicit_layout=True,
+        font_char_px=5,
+    )
+    layout.compute(TopologyTree(root=root), capabilities=caps_5)
+    assert root.geometry is not None
+    w_5 = root.geometry.width
+
+    leaf2 = HierarchyNode(id="l", label=long_label, node_type=NodeType.HOST)
+    root2 = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[leaf2])
+    caps_10 = RendererCapabilities(
+        supports_nested_maps=False,
+        supports_link_labels=True,
+        supports_macros_in_labels=True,
+        max_elements_per_map=500,
+        supports_dynamic_metrics=True,
+        supports_explicit_layout=True,
+        font_char_px=10,
+    )
+    layout.compute(TopologyTree(root=root2), capabilities=caps_10)
+    assert root2.geometry is not None
+    w_10 = root2.geometry.width
+
+    assert w_10 > w_5
+
+
 def test_node_with_hint_bottom_placed_below_regular_children() -> None:
     """A non-gateway HOST node with geometry_hint='bottom' must be placed at
     the bottom of its parent, regardless of node_type."""

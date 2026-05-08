@@ -26,11 +26,6 @@ logger = logging.getLogger(__name__)
 
 ICON_SIZES: list[int] = [24, 48, 64, 96, 128]
 
-# Approximate px width per character in Zabbix's default sysmap font.
-_CHAR_PX = 5
-# Space reserved below a gateway icon for its label text (hostname + IP line).
-_LABEL_BELOW_ICON_PX = 36
-
 # Node types rendered as a single icon (not a container rectangle).
 _LEAF_TYPES: frozenset[NodeType] = frozenset(
     {
@@ -104,6 +99,14 @@ class AdaptiveLayoutAlgorithm:
         self._map_height = map_height
         self._auto_size = auto_size
         self._leaf_cell_cache: dict[tuple[int, str], int] = {}
+        self._caps: RendererCapabilities = RendererCapabilities(
+            supports_nested_maps=False,
+            supports_link_labels=True,
+            supports_macros_in_labels=True,
+            max_elements_per_map=None,
+            supports_dynamic_metrics=False,
+            supports_explicit_layout=True,
+        )
 
     def _padding_at_depth(self, depth: int) -> int:
         if self._padding_by_depth is None:
@@ -112,7 +115,7 @@ class AdaptiveLayoutAlgorithm:
         return self._padding_by_depth[idx]
 
     def compute(self, tree: TopologyTree, capabilities: RendererCapabilities) -> LayoutResult:
-        del capabilities  # reserved for future per-renderer label-space heuristics
+        self._caps = capabilities
         self._leaf_cell_cache.clear()
         if self._auto_size:
             return self._compute_auto_size(tree)
@@ -258,7 +261,7 @@ class AdaptiveLayoutAlgorithm:
         gw_w, gw_h = _grid_dims(gateways)
 
         inner_w = max(reg_w, gw_w, self._min_container_width - 2 * padding)
-        inner_h = reg_h + (padding + gw_h + _LABEL_BELOW_ICON_PX if gateways else 0)
+        inner_h = reg_h + (padding + gw_h + self._caps.label_below_icon_px if gateways else 0)
         inner_h = max(inner_h, self._min_container_height - 2 * padding)
 
         rect.width = inner_w + 2 * padding
@@ -270,7 +273,7 @@ class AdaptiveLayoutAlgorithm:
         if cached is not None:
             return cached
         lines = node.label.split("\n")
-        label_w = max(len(line) * _CHAR_PX for line in lines)
+        label_w = max(len(line) * self._caps.font_char_px for line in lines)
         result = max(host_size, label_w)
         self._leaf_cell_cache[cache_key] = result
         return result
@@ -327,7 +330,13 @@ class AdaptiveLayoutAlgorithm:
                 row_height = 0
 
         if gateways:
-            gw_y = node_rect.y + node_rect.height - padding - host_size - _LABEL_BELOW_ICON_PX
+            gw_y = (
+                node_rect.y
+                + node_rect.height
+                - padding
+                - host_size
+                - self._caps.label_below_icon_px
+            )
             total_w = sum(rects[id(g)].width for g in gateways) + padding * (len(gateways) - 1)
             gw_x = node_rect.x + (node_rect.width - total_w) // 2
             for gw in gateways:

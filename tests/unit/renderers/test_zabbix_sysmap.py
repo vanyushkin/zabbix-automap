@@ -181,9 +181,12 @@ def test_capabilities_declares_zabbix_features() -> None:
     zapi = MagicMock()
     renderer = ZabbixSysmapRenderer(zapi=zapi)
     caps = renderer.capabilities()
-    assert caps.supports_nested_maps is True
+    assert caps.supports_nested_maps is False
     assert caps.supports_macros_in_labels is True
     assert caps.max_elements_per_map == 500
+    assert caps.font_char_px == 5
+    assert caps.label_below_icon_px == 36
+    assert caps.container_label_px == 20
 
 
 # ─── _build_payload: empty + structural cases ────────────────────────────────

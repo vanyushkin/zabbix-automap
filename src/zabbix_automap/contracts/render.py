@@ -67,6 +67,12 @@ class RendererCapabilities:
     max_elements_per_map: int | None
     supports_dynamic_metrics: bool
     supports_explicit_layout: bool
+    # Approximate px width per character in the renderer's default label font.
+    font_char_px: int = 5
+    # Px reserved below a leaf icon for its label text (hostname + IP line).
+    label_below_icon_px: int = 36
+    # Px reserved at the top of a container shape for its title label.
+    container_label_px: int = 20
 
 
 @dataclass(frozen=True)

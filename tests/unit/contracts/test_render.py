@@ -135,3 +135,18 @@ class TestLinkVisualStructured:
         except FrozenInstanceError:
             return
         raise AssertionError("LinkVisual must be frozen")
+
+
+class TestRendererCapabilitiesFontMetrics:
+    def test_font_fields_have_documented_defaults(self) -> None:
+        caps = RendererCapabilities(
+            supports_nested_maps=False,
+            supports_link_labels=True,
+            supports_macros_in_labels=True,
+            max_elements_per_map=500,
+            supports_dynamic_metrics=True,
+            supports_explicit_layout=True,
+        )
+        assert caps.font_char_px == 5
+        assert caps.label_below_icon_px == 36
+        assert caps.container_label_px == 20

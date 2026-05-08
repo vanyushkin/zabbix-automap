@@ -332,10 +332,13 @@ class ZabbixSysmapRenderer:
 
     def capabilities(self) -> RendererCapabilities:
         return RendererCapabilities(
-            supports_nested_maps=True,
+            supports_nested_maps=False,
             supports_link_labels=True,
             supports_macros_in_labels=True,
             max_elements_per_map=500,
             supports_dynamic_metrics=True,
             supports_explicit_layout=True,
+            font_char_px=5,
+            label_below_icon_px=36,
+            container_label_px=20,
         )
