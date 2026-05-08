@@ -22,6 +22,7 @@ import yaml
 from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.cleanup.automap_cleanup import run_cleanup
+from zabbix_automap.cleanup.data import clean_test_data
 from zabbix_automap.config.app import AppConfig
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.metrics.template_manager import TemplateManager
@@ -218,3 +219,37 @@ def push_metrics(
             pusher.push_loop(interval)
     finally:
         zapi.logout()
+
+
+@app.command("clean-test-state")
+def clean_test_state(
+    config: Annotated[Path, typer.Option("--config", "-c", help="Path to config YAML")] = Path(
+        "config.yaml"
+    ),
+    tag_prefix: Annotated[
+        str, typer.Option("--tag-prefix", help="Tag value prefix marking test hosts")
+    ] = "test-",
+) -> None:
+    """Pure-API non-destructive cleanup of test data.
+
+    Deletes test-tagged hosts, marker-described maps, and orphan Automap_*
+    images via the Zabbix API. No Docker actions; safe to run at any time.
+    """
+    cfg = _load_app_config(config)
+    api = _connect_app(cfg)
+    try:
+        report = clean_test_data(
+            api,
+            tag_prefix=tag_prefix,
+            map_marker=cfg.renderer.automap_description_marker,
+        )
+    finally:
+        api.logout()
+    typer.echo(
+        f"hosts: -{report.hosts_removed} (skip {report.hosts_skipped}), "
+        f"maps: -{report.maps_removed}, images: -{report.images_removed}"
+    )
+    if report.errors:
+        for err in report.errors:
+            typer.echo(f"  ERROR: {err}", err=True)
+        raise typer.Exit(code=1)
