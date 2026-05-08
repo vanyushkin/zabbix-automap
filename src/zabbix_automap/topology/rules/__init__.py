@@ -14,6 +14,10 @@ from dataclasses import dataclass
 from pydantic import BaseModel
 
 from zabbix_automap.topology.rules.base import TopologyRule
+from zabbix_automap.topology.rules.dedicated_servers import (
+    DedicatedServersParams,
+    DedicatedServersRule,
+)
 from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
     HypervisorSubnetSubblocksParams,
     HypervisorSubnetSubblocksRule,
@@ -58,6 +62,7 @@ class RuleSpec:
 
 RULES: dict[str, RuleSpec] = {
     "initial_placement": RuleSpec(InitialPlacementRule, InitialPlacementParams),
+    "dedicated_servers": RuleSpec(DedicatedServersRule, DedicatedServersParams),
     "hypervisor.subnet_subblocks": RuleSpec(
         HypervisorSubnetSubblocksRule, HypervisorSubnetSubblocksParams
     ),
@@ -74,6 +79,8 @@ RULES: dict[str, RuleSpec] = {
 __all__ = [
     "RULES",
     "RuleSpec",
+    "DedicatedServersParams",
+    "DedicatedServersRule",
     "HypervisorSubnetSubblocksParams",
     "HypervisorSubnetSubblocksRule",
     "InitialPlacementParams",
