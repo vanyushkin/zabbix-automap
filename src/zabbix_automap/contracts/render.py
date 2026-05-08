@@ -14,6 +14,9 @@ class ElementVisual:
     label_text: str
     background_color: str | None = None
     border_color: str | None = None
+    icon_off: str | None = None
+    icon_disabled: str | None = None
+    icon_maintenance: str | None = None
 
 
 @dataclass(frozen=True)

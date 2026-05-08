@@ -21,6 +21,9 @@ class ElementVisualSpec(BaseModel):
     label_template: str = "${label}"
     background_color: str | None = None
     border_color: str | None = None
+    icon_off: str | None = None
+    icon_disabled: str | None = None
+    icon_maintenance: str | None = None
 
 
 class ElementRule(BaseModel):

@@ -87,6 +87,9 @@ class RenderPolicy:
                 label_text=label,
                 background_color=rule.visual.background_color,
                 border_color=rule.visual.border_color,
+                icon_off=rule.visual.icon_off,
+                icon_disabled=rule.visual.icon_disabled,
+                icon_maintenance=rule.visual.icon_maintenance,
             )
 
         return ElementVisual(

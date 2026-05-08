@@ -150,3 +150,23 @@ class TestRendererCapabilitiesFontMetrics:
         assert caps.font_char_px == 5
         assert caps.label_below_icon_px == 36
         assert caps.container_label_px == 20
+
+
+def test_element_visual_default_4state_fields_are_none() -> None:
+    v = ElementVisual(icon_id="Server", label_text="x")
+    assert v.icon_off is None
+    assert v.icon_disabled is None
+    assert v.icon_maintenance is None
+
+
+def test_element_visual_4state_overrides_set() -> None:
+    v = ElementVisual(
+        icon_id="Server",
+        label_text="x",
+        icon_off="Server_off",
+        icon_disabled="Server_disabled",
+        icon_maintenance="Server_maintenance",
+    )
+    assert v.icon_off == "Server_off"
+    assert v.icon_disabled == "Server_disabled"
+    assert v.icon_maintenance == "Server_maintenance"
