@@ -149,7 +149,7 @@ def test_server_group_factory_link_if_macro_is_eth0() -> None:
     ServerGroupFactory().generate(ctx, primitive)
 
     for call in writer.create_calls:
-        assert call["macros"] == {"{$LINK_IF}": "eth0"}
+        assert call["macros"] == {"{$LINK_IF}": "eth0", "{$AUTOMAP_HOST_IF}": "eth0"}
 
 
 def test_server_group_factory_stamps_automap_primitive_tag() -> None:

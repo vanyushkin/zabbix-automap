@@ -438,6 +438,7 @@ def test_hyp_macros_include_link_if_and_link_lan_if() -> None:
     assert _hyp_calls(writer)[0]["macros"] == {
         "{$LINK_IF}": "eth0",
         "{$LINK_LAN_IF}": "eth1",
+        "{$AUTOMAP_HOST_IF}": "eth0",
     }
 
 
@@ -448,7 +449,7 @@ def test_vm_macros_include_link_if_only() -> None:
     HypervisorClusterFactory().generate(ctx, primitive)
 
     for vm in _vm_calls(writer):
-        assert vm["macros"] == {"{$LINK_IF}": "eth0"}
+        assert vm["macros"] == {"{$LINK_IF}": "eth0", "{$AUTOMAP_HOST_IF}": "eth0"}
 
 
 def test_template_ids_empty_for_all_hosts() -> None:

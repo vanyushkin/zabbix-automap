@@ -175,7 +175,7 @@ class HypervisorClusterFactory:
             "site_city": ctx.city,
             "host_networks": ",".join(subnets),
         }
-        macros = {"{$LINK_IF}": "eth0", "{$LINK_LAN_IF}": "eth1"}
+        macros = {"{$LINK_IF}": "eth0", "{$LINK_LAN_IF}": "eth1", "{$AUTOMAP_HOST_IF}": "eth0"}
         tags: dict[str, list[str]] = {
             "automap.primitive": ["hypervisor"],
             "automap.cluster_id": [hostname],
@@ -193,7 +193,7 @@ class HypervisorClusterFactory:
             macros=macros,
             tag_prefix=ctx.tag_prefix,
             ip=f"203.0.113.{50 + idx}",
-            template_ids=[],
+            template_ids=ctx.template_ids_for("linux"),
             tags=tags,
         )
         return CreatedHost(host_id=host_id, technical_name=hostname)
@@ -237,7 +237,7 @@ class HypervisorClusterFactory:
             "site_city": ctx.city,
             "host_networks": spec.subnet,
         }
-        macros = {"{$LINK_IF}": "eth0"}
+        macros = {"{$LINK_IF}": "eth0", "{$AUTOMAP_HOST_IF}": "eth0"}
         tags: dict[str, list[str]] = {
             "automap.primitive": ["vm"],
             "automap.parent_cluster": [spec.parent_hyp_hostname],
@@ -256,7 +256,7 @@ class HypervisorClusterFactory:
             macros=macros,
             tag_prefix=ctx.tag_prefix,
             ip=ip,
-            template_ids=[],
+            template_ids=ctx.template_ids_for("linux"),
             tags=tags,
         )
         return CreatedHost(host_id=host_id, technical_name=spec.hostname)

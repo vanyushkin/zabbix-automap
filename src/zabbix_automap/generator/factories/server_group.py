@@ -83,7 +83,10 @@ class ServerGroupFactory:
             "site_city": ctx.city,
             "host_networks": subnet,
         }
-        macros: dict[str, str] = {"{$LINK_IF}": "eth0"}
+        macros: dict[str, str] = {
+            "{$LINK_IF}": "eth0",
+            "{$AUTOMAP_HOST_IF}": "eth0",
+        }
         if primitive.addressing == "public":
             macros["{$AUTOMAP_PUBLIC_IF}"] = "eth0"
         if primitive.vpn_localnet is not None:
@@ -107,6 +110,6 @@ class ServerGroupFactory:
             macros=macros,
             tag_prefix=ctx.tag_prefix,
             ip=ip,
-            template_ids=[],
+            template_ids=ctx.template_ids_for("linux"),
             tags=tags,
         )
