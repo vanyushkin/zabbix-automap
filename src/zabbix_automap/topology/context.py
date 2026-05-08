@@ -9,6 +9,7 @@ manager, populating ``NodeMetadata.applied_rules`` / ``TopologyLink.applied_rule
 
 from __future__ import annotations
 
+import urllib.parse
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
@@ -96,22 +97,39 @@ class TopologyContext:
         """Return the node with ``node_id`` or ``None`` if not present."""
         return self._node_index.get(node_id)
 
-    def ensure_container(self, parent_id: str, label: str) -> HierarchyNode:
+    def ensure_container(
+        self,
+        parent_id: str,
+        label: str,
+        *,
+        kind: str | None = None,
+    ) -> HierarchyNode:
         """Return the existing container with ``label`` under ``parent_id`` or create one.
 
-        ``label`` may contain ``/`` (e.g. CIDRs like ``"10.0.0.0/24"``); the id
-        is constructed verbatim as ``"<parent_id>/<label>"``. Callers are
-        responsible for not introducing collisions.
+        ``label`` is preserved verbatim for display. The id segment is
+        URL-encoded so labels containing ``/``, spaces, or other reserved
+        characters never collide with the path-style id grammar
+        (``"<parent_id>/<segment>"``).
+
+        ``kind`` is the rule-defined classifier stored on the new node's
+        ``NodeMetadata.kind`` so downstream rules can disambiguate
+        structurally-similar containers without parsing labels. When the
+        container already exists, ``kind`` is ignored — the first creator
+        wins.
         """
         parent = self._node_index[parent_id]
         for child in parent.children:
             if child.node_type == NodeType.CONTAINER and child.label == label:
                 return child
+        safe_segment = urllib.parse.quote(label, safe="")
         node = HierarchyNode(
-            id=f"{parent.id}/{label}",
+            id=f"{parent.id}/{safe_segment}",
             label=label,
             node_type=NodeType.CONTAINER,
-            metadata=NodeMetadata(applied_rules=[self._active_rule] if self._active_rule else []),
+            metadata=NodeMetadata(
+                applied_rules=[self._active_rule] if self._active_rule else [],
+                kind=kind,
+            ),
         )
         parent.children.append(node)
         self._node_index[node.id] = node

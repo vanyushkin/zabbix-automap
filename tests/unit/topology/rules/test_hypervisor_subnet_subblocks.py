@@ -80,7 +80,7 @@ def test_creates_subnet_subcontainer_and_moves_vm() -> None:
     assert parent_after is not None
     assert parent_after.label == "10.0.0.0/24"
     assert parent_after.node_type == NodeType.CONTAINER
-    assert parent_after.id == "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent_after.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
 
 
 def test_multiple_vms_same_subnet_share_container() -> None:

@@ -91,7 +91,7 @@ def test_outer_router_links_to_existing_hyp_container() -> None:
     assert parent is not None
     assert parent.id == "root/Russia/Moscow/router"
     # sanity: hyp container exists for 10.0.0.0/24
-    hyp = ctx.get_node("root/Russia/Moscow/vm/10.0.0.0/24")
+    hyp = ctx.get_node("root/Russia/Moscow/vm/10.0.0.0%2F24")
     assert hyp is not None
     links_before = len(ctx.tree.links)
 
@@ -100,7 +100,7 @@ def test_outer_router_links_to_existing_hyp_container() -> None:
     new_links = ctx.tree.links[links_before:]
     # one link to the hyp container, one localnet for orphan subnet 10.0.1.0/24
     hyp_links = [
-        link for link in new_links if link.target_id == "root/Russia/Moscow/vm/10.0.0.0/24"
+        link for link in new_links if link.target_id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ]
     assert len(hyp_links) == 1
     assert hyp_links[0].source_id == "host:100"
@@ -162,7 +162,7 @@ def test_inner_router_skipped() -> None:
     # Sanity: inner_placement moved the router into the subnet sub-container
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
     links_before = len(ctx.tree.links)
 
     RouterOuterConnectivityRule().execute(ctx, RouterOuterConnectivityParams())
@@ -204,8 +204,8 @@ def test_multi_subnet_router_links_each_hyp_container() -> None:
     new_links = ctx.tree.links[links_before:]
     targets = {link.target_id for link in new_links if link.source_id == "host:100"}
     assert targets == {
-        "root/Russia/Moscow/vm/10.0.0.0/24",
-        "root/Russia/Moscow/vm/10.0.1.0/24",
+        "root/Russia/Moscow/vm/10.0.0.0%2F24",
+        "root/Russia/Moscow/vm/10.0.1.0%2F24",
     }
     # Both router → hyp links carry no label placement.
     for link in new_links:
@@ -236,7 +236,7 @@ def test_mixed_subnets_some_with_hyp_some_orphan() -> None:
     new_links = ctx.tree.links[links_before:]
     by_target = {link.target_id: link for link in new_links if link.source_id == "host:100"}
 
-    hyp_link = by_target["root/Russia/Moscow/vm/10.0.0.0/24"]
+    hyp_link = by_target["root/Russia/Moscow/vm/10.0.0.0%2F24"]
     assert hyp_link.label_placement == LabelPlacement.NONE
 
     cloud_id = "localnet:100:10.0.99.0/24"
@@ -276,8 +276,8 @@ def test_multiple_hyp_containers_for_same_subnet_yield_multiple_links() -> None:
     new_links = ctx.tree.links[links_before:]
     targets = sorted(link.target_id for link in new_links if link.source_id == "host:100")
     # 2 hyp containers (one per city) for 10.0.0.0/24, plus 1 orphan localnet for 10.0.1.0/24
-    assert "root/Russia/Moscow/vm/10.0.0.0/24" in targets
-    assert "root/Russia/SPb/vm/10.0.0.0/24" in targets
+    assert "root/Russia/Moscow/vm/10.0.0.0%2F24" in targets
+    assert "root/Russia/SPb/vm/10.0.0.0%2F24" in targets
 
 
 def test_localnet_cloud_unique_per_router_and_subnet() -> None:

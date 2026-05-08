@@ -102,12 +102,12 @@ def test_outer_router_gets_reference_inside_subnet_container() -> None:
     # Sanity: router is NOT a direct child of the subnet container — it's outer.
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id != "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent.id != "root/Russia/Moscow/vm/10.0.0.0%2F24"
     links_before = len(ctx.tree.links)
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     cloud_id = f"localnet:{container_id}"
     ref_id = f"ref:host:100@{container_id}"
     ref = ctx.get_node(ref_id)
@@ -144,7 +144,7 @@ def test_inner_router_not_duplicated() -> None:
     # Sanity: inner_placement DID move the router into the subnet container.
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
     nodes_before = {node.id for node in ctx.find_nodes()}
     links_before = len(ctx.tree.links)
 
@@ -184,8 +184,8 @@ def test_multiple_subnets_get_refs() -> None:
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_a = "root/Russia/Moscow/vm/10.0.0.0/24"
-    container_b = "root/Russia/Moscow/vm/10.0.1.0/24"
+    container_a = "root/Russia/Moscow/vm/10.0.0.0%2F24"
+    container_b = "root/Russia/Moscow/vm/10.0.1.0%2F24"
     ref_a_id = f"ref:host:100@{container_a}"
     ref_b_id = f"ref:host:100@{container_b}"
     assert ctx.get_node(ref_a_id) is not None
@@ -244,7 +244,7 @@ def test_non_matching_router_no_ref() -> None:
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ref_id = f"ref:host:100@{container_id}"
     assert ctx.get_node(ref_id) is None
 
@@ -270,7 +270,7 @@ def test_reference_metadata_source_node_id() -> None:
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ref = ctx.get_node(f"ref:host:100@{container_id}")
     assert ref is not None
     assert ref.node_type == NodeType.REFERENCE
@@ -299,7 +299,7 @@ def test_records_active_rule_in_provenance() -> None:
     with ctx.rule(rule.name):
         rule.execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ref = ctx.get_node(f"ref:host:100@{container_id}")
     assert ref is not None
     assert "router.subnet_references" in ref.metadata.applied_rules
@@ -360,7 +360,7 @@ def test_custom_roles() -> None:
         RouterSubnetReferencesParams(gateway_role="edge", vm_role="workload"),
     )
 
-    container_id = "root/Russia/Moscow/workload/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/workload/10.0.0.0%2F24"
     ref_id = f"ref:host:100@{container_id}"
     ref = ctx.get_node(ref_id)
     assert ref is not None
@@ -392,7 +392,7 @@ def test_reference_link_uses_link_line_placement() -> None:
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ref_id = f"ref:host:100@{container_id}"
     cloud_id = f"localnet:{container_id}"
     matching = [

@@ -165,17 +165,61 @@ class TestEnsureContainer:
     def test_ensure_container_allows_label_with_slash(self) -> None:
         """Slash-bearing labels (e.g. CIDRs like '10.0.0.0/24') are permitted.
 
-        The id is constructed verbatim as ``"<parent_id>/<label>"`` so callers
-        must not pass labels that would cause id collisions with other
-        containers under the same parent.
+        The id segment is URL-encoded so callers do not have to worry about
+        ambiguity in the path-style id grammar; the display label is
+        preserved verbatim.
         """
         ctx = TopologyContext(hosts=[], tree=_make_tree())
         container = ctx.ensure_container("root", "10.0.0.0/24")
-        assert container.id == "root/10.0.0.0/24"
+        assert container.id == "root/10.0.0.0%2F24"
         assert container.label == "10.0.0.0/24"
         # Idempotent — re-call returns the same instance
         again = ctx.ensure_container("root", "10.0.0.0/24")
         assert again is container
+
+
+class TestEnsureContainerEncoding:
+    def test_label_with_slash_is_url_encoded_in_id(self) -> None:
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("test"):
+            container = ctx.ensure_container("root", "10.0.0.0/24")
+        assert container.label == "10.0.0.0/24"  # display preserved
+        assert container.id == "root/10.0.0.0%2F24"  # `/` is %2F
+
+    def test_label_with_special_characters_is_url_encoded(self) -> None:
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("test"):
+            container = ctx.ensure_container("root", "Site A/B")
+        assert container.label == "Site A/B"
+        assert container.id == "root/Site%20A%2FB"
+
+    def test_kind_is_stored_on_metadata(self) -> None:
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("subblocks"):
+            container = ctx.ensure_container("root", "10.0.0.0/24", kind="subnet_subblock")
+        assert container.metadata.kind == "subnet_subblock"
+        assert container.metadata.applied_rules == ["subblocks"]
+
+    def test_existing_container_returned_without_changing_kind(self) -> None:
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("first"):
+            first = ctx.ensure_container("root", "Moscow", kind="city")
+        with ctx.rule("second"):
+            second = ctx.ensure_container("root", "Moscow", kind="DIFFERENT")
+        assert first is second
+        assert second.metadata.kind == "city"
 
 
 class TestAddNode:

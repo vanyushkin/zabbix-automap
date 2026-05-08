@@ -170,8 +170,8 @@ def test_pipeline_realistic_two_city_topology() -> None:
     )
 
     localnet_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("localnet:")]
-    assert any("10.0.0.0/24" in lid for lid in localnet_ids)
-    assert any("10.0.1.0/24" in lid for lid in localnet_ids)
+    assert any("10.0.0.0%2F24" in lid for lid in localnet_ids)
+    assert any("10.0.1.0%2F24" in lid for lid in localnet_ids)
 
     _every_link_has_lca(tree)
 
