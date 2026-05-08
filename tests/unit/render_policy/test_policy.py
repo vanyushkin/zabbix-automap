@@ -497,3 +497,56 @@ def test_element_visual_metric_fields_empty_when_no_host_metrics() -> None:
     assert visual.in_metric is None
     assert visual.out_metric is None
     assert visual.metric_template == ""
+
+
+def test_link_visual_label_text_uses_label_override_when_set() -> None:
+    """When TopologyLink.label_override is non-empty, LinkVisual.label_text
+    is that string instead of the matched render rule's label_template."""
+    from zabbix_automap.config.render_policy import RenderPolicyConfig
+    from zabbix_automap.contracts import (
+        Geometry, HierarchyNode, LayoutResult, NodeType,
+        RendererCapabilities, TopologyLink, TopologyTree,
+    )
+    from zabbix_automap.render_policy.policy import RenderPolicy
+
+    src = HierarchyNode(id="host:1", label="server", node_type=NodeType.HOST,
+                        geometry=Geometry(x=0, y=0, width=48, height=48))
+    cloud = HierarchyNode(id="localnet:x", label="ln", node_type=NodeType.LOCALNET,
+                          geometry=Geometry(x=100, y=0, width=48, height=48))
+    root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER,
+                         geometry=Geometry(x=0, y=0, width=300, height=300))
+    root.children = [src, cloud]
+    tree = TopologyTree(
+        root=root,
+        links=[TopologyLink(
+            source_id="host:1", target_id="localnet:x", lca_node_id="",
+            in_metric=None, out_metric=None,
+            label_override="10.0.0.50",
+        )],
+    )
+    layout = LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=1920, height=1080),
+        icon_size=48, scale=1.0,
+    )
+    caps = RendererCapabilities(
+        supports_nested_maps=False, supports_link_labels=True,
+        supports_macros_in_labels=True, max_elements_per_map=None,
+        supports_dynamic_metrics=True, supports_explicit_layout=True,
+    )
+
+    plan = RenderPolicy(RenderPolicyConfig(), capabilities=caps).build_plan(layout, "test")
+
+    visual = plan.link_visuals[("host:1", "localnet:x")]
+    assert visual.label_text == "10.0.0.50"
+
+
+def test_default_vpn_link_rule_carries_metric_template() -> None:
+    """The bundled vpn_localnet_dashed link rule has a non-empty metric_template
+    so VPN links can show throughput when refs are present."""
+    from zabbix_automap.config.render_policy import _default_link_rules
+
+    rules = _default_link_rules()
+    vpn_rule = next(r for r in rules if r.name == "vpn_localnet_dashed")
+
+    assert vpn_rule.visual.metric_template == "↑${in}\n↓${out}"

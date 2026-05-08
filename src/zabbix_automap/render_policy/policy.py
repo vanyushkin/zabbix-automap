@@ -127,15 +127,16 @@ class RenderPolicy:
         ctx = self._link_context(link, source, target)
 
         if rule is not None:
+            label_text = link.label_override or render_label(rule.visual.label_template, ctx)
             return LinkVisual(
-                label_text=render_label(rule.visual.label_template, ctx),
+                label_text=label_text,
                 style=rule.visual.style,
                 in_metric=link.in_metric,
                 out_metric=link.out_metric,
                 metric_template=rule.visual.metric_template,
             )
         return LinkVisual(
-            label_text="",
+            label_text=link.label_override,
             style="solid",
             in_metric=link.in_metric,
             out_metric=link.out_metric,

@@ -137,7 +137,11 @@ def _default_link_rules() -> list[LinkRule]:
         LinkRule(
             name="vpn_localnet_dashed",
             match_applied_rule="vpn_localnet_links",
-            visual=LinkVisualSpec(label_template="VPN", style="dashed"),
+            visual=LinkVisualSpec(
+                label_template="VPN",
+                style="dashed",
+                metric_template="↑${in}\n↓${out}",
+            ),
         ),
         LinkRule(
             name="link_line_speed",
