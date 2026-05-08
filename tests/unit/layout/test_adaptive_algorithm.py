@@ -6,11 +6,18 @@ TopologyTree (from contracts) and writes Geometry to HierarchyNode.geometry.
 
 from __future__ import annotations
 
+import string
 from collections.abc import Iterator
+from unittest.mock import patch
+
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from zabbix_automap.contracts import (
+    Geometry,
     HierarchyNode,
     LayoutResult,
+    NodeMetadata,
     NodeType,
     RendererCapabilities,
     TopologyTree,
@@ -172,3 +179,279 @@ def test_gateway_placed_below_regular_siblings() -> None:
     assert web.geometry is not None
     assert gw.geometry is not None
     assert gw.geometry.y > web.geometry.y
+
+
+def test_reference_node_sized_as_leaf() -> None:
+    """A REFERENCE node sizes to host_size, not to the min-container box.
+
+    Pre-fix REFERENCE was treated as a non-leaf and inherited container
+    sizing, creating overlap when references and hosts were siblings.
+    """
+    ref = HierarchyNode(id="ref:host:1@root", label="r1", node_type=NodeType.REFERENCE)
+    host = HierarchyNode(id="host:1", label="h1", node_type=NodeType.HOST)
+    root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[host, ref])
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(host_size=48).compute(tree, _caps())
+    assert host.geometry is not None and ref.geometry is not None
+    # Both leaves end up at the same height — reference is no longer puffed
+    # up to min_container_height.
+    assert host.geometry.height == ref.geometry.height
+
+
+def test_short_row_does_not_inherit_tall_row_height() -> None:
+    """A grid with a tall row (a sub-container) and short rows (bare leaves)
+    must use each row's own max for vertical packing — not the global max."""
+    h1 = HierarchyNode(id="h1", label="h1", node_type=NodeType.HOST)
+    h2 = HierarchyNode(id="h2", label="h2", node_type=NodeType.HOST)
+    deep_leaf = HierarchyNode(id="d1", label="d1", node_type=NodeType.HOST)
+    deep = HierarchyNode(
+        id="deep", label="Deep", node_type=NodeType.CONTAINER, children=[deep_leaf]
+    )
+    root = HierarchyNode(
+        id="root",
+        label="r",
+        node_type=NodeType.CONTAINER,
+        children=[h1, h2, deep],
+    )
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(host_size=48, padding=20, max_columns=2, auto_size=True).compute(
+        tree, _caps()
+    )
+    assert deep.geometry is not None and root.geometry is not None
+    # Worst-case (global-max) envelope: 2 rows, both inflated to deep.height.
+    worst_case = 2 * deep.geometry.height + 3 * 20
+    assert root.geometry.height < worst_case
+
+
+def test_leaf_cell_width_called_once_per_icon_size_in_fixed_canvas() -> None:
+    """In fixed-canvas mode the icon-size × root-cols search would re-call
+    _leaf_cell_width many times per leaf without the cache. With the cache,
+    each (host_size, node_id) pair computes once."""
+    leaves = [HierarchyNode(id=f"h{i}", label=f"h{i}", node_type=NodeType.HOST) for i in range(8)]
+    root = HierarchyNode(
+        id="root",
+        label="r",
+        node_type=NodeType.CONTAINER,
+        children=leaves,
+    )
+    tree = TopologyTree(root=root)
+    layout = AdaptiveLayoutAlgorithm()
+    with patch.object(layout, "_leaf_cell_width", wraps=layout._leaf_cell_width) as wrapped:
+        layout.compute(tree, _caps())
+    # 8 leaves × up to 5 icon sizes = 40 cache-keyed entries max. Without
+    # the cache, the search loop calls in the hundreds.
+    assert wrapped.call_count <= 8 * 5
+
+
+def test_padding_by_depth_outer_padding_larger_than_inner() -> None:
+    """With padding_by_depth=[40, 16], the root's children sit further from
+    each other than the deeper containers' children."""
+    inner1 = HierarchyNode(id="i1", label="i1", node_type=NodeType.HOST)
+    inner2 = HierarchyNode(id="i2", label="i2", node_type=NodeType.HOST)
+    block_a = HierarchyNode(
+        id="a",
+        label="A",
+        node_type=NodeType.CONTAINER,
+        children=[inner1, inner2],
+    )
+    outer1 = HierarchyNode(id="o1", label="o1", node_type=NodeType.HOST)
+    root = HierarchyNode(
+        id="root",
+        label="r",
+        node_type=NodeType.CONTAINER,
+        children=[block_a, outer1],
+    )
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(padding_by_depth=[40, 16], host_size=24, auto_size=True).compute(
+        tree, _caps()
+    )
+    assert block_a.geometry is not None and root.geometry is not None
+    assert inner1.geometry is not None
+    # Root (depth 0) uses padding 40; block_a (depth 1) uses padding 16.
+    gap_root_to_block = block_a.geometry.x - root.geometry.x
+    gap_block_to_inner = inner1.geometry.x - block_a.geometry.x
+    assert gap_root_to_block > gap_block_to_inner
+
+
+def test_padding_by_depth_clamps_for_deeper_levels() -> None:
+    """A 4-level-deep tree with only 2 padding entries must not IndexError."""
+    leaf = HierarchyNode(id="l", label="l", node_type=NodeType.HOST)
+    l3 = HierarchyNode(id="l3", label="l3", node_type=NodeType.CONTAINER, children=[leaf])
+    l2 = HierarchyNode(id="l2", label="l2", node_type=NodeType.CONTAINER, children=[l3])
+    l1 = HierarchyNode(id="l1", label="l1", node_type=NodeType.CONTAINER, children=[l2])
+    root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[l1])
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(padding_by_depth=[40, 30], host_size=24, auto_size=True).compute(
+        tree, _caps()
+    )
+    assert leaf.geometry is not None
+
+
+def test_doubling_font_char_px_doubles_label_width() -> None:
+    """Doubling caps.font_char_px increases the leaf cell width when the
+    label is the dominant dimension (i.e., longer than host_size). Effect is
+    observed on the parent container width because the leaf cell width
+    propagates into grid sizing."""
+    long_label = "a" * 50  # forces label-width > host_size at small sizes
+    leaf = HierarchyNode(id="l", label=long_label, node_type=NodeType.HOST)
+    root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[leaf])
+    layout = AdaptiveLayoutAlgorithm(host_size=24, auto_size=True)
+
+    caps_5 = RendererCapabilities(
+        supports_nested_maps=False,
+        supports_link_labels=True,
+        supports_macros_in_labels=True,
+        max_elements_per_map=500,
+        supports_dynamic_metrics=True,
+        supports_explicit_layout=True,
+        font_char_px=5,
+    )
+    layout.compute(TopologyTree(root=root), capabilities=caps_5)
+    assert root.geometry is not None
+    w_5 = root.geometry.width
+
+    leaf2 = HierarchyNode(id="l", label=long_label, node_type=NodeType.HOST)
+    root2 = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[leaf2])
+    caps_10 = RendererCapabilities(
+        supports_nested_maps=False,
+        supports_link_labels=True,
+        supports_macros_in_labels=True,
+        max_elements_per_map=500,
+        supports_dynamic_metrics=True,
+        supports_explicit_layout=True,
+        font_char_px=10,
+    )
+    layout.compute(TopologyTree(root=root2), capabilities=caps_10)
+    assert root2.geometry is not None
+    w_10 = root2.geometry.width
+
+    assert w_10 > w_5
+
+
+def test_node_with_hint_bottom_placed_below_regular_children() -> None:
+    """A non-gateway HOST node with geometry_hint='bottom' must be placed at
+    the bottom of its parent, regardless of node_type."""
+    regular = HierarchyNode(id="r1", label="r1", node_type=NodeType.HOST, metadata=NodeMetadata())
+    edge = HierarchyNode(
+        id="e1",
+        label="e1",
+        node_type=NodeType.HOST,
+        metadata=NodeMetadata(geometry_hint="bottom"),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="r",
+        node_type=NodeType.CONTAINER,
+        children=[regular, edge],
+    )
+    tree = TopologyTree(root=root)
+    AdaptiveLayoutAlgorithm(host_size=48, auto_size=True).compute(tree, _caps())
+    assert regular.geometry is not None and edge.geometry is not None
+    assert edge.geometry.y > regular.geometry.y
+
+
+# --- Hypothesis property tests for nested-container layout ----------------
+
+
+def _label_strategy() -> st.SearchStrategy[str]:
+    return st.text(
+        alphabet=string.ascii_letters + string.digits + "-_",
+        min_size=1,
+        max_size=8,
+    )
+
+
+def _leaf_strategy() -> st.SearchStrategy[HierarchyNode]:
+    return _label_strategy().map(
+        lambda s: HierarchyNode(id=f"h:{s}", label=s, node_type=NodeType.HOST)
+    )
+
+
+def _container_strategy(depth: int) -> st.SearchStrategy[HierarchyNode]:
+    if depth == 0:
+        children_strategy: st.SearchStrategy[list[HierarchyNode]] = st.lists(
+            _leaf_strategy(), min_size=1, max_size=4
+        )
+    else:
+        children_strategy = st.lists(
+            st.one_of(_leaf_strategy(), _container_strategy(depth - 1)),
+            min_size=1,
+            max_size=3,
+        )
+    return st.tuples(_label_strategy(), children_strategy).map(
+        lambda t: HierarchyNode(
+            id=f"c:{t[0]}",
+            label=t[0],
+            node_type=NodeType.CONTAINER,
+            children=t[1],
+        )
+    )
+
+
+def _renumber_ids(root: HierarchyNode) -> None:
+    """Hypothesis-generated trees may produce duplicate ids; layout indexes
+    by id, so we renumber every node to be unique before computing layout."""
+    counter = [0]
+
+    def _walk_renumber(node: HierarchyNode) -> None:
+        counter[0] += 1
+        node.id = f"{node.id}#{counter[0]}"
+        for child in node.children:
+            _walk_renumber(child)
+
+    _walk_renumber(root)
+
+
+def _walk_all(node: HierarchyNode) -> Iterator[HierarchyNode]:
+    yield node
+    for child in node.children:
+        yield from _walk_all(child)
+
+
+def _rects_overlap(a: Geometry, b: Geometry) -> bool:
+    return not (
+        a.x + a.width <= b.x
+        or b.x + b.width <= a.x
+        or a.y + a.height <= b.y
+        or b.y + b.height <= a.y
+    )
+
+
+@settings(max_examples=15, deadline=None)
+@given(_container_strategy(depth=3))
+def test_layout_no_overlap_among_leaves(root: HierarchyNode) -> None:
+    """No two leaf geometries overlap, regardless of nesting structure."""
+    _renumber_ids(root)
+    AdaptiveLayoutAlgorithm(host_size=24, auto_size=True).compute(TopologyTree(root=root), _caps())
+    leaves = [n for n in _walk_all(root) if n.node_type == NodeType.HOST and n.geometry is not None]
+    for i, a in enumerate(leaves):
+        for b in leaves[i + 1 :]:
+            assert a.geometry is not None and b.geometry is not None
+            assert not _rects_overlap(a.geometry, b.geometry), (a.id, b.id)
+
+
+@settings(max_examples=15, deadline=None)
+@given(_container_strategy(depth=3))
+def test_layout_children_inside_parent(root: HierarchyNode) -> None:
+    """Every child's geometry rectangle fits inside its parent's geometry."""
+    _renumber_ids(root)
+    AdaptiveLayoutAlgorithm(host_size=24, auto_size=True).compute(TopologyTree(root=root), _caps())
+
+    def _check(parent: HierarchyNode) -> None:
+        if parent.geometry is None:
+            return
+        for child in parent.children:
+            if child.geometry is None:
+                continue
+            assert child.geometry.x >= parent.geometry.x
+            assert child.geometry.y >= parent.geometry.y
+            assert (
+                child.geometry.x + child.geometry.width <= parent.geometry.x + parent.geometry.width
+            )
+            assert (
+                child.geometry.y + child.geometry.height
+                <= parent.geometry.y + parent.geometry.height
+            )
+            _check(child)
+
+    _check(root)

@@ -19,12 +19,13 @@ two construction modes:
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import BaseModel
 from zabbix_utils import ZabbixAPI
+from zabbix_utils.exceptions import APIRequestError, ProcessingError
 
 from zabbix_automap.client_scope import ClientScope
 from zabbix_automap.config.app import AppConfig, TopologyRuleConfig
@@ -41,7 +42,6 @@ from zabbix_automap.config.enrichment import (
     YamlOverrideSourceConfig,
 )
 from zabbix_automap.contracts import EnrichedHost, RenderedMap
-from zabbix_automap.enrichment.peers import PeerResolver, PeerResolverConfig
 from zabbix_automap.enrichment.pipeline import EnrichmentPipeline
 from zabbix_automap.enrichment.resolver import FieldResolver
 from zabbix_automap.enrichment.sources.base import MetadataSource
@@ -81,41 +81,12 @@ from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRend
 from zabbix_automap.sources import MonitoringSource
 from zabbix_automap.sources.base import HostQuery
 from zabbix_automap.sources.zabbix import ZabbixMonitoringSource
+from zabbix_automap.topology.declarative import DeclarativeRule, DeclarativeRuleSpec
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
-from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
-    HypervisorSubnetSubblocksParams,
-)
-from zabbix_automap.topology.rules.initial_placement import InitialPlacementParams
-from zabbix_automap.topology.rules.internet_clouds import InternetCloudsParams
-from zabbix_automap.topology.rules.internet_peer_links import InternetPeerLinksParams
-from zabbix_automap.topology.rules.localnet_placement import LocalnetPlacementParams
-from zabbix_automap.topology.rules.router_inner_placement import (
-    RouterInnerPlacementParams,
-)
-from zabbix_automap.topology.rules.router_outer_connectivity import (
-    RouterOuterConnectivityParams,
-)
-from zabbix_automap.topology.rules.router_subnet_references import (
-    RouterSubnetReferencesParams,
-)
 
 logger = logging.getLogger(__name__)
 
-
-# Registry mapping rule registry-keys to their pydantic Params classes.
-# Adding a new rule requires touching one place: this map plus the rule's
-# own module.
-_PARAMS_FOR: dict[str, type[BaseModel]] = {
-    "initial_placement": InitialPlacementParams,
-    "hypervisor.subnet_subblocks": HypervisorSubnetSubblocksParams,
-    "router.inner_placement": RouterInnerPlacementParams,
-    "internet.clouds": InternetCloudsParams,
-    "internet.peer_links": InternetPeerLinksParams,
-    "router.outer_connectivity": RouterOuterConnectivityParams,
-    "localnet.placement": LocalnetPlacementParams,
-    "router.subnet_references": RouterSubnetReferencesParams,
-}
 
 # Set of semantic field names handled directly by EnrichmentPipeline.
 # Anything else in ``EnrichmentConfig.resolvers`` becomes an ``extras_resolver``.
@@ -124,13 +95,12 @@ _KNOWN_SEMANTIC_FIELDS: frozenset[str] = frozenset(
 )
 
 # Exception types we treat as "expected, isolate per-map" failures during
-# the per-client / admin / unscoped render loop. Anything outside this tuple
-# (e.g. AssertionError, TypeError from a programming bug) is allowed to
-# propagate so it cannot be silently swallowed.
+# the per-client / admin / unscoped render loop. Backend transport errors
+# and our own controlled RenderError are caught; ValueError/KeyError/etc
+# propagate so programming bugs cannot hide behind a per-map "error" entry.
 _RENDER_LOOP_EXCEPTIONS: tuple[type[BaseException], ...] = (
-    ValueError,
-    KeyError,
-    RuntimeError,  # includes RenderError
+    APIRequestError,
+    ProcessingError,
     OSError,
     RenderError,
 )
@@ -162,6 +132,17 @@ _METADATA_SOURCE_BUILDERS: dict[type, Callable[[Any], MetadataSource]] = {
     ),
     DefaultValueSourceConfig: lambda cfg: DefaultValueSource(DefaultValueConfig(value=cfg.value)),
 }
+
+
+class _DeclarativeNoParams(BaseModel):
+    """Empty params placeholder for declarative rules.
+
+    ``DeclarativeRule.execute`` ignores its ``params`` argument (the rule is
+    fully self-contained in its ``DeclarativeRuleSpec``), but ``RuleEntry``
+    requires a ``BaseModel`` instance for protocol compliance. Pydantic v2
+    disallows instantiating ``BaseModel`` directly, so we ship this empty
+    subclass.
+    """
 
 
 @dataclass
@@ -246,12 +227,7 @@ class Pipeline:
             else FieldResolver(sources=[], multi=True)
         )
 
-        peer_resolver = PeerResolver(
-            PeerResolverConfig(
-                macro_patterns=list(cfg.peer_macros),
-                inventory_field=cfg.peer_inventory_field,
-            )
-        )
+        peers_resolver = self._build_peers_resolver(cfg)
 
         extras_resolvers: dict[str, FieldResolver] = {
             field_name: self._make_resolver(resolver_cfg)
@@ -266,9 +242,22 @@ class Pipeline:
             segment_resolver=segment_resolver,
             clients_resolver=clients_resolver,
             networks_resolver=networks_resolver,
-            peer_resolver=peer_resolver,
+            peers_resolver=peers_resolver,
             extras_resolvers=extras_resolvers,
         )
+
+    @staticmethod
+    def _build_peers_resolver(cfg: EnrichmentConfig) -> FieldResolver:
+        sources: list[MetadataSource] = []
+        for macro_name in cfg.peer_macros:
+            sources.append(MacroSource(MacroConfig(macro=macro_name)))
+        if cfg.peer_inventory_field:
+            sources.append(
+                InventoryFieldSource(
+                    InventoryFieldConfig(field=cfg.peer_inventory_field, format="csv")
+                )
+            )
+        return FieldResolver(sources=sources, multi=True)
 
     def _maybe_resolver(self, cfg: EnrichmentConfig, field: str) -> FieldResolver | None:
         if field not in cfg.resolvers:
@@ -313,16 +302,41 @@ class Pipeline:
 
     @staticmethod
     def _make_rule_entry(rule_cfg: TopologyRuleConfig) -> RuleEntry:
-        rule_cls = RULES.get(rule_cfg.rule)
-        if rule_cls is None:
+        if rule_cfg.rule == "declarative":
+            spec = DeclarativeRuleSpec.model_validate(rule_cfg.params)
+            return RuleEntry(
+                rule=DeclarativeRule(spec),
+                params=_DeclarativeNoParams(),
+                enabled=rule_cfg.enabled,
+            )
+        spec_entry = RULES.get(rule_cfg.rule)
+        if spec_entry is None:
             raise ValueError(f"Unknown topology rule: {rule_cfg.rule}")
-        params_cls = _PARAMS_FOR.get(rule_cfg.rule)
-        if params_cls is None:
-            raise ValueError(f"No params class registered for rule: {rule_cfg.rule}")
-        params = params_cls.model_validate(rule_cfg.params)
-        return RuleEntry(rule=rule_cls(), params=params, enabled=rule_cfg.enabled)
+        params = spec_entry.params_cls.model_validate(rule_cfg.params)
+        return RuleEntry(
+            rule=spec_entry.rule_cls(),
+            params=params,
+            enabled=rule_cfg.enabled,
+        )
 
     # ── Run ──────────────────────────────────────────────────────────────
+
+    def _render_targets(
+        self, enriched: list[EnrichedHost]
+    ) -> Iterator[tuple[str, list[EnrichedHost], str]]:
+        """Yield ``(label, host_subset, map_name)`` for each configured map output."""
+        prefix = self._config.renderer.automap_name_prefix
+        if self._config.output.per_client_maps:
+            for client in sorted(ClientScope.discover_clients(enriched)):
+                yield (
+                    f"client={client}",
+                    ClientScope.filter_for_client(enriched, client),
+                    f"{prefix}{client}",
+                )
+        if self._config.output.admin_overview:
+            yield "admin", enriched, f"{prefix}admin-overview"
+        if self._config.output.unscoped_map:
+            yield "unscoped", enriched, f"{prefix}global"
 
     def run(self) -> PipelineRunReport:
         """Fetch hosts, enrich, render every configured map.
@@ -345,40 +359,11 @@ class Pipeline:
         rendered: list[RenderedMap] = []
         errors: list[str] = []
 
-        prefix = self._config.renderer.automap_name_prefix
-
-        if self._config.output.per_client_maps:
-            for client in sorted(ClientScope.discover_clients(enriched)):
-                self._safe_render(
-                    label=f"client={client}",
-                    hosts=ClientScope.filter_for_client(enriched, client),
-                    map_name=f"{prefix}{client}",
-                    engine=engine,
-                    layout=layout,
-                    policy=policy,
-                    renderer=renderer,
-                    rendered=rendered,
-                    errors=errors,
-                )
-
-        if self._config.output.admin_overview:
+        for label, host_subset, map_name in self._render_targets(enriched):
             self._safe_render(
-                label="admin",
-                hosts=enriched,
-                map_name=f"{prefix}admin-overview",
-                engine=engine,
-                layout=layout,
-                policy=policy,
-                renderer=renderer,
-                rendered=rendered,
-                errors=errors,
-            )
-
-        if self._config.output.unscoped_map:
-            self._safe_render(
-                label="unscoped",
-                hosts=enriched,
-                map_name=f"{prefix}global",
+                label=label,
+                hosts=host_subset,
+                map_name=map_name,
                 engine=engine,
                 layout=layout,
                 policy=policy,
@@ -403,19 +388,21 @@ class Pipeline:
         errors: list[str],
     ) -> None:
         try:
-            rendered.append(
-                self._render_for_subset(
-                    hosts,
-                    engine=engine,
-                    layout=layout,
-                    policy=policy,
-                    renderer=renderer,
-                    map_name=map_name,
-                )
+            mapped, rule_errors = self._render_for_subset(
+                hosts,
+                engine=engine,
+                layout=layout,
+                policy=policy,
+                renderer=renderer,
+                map_name=map_name,
             )
         except _RENDER_LOOP_EXCEPTIONS as exc:
             errors.append(f"{label}: {exc}")
             logger.error("rendering %s failed: %s", label, exc, exc_info=True)
+            return
+        rendered.append(mapped)
+        for err in rule_errors:
+            errors.append(f"{label}: {err}")
 
     @staticmethod
     def _render_for_subset(
@@ -426,8 +413,10 @@ class Pipeline:
         policy: RenderPolicy,
         renderer: MapRenderer,
         map_name: str,
-    ) -> RenderedMap:
-        tree = engine.build(hosts)
-        layout_result = layout.compute(tree, capabilities=renderer.capabilities())
+    ) -> tuple[RenderedMap, list[str]]:
+        report = engine.build(hosts)
+        layout_result = layout.compute(report.tree, capabilities=renderer.capabilities())
         plan = policy.build_plan(layout_result, map_name=map_name)
-        return renderer.render(plan)
+        rendered = renderer.render(plan)
+        rule_errors = [f"rule {f.rule_name}: {f.message}" for f in report.rule_failures]
+        return rendered, rule_errors

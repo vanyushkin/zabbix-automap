@@ -26,15 +26,29 @@ logger = logging.getLogger(__name__)
 
 ICON_SIZES: list[int] = [24, 48, 64, 96, 128]
 
-# Approximate px width per character in Zabbix's default sysmap font.
-_CHAR_PX = 5
-# Space reserved below a gateway icon for its label text (hostname + IP line).
-_LABEL_BELOW_ICON_PX = 36
-
 # Node types rendered as a single icon (not a container rectangle).
 _LEAF_TYPES: frozenset[NodeType] = frozenset(
-    {NodeType.HOST, NodeType.GATEWAY, NodeType.INTERNET, NodeType.LOCALNET}
+    {
+        NodeType.HOST,
+        NodeType.GATEWAY,
+        NodeType.INTERNET,
+        NodeType.LOCALNET,
+        NodeType.REFERENCE,
+    }
 )
+
+
+def _is_bottom_hinted(node: ContractsHierarchyNode) -> bool:
+    """A node lays out at the bottom of its parent if it carries
+    ``geometry_hint='bottom'`` OR is a legacy ``NodeType.GATEWAY``.
+
+    The GATEWAY check is retained so existing callers without the hint
+    still get the bottom-row treatment; new producers should set
+    ``geometry_hint='bottom'`` instead.
+    """
+    if node.metadata.geometry_hint == "bottom":
+        return True
+    return node.node_type == NodeType.GATEWAY
 
 
 @dataclass
@@ -66,6 +80,7 @@ class AdaptiveLayoutAlgorithm:
         self,
         *,
         padding: int = 40,
+        padding_by_depth: list[int] | None = None,
         host_size: int = 48,
         min_container_width: int = 200,
         min_container_height: int = 150,
@@ -75,6 +90,7 @@ class AdaptiveLayoutAlgorithm:
         auto_size: bool = False,
     ) -> None:
         self._padding = padding
+        self._padding_by_depth = padding_by_depth
         self._host_size = host_size
         self._min_container_width = min_container_width
         self._min_container_height = min_container_height
@@ -82,9 +98,25 @@ class AdaptiveLayoutAlgorithm:
         self._map_width = map_width
         self._map_height = map_height
         self._auto_size = auto_size
+        self._leaf_cell_cache: dict[tuple[int, str], int] = {}
+        self._caps: RendererCapabilities = RendererCapabilities(
+            supports_nested_maps=False,
+            supports_link_labels=True,
+            supports_macros_in_labels=True,
+            max_elements_per_map=None,
+            supports_dynamic_metrics=False,
+            supports_explicit_layout=True,
+        )
+
+    def _padding_at_depth(self, depth: int) -> int:
+        if self._padding_by_depth is None:
+            return self._padding
+        idx = min(depth, len(self._padding_by_depth) - 1)
+        return self._padding_by_depth[idx]
 
     def compute(self, tree: TopologyTree, capabilities: RendererCapabilities) -> LayoutResult:
-        del capabilities  # reserved for future per-renderer label-space heuristics
+        self._caps = capabilities
+        self._leaf_cell_cache.clear()
         if self._auto_size:
             return self._compute_auto_size(tree)
         return self._compute_fixed_canvas(tree)
@@ -161,10 +193,10 @@ class AdaptiveLayoutAlgorithm:
         touching the frozen ``Geometry`` dataclass on the node itself.
         """
         rects: dict[int, _Rect] = {}
-        self._compute_size(tree.root, rects, host_size, root_max_columns)
+        self._compute_size(tree.root, rects, host_size, root_max_columns, depth=0)
         rects[id(tree.root)].x = 0
         rects[id(tree.root)].y = 0
-        self._place_children(tree.root, rects, host_size, root_max_columns)
+        self._place_children(tree.root, rects, host_size, root_max_columns, depth=0)
         return rects
 
     def _effective_max_cols(
@@ -183,6 +215,8 @@ class AdaptiveLayoutAlgorithm:
         rects: dict[int, _Rect],
         host_size: int,
         root_max_columns: int | None,
+        *,
+        depth: int,
     ) -> None:
         rect = rects.setdefault(id(node), _Rect())
 
@@ -192,11 +226,11 @@ class AdaptiveLayoutAlgorithm:
             return
 
         for child in node.children:
-            self._compute_size(child, rects, host_size, root_max_columns)
+            self._compute_size(child, rects, host_size, root_max_columns, depth=depth + 1)
 
-        regular = [c for c in node.children if c.node_type != NodeType.GATEWAY]
-        gateways = [c for c in node.children if c.node_type == NodeType.GATEWAY]
-        padding = self._padding
+        regular = [c for c in node.children if not _is_bottom_hinted(c)]
+        gateways = [c for c in node.children if _is_bottom_hinted(c)]
+        padding = self._padding_at_depth(depth)
 
         def _grid_dims(items: list[ContractsHierarchyNode]) -> tuple[int, int]:
             if not items:
@@ -210,6 +244,7 @@ class AdaptiveLayoutAlgorithm:
                 default=0,
             )
 
+            row_heights: list[int] = []
             max_row_w = 0
             for row_idx in range(rows):
                 row_slice = items[row_idx * cols : (row_idx + 1) * cols]
@@ -218,24 +253,30 @@ class AdaptiveLayoutAlgorithm:
                     for n in row_slice
                 )
                 max_row_w = max(max_row_w, row_w)
-
-            max_h = max(rects[id(n)].height for n in items)
-            return max_row_w, rows * (max_h + padding)
+                row_heights.append(max(rects[id(n)].height for n in row_slice))
+            total_h = sum(row_heights) + padding * len(row_heights)
+            return max_row_w, total_h
 
         reg_w, reg_h = _grid_dims(regular)
         gw_w, gw_h = _grid_dims(gateways)
 
         inner_w = max(reg_w, gw_w, self._min_container_width - 2 * padding)
-        inner_h = reg_h + (padding + gw_h + _LABEL_BELOW_ICON_PX if gateways else 0)
+        inner_h = reg_h + (padding + gw_h + self._caps.label_below_icon_px if gateways else 0)
         inner_h = max(inner_h, self._min_container_height - 2 * padding)
 
         rect.width = inner_w + 2 * padding
         rect.height = inner_h + 2 * padding
 
     def _leaf_cell_width(self, node: ContractsHierarchyNode, host_size: int) -> int:
+        cache_key = (host_size, node.id)
+        cached = self._leaf_cell_cache.get(cache_key)
+        if cached is not None:
+            return cached
         lines = node.label.split("\n")
-        label_w = max(len(line) * _CHAR_PX for line in lines)
-        return max(host_size, label_w)
+        label_w = max(len(line) * self._caps.font_char_px for line in lines)
+        result = max(host_size, label_w)
+        self._leaf_cell_cache[cache_key] = result
+        return result
 
     def _place_children(
         self,
@@ -243,13 +284,15 @@ class AdaptiveLayoutAlgorithm:
         rects: dict[int, _Rect],
         host_size: int,
         root_max_columns: int | None,
+        *,
+        depth: int,
     ) -> None:
         if node.node_type in _LEAF_TYPES:
             return
 
-        regular = [c for c in node.children if c.node_type != NodeType.GATEWAY]
-        gateways = [c for c in node.children if c.node_type == NodeType.GATEWAY]
-        padding = self._padding
+        regular = [c for c in node.children if not _is_bottom_hinted(c)]
+        gateways = [c for c in node.children if _is_bottom_hinted(c)]
+        padding = self._padding_at_depth(depth)
         node_rect = rects[id(node)]
 
         cols = self._effective_max_cols(node, len(regular), root_max_columns) if regular else 1
@@ -287,7 +330,13 @@ class AdaptiveLayoutAlgorithm:
                 row_height = 0
 
         if gateways:
-            gw_y = node_rect.y + node_rect.height - padding - host_size - _LABEL_BELOW_ICON_PX
+            gw_y = (
+                node_rect.y
+                + node_rect.height
+                - padding
+                - host_size
+                - self._caps.label_below_icon_px
+            )
             total_w = sum(rects[id(g)].width for g in gateways) + padding * (len(gateways) - 1)
             gw_x = node_rect.x + (node_rect.width - total_w) // 2
             for gw in gateways:
@@ -297,7 +346,7 @@ class AdaptiveLayoutAlgorithm:
                 gw_x += gw_rect.width + padding
 
         for child in node.children:
-            self._place_children(child, rects, host_size, root_max_columns)
+            self._place_children(child, rects, host_size, root_max_columns, depth=depth + 1)
 
     def _write_geometry(self, node: ContractsHierarchyNode, rects: dict[int, _Rect]) -> None:
         rect = rects[id(node)]

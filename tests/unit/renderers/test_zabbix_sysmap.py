@@ -17,6 +17,7 @@ from zabbix_automap.contracts import (
     ElementVisual,
     Geometry,
     HierarchyNode,
+    ItemRef,
     LayoutResult,
     LinkVisual,
     MapDescriptor,
@@ -38,9 +39,22 @@ from zabbix_automap.renderers.zabbix_sysmap import (
 
 
 def _zapi_with_image(image_id: str = "55") -> MagicMock:
-    """A MagicMock ZabbixAPI that returns a single image for image.get."""
+    """A MagicMock ZabbixAPI that returns a single image for image.get.
+
+    The image is registered under both the bare name ``Server`` and the
+    sized form ``Server_(48)`` / ``Cloud`` / ``Router`` so the prefetch
+    index covers the icon names used in tests below.
+    """
     zapi = MagicMock()
-    zapi.image.get.return_value = [{"imageid": image_id}]
+    zapi.image.get.return_value = [
+        {"imageid": image_id, "name": "Server"},
+        {"imageid": image_id, "name": "Server_(48)"},
+        {"imageid": image_id, "name": "Server_(24)"},
+        {"imageid": image_id, "name": "Cloud"},
+        {"imageid": image_id, "name": "Cloud_(48)"},
+        {"imageid": image_id, "name": "Router"},
+        {"imageid": image_id, "name": "Router_(48)"},
+    ]
     zapi.map.get.return_value = []
     zapi.map.create.return_value = {"sysmapids": ["1"]}
     return zapi
@@ -181,9 +195,12 @@ def test_capabilities_declares_zabbix_features() -> None:
     zapi = MagicMock()
     renderer = ZabbixSysmapRenderer(zapi=zapi)
     caps = renderer.capabilities()
-    assert caps.supports_nested_maps is True
+    assert caps.supports_nested_maps is False
     assert caps.supports_macros_in_labels is True
     assert caps.max_elements_per_map == 500
+    assert caps.font_char_px == 5
+    assert caps.label_below_icon_px == 36
+    assert caps.container_label_px == 20
 
 
 # ─── _build_payload: empty + structural cases ────────────────────────────────
@@ -246,17 +263,16 @@ def test_single_host_becomes_one_selem_no_links_no_shapes() -> None:
     assert selem["elements"] == [{"hostid": "123"}]
 
 
-def test_host_without_visual_is_skipped() -> None:
-    """No element_visual entry for a leaf → no selement emitted."""
+def test_host_without_visual_raises_render_error() -> None:
+    """No element_visual entry for a leaf is a RenderPolicy contract violation."""
     zapi = _zapi_with_image()
     renderer = ZabbixSysmapRenderer(zapi=zapi)
 
     host = _host_node(node_id="h1")  # no visual provided
     plan = _plan_with(children=[host])
-    renderer.render(plan)
 
-    payload = _capture_payload(zapi)
-    assert payload["selements"] == []
+    with pytest.raises(RenderError, match="did not populate visual"):
+        renderer.render(plan)
 
 
 def test_node_without_geometry_is_skipped() -> None:
@@ -528,9 +544,12 @@ def test_scaling_is_applied_to_coordinates() -> None:
 
 
 def test_icon_resolution_uses_sized_form_first() -> None:
-    """Renderer queries 'Server_(48)' before bare 'Server'."""
+    """Renderer prefers 'Server_(48)' over bare 'Server' from the prefetched index."""
     zapi = MagicMock()
-    zapi.image.get.return_value = [{"imageid": "200"}]
+    zapi.image.get.return_value = [
+        {"imageid": "100", "name": "Server"},
+        {"imageid": "200", "name": "Server_(48)"},
+    ]
     zapi.map.get.return_value = []
     zapi.map.create.return_value = {"sysmapids": ["1"]}
     renderer = ZabbixSysmapRenderer(zapi=zapi)
@@ -543,15 +562,14 @@ def test_icon_resolution_uses_sized_form_first() -> None:
     )
     renderer.render(plan)
 
-    # First call must have queried the sized form.
-    first_call = zapi.image.get.call_args_list[0]
-    assert first_call.kwargs["filter"]["name"] == "Server_(48)"
+    payload = _capture_payload(zapi)
+    assert payload["selements"][0]["iconid_off"] == "200"
 
 
 def test_icon_resolution_falls_back_to_bare_name_when_sized_missing() -> None:
     zapi = MagicMock()
-    # First lookup (sized) returns nothing; second (bare) returns an imageid.
-    zapi.image.get.side_effect = [[], [{"imageid": "300"}]]
+    # Only the bare name is in the icon library.
+    zapi.image.get.return_value = [{"imageid": "300", "name": "Server"}]
     zapi.map.get.return_value = []
     zapi.map.create.return_value = {"sysmapids": ["1"]}
     renderer = ZabbixSysmapRenderer(zapi=zapi)
@@ -600,7 +618,7 @@ def test_icon_resolution_caches_repeat_lookups() -> None:
     )
     renderer.render(plan)
 
-    # Two hosts but same icon name+size → image.get called only once.
+    # Prefetch happens once at construction; rendering does not re-hit the API.
     assert zapi.image.get.call_count == 1
 
 
@@ -614,3 +632,216 @@ def test_dimensions_propagated_to_payload() -> None:
     assert payload["width"] == 1024
     assert payload["height"] == 768
     assert payload["name"] == "automap-test"
+
+
+class TestRenderLinkLabel:
+    def test_metric_template_substitutes_zabbix_macros(self) -> None:
+        in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[eth0]")
+        out_ref = ItemRef(item_id="2", technical_host="h1", key="net.if.out[eth0]")
+        visual = LinkVisual(
+            label_text="",
+            style="solid",
+            in_metric=in_ref,
+            out_metric=out_ref,
+            metric_template="${in}\n${out}",
+        )
+        label = ZabbixSysmapRenderer._link_label(visual)
+        assert "{?last(/h1/net.if.in[eth0])}" in label
+        assert "{?last(/h1/net.if.out[eth0])}" in label
+        assert "\n" in label
+
+    def test_literal_label_when_no_metric_template(self) -> None:
+        visual = LinkVisual(label_text="my label", style="solid")
+        assert ZabbixSysmapRenderer._link_label(visual) == "my label"
+
+    def test_metric_template_with_only_in_metric(self) -> None:
+        in_ref = ItemRef(item_id="1", technical_host="h1", key="net.if.in[eth0]")
+        visual = LinkVisual(
+            label_text="",
+            style="solid",
+            in_metric=in_ref,
+            out_metric=None,
+            metric_template="${in}\n${out}",
+        )
+        label = ZabbixSysmapRenderer._link_label(visual)
+        assert "{?last(/h1/net.if.in[eth0])}" in label
+        assert "{?last(/h1/net.if.in[eth0])}\n" in label
+
+
+class TestNoSkippedLeaf:
+    def test_every_leaf_in_plan_emits_a_selement(self) -> None:
+        """When RenderPolicy populates element_visuals for every non-root
+        node, the renderer must emit a selement for every leaf."""
+        leaf1 = HierarchyNode(
+            id="h1",
+            label="h1",
+            node_type=NodeType.HOST,
+            geometry=Geometry(x=0, y=0, width=24, height=24),
+        )
+        leaf2 = HierarchyNode(
+            id="h2",
+            label="h2",
+            node_type=NodeType.HOST,
+            geometry=Geometry(x=40, y=0, width=24, height=24),
+        )
+        root = HierarchyNode(
+            id="root",
+            label="r",
+            node_type=NodeType.CONTAINER,
+            children=[leaf1, leaf2],
+            geometry=Geometry(x=0, y=0, width=200, height=80),
+        )
+        plan = RenderPlan(
+            descriptor=MapDescriptor(
+                name="automap-test",
+                dimensions=Geometry(x=0, y=0, width=200, height=80),
+                automap_marker="[automap-managed]",
+            ),
+            layout=LayoutResult(
+                tree=TopologyTree(root=root),
+                canvas=Geometry(x=0, y=0, width=200, height=80),
+                icon_size=24,
+                scale=1.0,
+            ),
+            element_visuals={
+                "h1": ElementVisual(icon_id="Server", label_text="h1"),
+                "h2": ElementVisual(icon_id="Server", label_text="h2"),
+            },
+            link_visuals={},
+        )
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = [
+            {"imageid": "999", "name": "Server"},
+            {"imageid": "888", "name": "Server_(24)"},
+        ]
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        selements, _, _ = renderer._build_payload(plan)
+        assert len(selements) == 2
+
+    def test_missing_visual_for_leaf_raises_render_error(self) -> None:
+        """If a leaf's id is missing from element_visuals, the renderer must
+        fail loud — RenderPolicy contract violation, not a silent skip."""
+        leaf = HierarchyNode(
+            id="h1",
+            label="h1",
+            node_type=NodeType.HOST,
+            geometry=Geometry(x=0, y=0, width=24, height=24),
+        )
+        root = HierarchyNode(
+            id="root",
+            label="r",
+            node_type=NodeType.CONTAINER,
+            children=[leaf],
+            geometry=Geometry(x=0, y=0, width=200, height=80),
+        )
+        plan = RenderPlan(
+            descriptor=MapDescriptor(
+                name="automap-test",
+                dimensions=Geometry(x=0, y=0, width=200, height=80),
+                automap_marker="[automap-managed]",
+            ),
+            layout=LayoutResult(
+                tree=TopologyTree(root=root),
+                canvas=Geometry(x=0, y=0, width=200, height=80),
+                icon_size=24,
+                scale=1.0,
+            ),
+            element_visuals={},  # deliberately empty
+            link_visuals={},
+        )
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = []
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        with pytest.raises(RenderError, match="did not populate visual"):
+            renderer._build_payload(plan)
+
+
+class TestCleanupAndPredicate:
+    def test_cleanup_requires_both_prefix_and_marker(self) -> None:
+        zapi = MagicMock()
+        zapi.image.get.return_value = []
+        zapi.map.get.return_value = [
+            {
+                "sysmapid": "1",
+                "name": "automap-foo",
+                "description": "[automap-managed]",
+            },  # both — DELETE
+            {
+                "sysmapid": "2",
+                "name": "automap-bar",
+                "description": "user-edited",
+            },  # prefix only — SKIP
+            {
+                "sysmapid": "3",
+                "name": "renamed-foo",
+                "description": "[automap-managed]",
+            },  # marker only — SKIP
+            {
+                "sysmapid": "4",
+                "name": "user-foo",
+                "description": "user-stuff",
+            },  # neither — SKIP
+        ]
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        report = renderer.cleanup("[automap-managed]")
+        assert report.removed_maps == ["automap-foo"]
+        # Verify only one delete was issued.
+        zapi.map.delete.assert_called_once_with("1")
+
+
+class TestUpsertRace:
+    def test_upsert_falls_through_to_create_when_map_vanishes(self) -> None:
+        from zabbix_utils.exceptions import APIRequestError
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = []
+        zapi.map.get.return_value = [{"sysmapid": "42"}]
+        zapi.map.update.side_effect = APIRequestError("Map with the given ID not found")
+        zapi.map.create.return_value = {"sysmapids": ["43"]}
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        result = renderer._upsert("automap-test", {"name": "automap-test"})
+        assert result == "43"
+        zapi.map.create.assert_called_once()
+
+    def test_upsert_propagates_unrelated_errors(self) -> None:
+        from zabbix_utils.exceptions import APIRequestError
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = []
+        zapi.map.get.return_value = [{"sysmapid": "42"}]
+        zapi.map.update.side_effect = APIRequestError("invalid params")
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        with pytest.raises(APIRequestError, match="invalid params"):
+            renderer._upsert("automap-test", {"name": "automap-test"})
+
+
+class TestImagePrefetch:
+    def test_prefetch_runs_once_at_init(self) -> None:
+        zapi = MagicMock()
+        zapi.image.get.return_value = [
+            {"imageid": "100", "name": "Server"},
+            {"imageid": "101", "name": "Server_(48)"},
+            {"imageid": "200", "name": "Router"},
+        ]
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        assert zapi.image.get.call_count == 1
+        renderer._resolve_icon("Server", 48)
+        renderer._resolve_icon("Router", 48)
+        renderer._resolve_icon("Server", 48)
+        assert zapi.image.get.call_count == 1
+
+    def test_resolve_icon_uses_size_specific_then_bare_then_fallback(self) -> None:
+        from zabbix_automap.renderers.zabbix_sysmap import _ICON_FALLBACK_IMAGEID
+
+        zapi = MagicMock()
+        zapi.image.get.return_value = [
+            {"imageid": "1", "name": "Server"},
+            {"imageid": "2", "name": "Server_(48)"},
+            {"imageid": "3", "name": "Router_(24)"},
+        ]
+        renderer = ZabbixSysmapRenderer(zapi=zapi)
+        assert renderer._resolve_icon("Server", 48) == "2"
+        assert renderer._resolve_icon("Server", 24) == "1"
+        assert renderer._resolve_icon("Missing", 48) == _ICON_FALLBACK_IMAGEID

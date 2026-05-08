@@ -19,6 +19,7 @@ from zabbix_automap.contracts import (
     NodeMetadata,
     NodeType,
 )
+from zabbix_automap.contracts.enriched import ResolvedExtras
 from zabbix_automap.topology.context import TopologyContext
 from zabbix_automap.topology.rules.base import coerce_params
 
@@ -37,11 +38,8 @@ def _truthy(value: str, truthy_values: list[str]) -> bool:
 
 
 def _is_internet_facing(host: EnrichedHost, cfg: InternetCloudsParams) -> bool:
-    ext = host.extras.get(cfg.internet_facing_extras_key)
-    if ext is None:
-        return False
-    val = ext.value
-    if not isinstance(val, str):
+    val = ResolvedExtras(host.extras).as_str(cfg.internet_facing_extras_key)
+    if val is None:
         return False
     return _truthy(val, cfg.internet_facing_truthy_values)
 
@@ -91,7 +89,7 @@ class InternetCloudsRule:
                 id=cloud_id,
                 label="Internet",
                 node_type=NodeType.INTERNET,
-                metadata=NodeMetadata(),
+                metadata=NodeMetadata(kind="internet_cloud"),
             )
             ctx.add_node(cloud, parent.id)
 

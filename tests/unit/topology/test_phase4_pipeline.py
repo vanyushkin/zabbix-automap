@@ -11,44 +11,15 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-from pydantic import BaseModel
-
 from tests.fixtures.enriched_hosts import build_enriched
 from zabbix_automap.contracts import HierarchyNode, NodeType, TopologyTree
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
-from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
-    HypervisorSubnetSubblocksParams,
-)
-from zabbix_automap.topology.rules.initial_placement import InitialPlacementParams
-from zabbix_automap.topology.rules.internet_clouds import InternetCloudsParams
-from zabbix_automap.topology.rules.internet_peer_links import InternetPeerLinksParams
-from zabbix_automap.topology.rules.localnet_placement import LocalnetPlacementParams
-from zabbix_automap.topology.rules.router_inner_placement import (
-    RouterInnerPlacementParams,
-)
-from zabbix_automap.topology.rules.router_outer_connectivity import (
-    RouterOuterConnectivityParams,
-)
-from zabbix_automap.topology.rules.router_subnet_references import (
-    RouterSubnetReferencesParams,
-)
-
-_PARAMS_FOR: dict[str, BaseModel] = {
-    "initial_placement": InitialPlacementParams(),
-    "hypervisor.subnet_subblocks": HypervisorSubnetSubblocksParams(),
-    "router.inner_placement": RouterInnerPlacementParams(),
-    "internet.clouds": InternetCloudsParams(),
-    "internet.peer_links": InternetPeerLinksParams(),
-    "router.outer_connectivity": RouterOuterConnectivityParams(),
-    "localnet.placement": LocalnetPlacementParams(),
-    "router.subnet_references": RouterSubnetReferencesParams(),
-}
 
 
 def _all_rule_entries() -> list[RuleEntry]:
     """Build a RuleEntry covering every rule in the registry with default params."""
-    return [RuleEntry(rule=cls(), params=_PARAMS_FOR[name]) for name, cls in RULES.items()]
+    return [RuleEntry(rule=spec.rule_cls(), params=spec.params_cls()) for spec in RULES.values()]
 
 
 def _walk_ids(node: HierarchyNode) -> Iterator[str]:
@@ -79,7 +50,7 @@ def _every_link_has_lca(tree: TopologyTree) -> None:
 def test_pipeline_handles_empty_hosts() -> None:
     """No hosts → root container only, no links, no errors."""
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([])
+    tree = engine.build([]).tree
     assert tree.root.id == "root"
     assert tree.root.children == []
     assert tree.links == []
@@ -104,7 +75,7 @@ def test_pipeline_single_router_no_vms() -> None:
         networks=["10.0.0.0/24"],
     )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router])
+    tree = engine.build([router]).tree
 
     cloud_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("internet:")]
     assert "internet:1" in cloud_ids
@@ -187,7 +158,7 @@ def test_pipeline_realistic_two_city_topology() -> None:
     )
 
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router_mos, hyp_mos, vm1_mos, vm2_mos, router_fra, vm_fra])
+    tree = engine.build([router_mos, hyp_mos, vm1_mos, vm2_mos, router_fra, vm_fra]).tree
 
     cloud_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("internet:")]
     assert "internet:1" in cloud_ids
@@ -199,8 +170,8 @@ def test_pipeline_realistic_two_city_topology() -> None:
     )
 
     localnet_ids = [n_id for n_id in _walk_ids(tree.root) if n_id.startswith("localnet:")]
-    assert any("10.0.0.0/24" in lid for lid in localnet_ids)
-    assert any("10.0.1.0/24" in lid for lid in localnet_ids)
+    assert any("10.0.0.0%2F24" in lid for lid in localnet_ids)
+    assert any("10.0.1.0%2F24" in lid for lid in localnet_ids)
 
     _every_link_has_lca(tree)
 
@@ -223,7 +194,7 @@ def test_pipeline_provenance_carries_through() -> None:
         networks=["10.0.0.0/24"],
     )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router, vm])
+    tree = engine.build([router, vm]).tree
 
     router_node = _find(tree.root, "host:1")
     assert router_node is not None
@@ -248,7 +219,7 @@ def test_pipeline_link_provenance_records_creating_rule() -> None:
         networks=["10.0.0.0/24"],
     )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router, vm])
+    tree = engine.build([router, vm]).tree
 
     # internet.clouds creates a router→internet link
     inet_links = [link for link in tree.links if link.target_id.startswith("internet:")]
@@ -284,7 +255,7 @@ def test_pipeline_leaves_no_empty_containers() -> None:
         networks=["10.0.0.0/24"],
     )
     engine = TopologyEngine(_all_rule_entries())
-    tree = engine.build([router, vm])
+    tree = engine.build([router, vm]).tree
 
     def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
         yield node

@@ -43,7 +43,7 @@ class RenderPolicy:
 
         elements: dict[str, ElementVisual] = {}
         for node in nodes:
-            if node.node_type == NodeType.CONTAINER and node.id == "root":
+            if node.id == "root":
                 continue
             elements[node.id] = self._element_visual(node)
 
@@ -121,8 +121,17 @@ class RenderPolicy:
             return LinkVisual(
                 label_text=render_label(rule.visual.label_template, ctx),
                 style=rule.visual.style,
+                in_metric=link.in_metric,
+                out_metric=link.out_metric,
+                metric_template=rule.visual.metric_template,
             )
-        return LinkVisual(label_text="", style="solid")
+        return LinkVisual(
+            label_text="",
+            style="solid",
+            in_metric=link.in_metric,
+            out_metric=link.out_metric,
+            metric_template="",
+        )
 
     def _link_context(
         self,
@@ -130,13 +139,8 @@ class RenderPolicy:
         source: HierarchyNode,
         target: HierarchyNode,
     ) -> dict[str, str]:
-        speed = ""
-        if link.in_metric is not None and link.out_metric is not None:
-            in_ref = f"{{?last(/{link.in_metric.technical_host}/{link.in_metric.key})}}"
-            out_ref = f"{{?last(/{link.out_metric.technical_host}/{link.out_metric.key})}}"
-            speed = f"↑{in_ref} ↓{out_ref}"
+        del link  # link metadata flows via structured fields, not the template ctx
         return {
-            "speed": speed,
             "source_label": source.label,
             "target_label": target.label,
         }

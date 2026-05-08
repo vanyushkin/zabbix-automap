@@ -12,10 +12,16 @@ from typing import Any
 
 
 def render_label(template: str, context: dict[str, Any]) -> str:
-    """Render a label template with ${var} substitution.
+    """Render a label template with ``${var}`` substitution.
 
-    Unknown placeholders pass through unchanged (safe_substitute).
-    Values are coerced to str.
+    None and empty-string values are coerced to ``""`` so missing fields
+    do not leak literal ``"None"`` into rendered labels. Unknown
+    placeholders pass through unchanged.
     """
-    str_context = {k: str(v) for k, v in context.items()}
+    str_context: dict[str, str] = {}
+    for key, value in context.items():
+        if value is None or value == "":
+            str_context[key] = ""
+            continue
+        str_context[key] = str(value)
     return Template(template).safe_substitute(str_context)

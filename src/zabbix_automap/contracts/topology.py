@@ -34,11 +34,21 @@ class LabelPlacement(StrEnum):
 
 @dataclass
 class NodeMetadata:
-    """Typed metadata. Replaces dict[str, object] from old models.HierarchyNode."""
+    """Typed metadata. Replaces dict[str, object] from old models.HierarchyNode.
+
+    ``kind`` is a rule-defined classifier (e.g. ``"subnet_subblock"``,
+    ``"router_localnet"``) used by downstream rules to disambiguate
+    structurally-similar nodes without parsing labels. ``extra`` is a
+    string-only typed bag for rule-defined metadata (e.g. ``{"subnet":
+    "10.0.0.0/24"}``).
+    """
 
     host: EnrichedHost | None = None
     source_node_id: str | None = None
     applied_rules: list[str] = field(default_factory=list)
+    kind: str | None = None
+    extra: dict[str, str] = field(default_factory=dict)
+    geometry_hint: str | None = None
 
 
 @dataclass

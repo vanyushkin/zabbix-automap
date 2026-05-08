@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 
 from zabbix_automap.contracts.layout import Geometry, LayoutResult
+from zabbix_automap.contracts.topology import ItemRef
 
 
 @dataclass(frozen=True)
@@ -17,8 +18,21 @@ class ElementVisual:
 
 @dataclass(frozen=True)
 class LinkVisual:
+    """Backend-agnostic link rendering instructions.
+
+    ``label_text`` is the literal label rendered when ``metric_template`` is
+    empty. ``metric_template`` is a ``string.Template`` string with
+    ``${in}``/``${out}`` placeholders the renderer materialises with backend
+    syntax (Zabbix ``{?last(...)}``, Prometheus ``rate(...)`` etc). When
+    both are set, ``metric_template`` wins — the design assumes mutually
+    exclusive use.
+    """
+
     label_text: str
     style: str  # "solid" | "dashed"
+    in_metric: ItemRef | None = None
+    out_metric: ItemRef | None = None
+    metric_template: str = ""
 
 
 @dataclass(frozen=True)
@@ -53,6 +67,12 @@ class RendererCapabilities:
     max_elements_per_map: int | None
     supports_dynamic_metrics: bool
     supports_explicit_layout: bool
+    # Approximate px width per character in the renderer's default label font.
+    font_char_px: int = 5
+    # Px reserved below a leaf icon for its label text (hostname + IP line).
+    label_below_icon_px: int = 36
+    # Px reserved at the top of a container shape for its title label.
+    container_label_px: int = 20
 
 
 @dataclass(frozen=True)

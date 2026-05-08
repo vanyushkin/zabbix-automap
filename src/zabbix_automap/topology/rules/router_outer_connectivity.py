@@ -1,8 +1,9 @@
 """router.outer_connectivity — link non-inner routers to served subnets.
 
 For every gateway that has NOT been moved into a subnet sub-container by
-``router.inner_placement`` (i.e. its ancestry contains no CIDR-shaped label),
-this rule wires a link for each subnet the router serves:
+``router.inner_placement`` (i.e. its ancestry contains no container with
+``metadata.kind == "subnet_subblock"``), this rule wires a link for each
+subnet the router serves:
 
 - if a hypervisor sub-container labelled with that exact CIDR exists, link the
   router directly to that container with ``LabelPlacement.NONE`` (the link is
@@ -35,16 +36,47 @@ class RouterOuterConnectivityParams(BaseModel):
     """YAML-configurable knobs for the router.outer_connectivity rule."""
 
     gateway_role: str = "router"
+    tenant_ancestor_kind: str = "city"
 
 
 def _is_inner_router(ctx: TopologyContext, router_node_id: str) -> bool:
-    """A router is 'inner' if any ancestor container's label contains '/' (CIDR)."""
+    """A router is 'inner' iff some ancestor container has kind='subnet_subblock'."""
     parent = ctx.parent_of(router_node_id)
     while parent is not None and parent.id != "root":
-        if "/" in parent.label:
+        if parent.metadata.kind == "subnet_subblock":
             return True
         parent = ctx.parent_of(parent.id)
     return False
+
+
+def _ancestors_with_kind(ctx: TopologyContext, node_id: str, ancestor_kind: str) -> set[str]:
+    """Return ids of ancestors of ``node_id`` whose kind matches ``ancestor_kind``."""
+    found: set[str] = set()
+    parent = ctx.parent_of(node_id)
+    while parent is not None and parent.id != "root":
+        if parent.metadata.kind == ancestor_kind:
+            found.add(parent.id)
+        parent = ctx.parent_of(parent.id)
+    return found
+
+
+def _shares_ancestor(
+    ctx: TopologyContext,
+    node_id_a: str,
+    node_id_b: str,
+    ancestor_kind: str,
+) -> bool:
+    """True iff ``a`` and ``b`` share at least one ancestor with the given kind.
+
+    When neither node has any ancestor with that kind (e.g. single-tenant
+    deployment with no city-level grouping), returns True so the legacy
+    behaviour is preserved.
+    """
+    a_ancestors = _ancestors_with_kind(ctx, node_id_a, ancestor_kind)
+    b_ancestors = _ancestors_with_kind(ctx, node_id_b, ancestor_kind)
+    if not a_ancestors and not b_ancestors:
+        return True
+    return bool(a_ancestors & b_ancestors)
 
 
 class RouterOuterConnectivityRule:
@@ -83,6 +115,11 @@ class RouterOuterConnectivityRule:
                     node_type=NodeType.CONTAINER,
                     predicate=_matches_subnet,
                 )
+                hyp_containers = [
+                    c
+                    for c in hyp_containers
+                    if _shares_ancestor(ctx, router_node_id, c.id, cfg.tenant_ancestor_kind)
+                ]
                 if hyp_containers:
                     for hyp in hyp_containers:
                         ctx.add_link(
@@ -101,7 +138,10 @@ class RouterOuterConnectivityRule:
                         id=cloud_id,
                         label=f"localnet\n{subnet}",
                         node_type=NodeType.LOCALNET,
-                        metadata=NodeMetadata(),
+                        metadata=NodeMetadata(
+                            kind="router_localnet",
+                            extra={"subnet": subnet},
+                        ),
                     )
                     ctx.add_node(cloud, parent.id)
                 ctx.add_link(

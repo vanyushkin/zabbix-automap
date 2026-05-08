@@ -84,7 +84,7 @@ def test_creates_localnet_in_subnet_container() -> None:
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     cloud_id = f"localnet:{container_id}"
     cloud = ctx.get_node(cloud_id)
     assert cloud is not None
@@ -112,7 +112,7 @@ def test_links_single_vm_to_localnet_with_node_placement() -> None:
     assert len(new_links) == 1
     link = new_links[0]
     assert link.source_id == "host:1"
-    assert link.target_id == "localnet:root/Russia/Moscow/vm/10.0.0.0/24"
+    assert link.target_id == "localnet:root/Russia/Moscow/vm/10.0.0.0%2F24"
     assert link.label_placement == LabelPlacement.NODE
     assert link.in_metric is None
     assert link.out_metric is None
@@ -146,7 +146,7 @@ def test_multiple_vms_share_one_localnet() -> None:
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
-    cloud_id = "localnet:root/Russia/Moscow/vm/10.0.0.0/24"
+    cloud_id = "localnet:root/Russia/Moscow/vm/10.0.0.0%2F24"
     cloud = ctx.get_node(cloud_id)
     assert cloud is not None
 
@@ -177,12 +177,12 @@ def test_inner_router_links_to_localnet_with_link_line_placement() -> None:
     # Sanity: inner_placement actually moved the router into the subnet container.
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
     links_before = len(ctx.tree.links)
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
-    cloud_id = "localnet:root/Russia/Moscow/vm/10.0.0.0/24"
+    cloud_id = "localnet:root/Russia/Moscow/vm/10.0.0.0%2F24"
     new_links = ctx.tree.links[links_before:]
     by_source = {link.source_id: link for link in new_links if link.target_id == cloud_id}
     assert "host:100" in by_source
@@ -249,8 +249,8 @@ def test_multiple_subnet_containers_each_get_own_localnet() -> None:
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
-    cloud_a_id = "localnet:root/Russia/Moscow/vm/10.0.0.0/24"
-    cloud_b_id = "localnet:root/Russia/Moscow/vm/10.0.1.0/24"
+    cloud_a_id = "localnet:root/Russia/Moscow/vm/10.0.0.0%2F24"
+    cloud_b_id = "localnet:root/Russia/Moscow/vm/10.0.1.0%2F24"
     cloud_a = ctx.get_node(cloud_a_id)
     cloud_b = ctx.get_node(cloud_b_id)
     assert cloud_a is not None
@@ -280,8 +280,8 @@ def test_cloud_id_unique_across_containers() -> None:
 
     LocalnetPlacementRule().execute(ctx, LocalnetPlacementParams())
 
-    cloud_msk = ctx.get_node("localnet:root/Russia/Moscow/vm/10.0.0.0/24")
-    cloud_spb = ctx.get_node("localnet:root/Russia/SPb/vm/10.0.0.0/24")
+    cloud_msk = ctx.get_node("localnet:root/Russia/Moscow/vm/10.0.0.0%2F24")
+    cloud_spb = ctx.get_node("localnet:root/Russia/SPb/vm/10.0.0.0%2F24")
     assert cloud_msk is not None
     assert cloud_spb is not None
     assert cloud_msk is not cloud_spb
@@ -306,7 +306,7 @@ def test_records_active_rule_in_provenance() -> None:
     assert len(new_links) == 1
     assert new_links[0].applied_rules == ["localnet.placement"]
 
-    cloud = ctx.get_node("localnet:root/Russia/Moscow/vm/10.0.0.0/24")
+    cloud = ctx.get_node("localnet:root/Russia/Moscow/vm/10.0.0.0%2F24")
     assert cloud is not None
     assert "localnet.placement" in cloud.metadata.applied_rules
 
@@ -351,14 +351,14 @@ def test_custom_vm_and_gateway_roles() -> None:
     # Sanity: edge moved into the subnet container next to the workload.
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/workload/10.0.0.0/24"
+    assert parent.id == "root/Russia/Moscow/workload/10.0.0.0%2F24"
     links_before = len(ctx.tree.links)
 
     LocalnetPlacementRule().execute(
         ctx, LocalnetPlacementParams(vm_role="workload", gateway_role="edge")
     )
 
-    cloud_id = "localnet:root/Russia/Moscow/workload/10.0.0.0/24"
+    cloud_id = "localnet:root/Russia/Moscow/workload/10.0.0.0%2F24"
     cloud = ctx.get_node(cloud_id)
     assert cloud is not None
     new_links = ctx.tree.links[links_before:]
@@ -371,4 +371,21 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "localnet.placement" in RULES
-    assert RULES["localnet.placement"] is LocalnetPlacementRule
+    assert RULES["localnet.placement"].rule_cls is LocalnetPlacementRule
+
+
+class TestSubnetLocalnetKind:
+    def test_subnet_localnet_carries_kind_and_subnet_extra(self) -> None:
+        vm = build_enriched(
+            host_id="1",
+            location="Russia",
+            city="Moscow",
+            role="vm",
+            networks=["10.0.0.0/24"],
+        )
+        ctx = _setup_with_priors([vm])
+        rule = LocalnetPlacementRule()
+        with ctx.rule(rule.name):
+            rule.execute(ctx, LocalnetPlacementParams())
+        cloud = next(n for n in ctx.find_nodes() if n.metadata.kind == "subnet_localnet")
+        assert cloud.metadata.extra.get("subnet") == "10.0.0.0/24"

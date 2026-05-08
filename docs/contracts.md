@@ -449,3 +449,45 @@ so plugin authors get a clean import surface.
 
 See `docs/plugins.md` for the full authoring walkthrough for each
 plugin Protocol.
+
+## NodeMetadata fields (post-2026-05-08)
+
+| Field | Type | Set by | Read by |
+|---|---|---|---|
+| `host` | `EnrichedHost \| None` | `initial_placement` (always) | renderer (icon by role/host); render policy (label vars) |
+| `source_node_id` | `str \| None` | `create_reference` | LCA / dedup logic |
+| `applied_rules` | `list[str]` | every mutator (auto-recorded by `ctx.rule(...)`) | doctor/explain commands; J1 invariant |
+| `kind` | `str \| None` | rules — see table below | rules disambiguating structurally-similar nodes |
+| `extra` | `dict[str, str]` | rules — typed metadata bag | rules reading per-node properties |
+| `geometry_hint` | `str \| None` | `initial_placement` (gateway -> "bottom") | `AdaptiveLayoutAlgorithm` |
+
+### Documented `kind` values
+
+| Producer | `kind` | `extra` |
+|---|---|---|
+| `initial_placement` | `field_name` (e.g. `"location"`, `"city"`, `"role"`) | — |
+| `hypervisor.subnet_subblocks` | `"subnet_subblock"` | `{"subnet": "<cidr>"}` |
+| `localnet.placement` | `"subnet_localnet"` | `{"subnet": "<cidr>"}` |
+| `router.outer_connectivity` | `"router_localnet"` | `{"subnet": "<cidr>"}` |
+| `internet.clouds` | `"internet_cloud"` | — |
+
+### Documented `geometry_hint` values
+
+| Value | Meaning | Layout effect |
+|---|---|---|
+| `"bottom"` | Place at the bottom row of the parent (gateway-style) | child placed below all non-bottom-hinted children |
+| `"edge"` | Reserved for future edge-of-canvas placement | currently no-op (treated as default) |
+| `"center"` | Reserved for future center placement | currently no-op |
+| `None` | Default placement | grid layout |
+
+## LinkVisual.metric_template
+
+Backend-agnostic metric placeholder syntax: `${in}` and `${out}`. The
+renderer materialises these to backend-specific macros:
+
+- Zabbix sysmap: `{?last(/<technical_host>/<key>)}`
+- Future Prometheus/Grafana: `rate(<key>[1m])` (when implemented)
+
+A non-empty `metric_template` wins over `label_text`. To render a literal
+label without metrics, set `metric_template=""` and put the literal text in
+`label_template` (which becomes `LinkVisual.label_text`).

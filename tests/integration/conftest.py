@@ -70,8 +70,16 @@ def _wait_until_ready(url: str, timeout: int) -> None:
     raise RuntimeError(f"Zabbix not ready after {timeout}s at {url}")
 
 
-@pytest.fixture(scope="session", autouse=True)
+@pytest.fixture(scope="session")
 def zabbix_stack() -> Generator[None, None, None]:
+    """Bring up the Docker Zabbix stack for the test session.
+
+    Opt-in (no longer ``autouse``): only tests that actually require Zabbix
+    request this fixture (directly or transitively via ``zapi``). Hermetic
+    integration tests — e.g. ``test_visual_smoke.py``, which uses
+    ``FakeMonitoringSource`` + ``CapturingMapRenderer`` — never trigger
+    Docker.
+    """
     subprocess.run(["docker", "compose", "-f", _COMPOSE_FILE, "up", "-d"], check=True)
     try:
         _wait_until_ready(f"{ZABBIX_URL}/api_jsonrpc.php", _READY_TIMEOUT)
@@ -82,7 +90,7 @@ def zabbix_stack() -> Generator[None, None, None]:
 
 @pytest.fixture(scope="session")
 def zapi(zabbix_stack: None) -> Generator[ZabbixAPI, None, None]:
-    del zabbix_stack  # explicit ordering dependency on the autouse fixture
+    del zabbix_stack  # explicit ordering dependency on the stack fixture
     api = ZabbixAPI(url=ZABBIX_URL)
     if ZABBIX_TOKEN:
         api.login(token=ZABBIX_TOKEN)

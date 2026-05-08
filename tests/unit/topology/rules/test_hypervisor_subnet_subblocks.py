@@ -80,7 +80,7 @@ def test_creates_subnet_subcontainer_and_moves_vm() -> None:
     assert parent_after is not None
     assert parent_after.label == "10.0.0.0/24"
     assert parent_after.node_type == NodeType.CONTAINER
-    assert parent_after.id == "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent_after.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
 
 
 def test_multiple_vms_same_subnet_share_container() -> None:
@@ -202,4 +202,21 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "hypervisor.subnet_subblocks" in RULES
-    assert RULES["hypervisor.subnet_subblocks"] is HypervisorSubnetSubblocksRule
+    assert RULES["hypervisor.subnet_subblocks"].rule_cls is HypervisorSubnetSubblocksRule
+
+
+class TestSubnetSubblockKind:
+    def test_subnet_container_is_marked_subnet_subblock_with_subnet_extra(self) -> None:
+        vm = build_enriched(
+            host_id="42",
+            location="Russia",
+            city="Moscow",
+            role="vm",
+            networks=["10.0.0.0/24"],
+        )
+        ctx = _setup_with_initial_placement([vm])
+        rule = HypervisorSubnetSubblocksRule()
+        with ctx.rule(rule.name):
+            rule.execute(ctx, HypervisorSubnetSubblocksParams())
+        subblock = next(n for n in ctx.find_nodes() if n.metadata.kind == "subnet_subblock")
+        assert subblock.metadata.extra.get("subnet") == "10.0.0.0/24"

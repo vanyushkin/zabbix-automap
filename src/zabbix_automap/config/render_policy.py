@@ -39,6 +39,7 @@ class LinkVisualSpec(BaseModel):
 
     label_template: str = ""
     style: str = "solid"  # "solid" | "dashed"
+    metric_template: str = ""  # ${in}/${out} placeholders; renderer substitutes
 
 
 class LinkRule(BaseModel):

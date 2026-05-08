@@ -46,13 +46,14 @@ def test_registry_is_a_dict() -> None:
     """Built-in rules register in Tasks 4.4-4.11; the registry is a dict
     keyed by rule name. The exact contents grow as rules ship."""
     assert isinstance(RULES, dict)
-    for rule_name, rule_cls in RULES.items():
+    for rule_name, spec in RULES.items():
         assert isinstance(rule_name, str)
-        assert isinstance(rule_cls(), TopologyRule)
+        assert isinstance(spec.rule_cls(), TopologyRule)
 
 
 def test_registry_accepts_rule_class_registration() -> None:
-    """Verify registry shape: dict[str, type[TopologyRule]]."""
+    """Verify registry shape: dict[str, RuleSpec]."""
+    from zabbix_automap.topology.rules import RuleSpec
 
     class StubRule:
         name: str = "test.stub"
@@ -65,12 +66,15 @@ def test_registry_accepts_rule_class_registration() -> None:
         def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
             pass
 
+    class StubParams(BaseModel):
+        pass
+
     # Snapshot original state, register, verify, restore
     original = RULES.copy()
     try:
-        RULES["test.stub"] = StubRule
+        RULES["test.stub"] = RuleSpec(rule_cls=StubRule, params_cls=StubParams)
         assert "test.stub" in RULES
-        assert isinstance(RULES["test.stub"](), TopologyRule)
+        assert isinstance(RULES["test.stub"].rule_cls(), TopologyRule)
     finally:
         RULES.clear()
         RULES.update(original)

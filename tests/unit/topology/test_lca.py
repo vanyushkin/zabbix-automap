@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from unittest.mock import patch
+
 from zabbix_automap.contracts import (
     HierarchyNode,
     NodeType,
     TopologyLink,
     TopologyTree,
 )
+from zabbix_automap.topology import lca as lca_mod
 from zabbix_automap.topology.lca import (
     compute_lca,
     finalize_links,
@@ -184,3 +187,72 @@ class TestPruneEmptyContainers:
         prune_empty_containers(tree)
 
         assert cloud in root.children
+
+
+class TestLCACache:
+    def test_finalize_links_builds_path_cache_once(self) -> None:
+        """The path-to-node cache must be built once per finalize_links call,
+        not once per link."""
+        a = HierarchyNode(id="a", label="a", node_type=NodeType.HOST)
+        b = HierarchyNode(id="b", label="b", node_type=NodeType.HOST)
+        c = HierarchyNode(id="c", label="c", node_type=NodeType.HOST)
+        root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[a, b, c])
+        tree = TopologyTree(
+            root=root,
+            links=[
+                TopologyLink(
+                    source_id="a",
+                    target_id="b",
+                    lca_node_id="",
+                    in_metric=None,
+                    out_metric=None,
+                ),
+                TopologyLink(
+                    source_id="b",
+                    target_id="c",
+                    lca_node_id="",
+                    in_metric=None,
+                    out_metric=None,
+                ),
+                TopologyLink(
+                    source_id="a",
+                    target_id="c",
+                    lca_node_id="",
+                    in_metric=None,
+                    out_metric=None,
+                ),
+            ],
+        )
+
+        with patch.object(lca_mod, "_build_path_cache", wraps=lca_mod._build_path_cache) as wrapped:
+            lca_mod.finalize_links(tree)
+
+        assert wrapped.call_count == 1
+        for link in tree.links:
+            assert link.lca_node_id == "root"
+
+    def test_lca_correctness_with_three_levels(self) -> None:
+        leaf1 = HierarchyNode(id="l1", label="l1", node_type=NodeType.HOST)
+        leaf2 = HierarchyNode(id="l2", label="l2", node_type=NodeType.HOST)
+        sub_a = HierarchyNode(id="sub_a", label="A", node_type=NodeType.CONTAINER, children=[leaf1])
+        sub_b = HierarchyNode(id="sub_b", label="B", node_type=NodeType.CONTAINER, children=[leaf2])
+        root = HierarchyNode(
+            id="root",
+            label="r",
+            node_type=NodeType.CONTAINER,
+            children=[sub_a, sub_b],
+        )
+        tree = TopologyTree(
+            root=root,
+            links=[
+                TopologyLink(
+                    source_id="l1",
+                    target_id="l2",
+                    lca_node_id="",
+                    in_metric=None,
+                    out_metric=None,
+                )
+            ],
+        )
+        lca_mod.finalize_links(tree)
+        assert tree.links[0].lca_node_id == "root"

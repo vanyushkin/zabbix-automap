@@ -10,6 +10,7 @@ from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
     LabelPlacement,
+    NodeMetadata,
     NodeType,
     TopologyTree,
 )
@@ -102,12 +103,12 @@ def test_outer_router_gets_reference_inside_subnet_container() -> None:
     # Sanity: router is NOT a direct child of the subnet container — it's outer.
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id != "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent.id != "root/Russia/Moscow/vm/10.0.0.0%2F24"
     links_before = len(ctx.tree.links)
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     cloud_id = f"localnet:{container_id}"
     ref_id = f"ref:host:100@{container_id}"
     ref = ctx.get_node(ref_id)
@@ -144,7 +145,7 @@ def test_inner_router_not_duplicated() -> None:
     # Sanity: inner_placement DID move the router into the subnet container.
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
     nodes_before = {node.id for node in ctx.find_nodes()}
     links_before = len(ctx.tree.links)
 
@@ -184,8 +185,8 @@ def test_multiple_subnets_get_refs() -> None:
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_a = "root/Russia/Moscow/vm/10.0.0.0/24"
-    container_b = "root/Russia/Moscow/vm/10.0.1.0/24"
+    container_a = "root/Russia/Moscow/vm/10.0.0.0%2F24"
+    container_b = "root/Russia/Moscow/vm/10.0.1.0%2F24"
     ref_a_id = f"ref:host:100@{container_a}"
     ref_b_id = f"ref:host:100@{container_b}"
     assert ctx.get_node(ref_a_id) is not None
@@ -244,7 +245,7 @@ def test_non_matching_router_no_ref() -> None:
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ref_id = f"ref:host:100@{container_id}"
     assert ctx.get_node(ref_id) is None
 
@@ -270,7 +271,7 @@ def test_reference_metadata_source_node_id() -> None:
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ref = ctx.get_node(f"ref:host:100@{container_id}")
     assert ref is not None
     assert ref.node_type == NodeType.REFERENCE
@@ -299,7 +300,7 @@ def test_records_active_rule_in_provenance() -> None:
     with ctx.rule(rule.name):
         rule.execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ref = ctx.get_node(f"ref:host:100@{container_id}")
     assert ref is not None
     assert "router.subnet_references" in ref.metadata.applied_rules
@@ -319,7 +320,7 @@ def test_rejects_wrong_params_type() -> None:
 
 
 def test_custom_roles() -> None:
-    """Non-default ``gateway_role`` / ``vm_role`` must drive both REFERENCE
+    """Non-default ``gateway_role`` must drive REFERENCE
     creation and the link to the localnet cloud."""
     edge = build_enriched(
         host_id="100",
@@ -357,10 +358,10 @@ def test_custom_roles() -> None:
 
     RouterSubnetReferencesRule().execute(
         ctx,
-        RouterSubnetReferencesParams(gateway_role="edge", vm_role="workload"),
+        RouterSubnetReferencesParams(gateway_role="edge"),
     )
 
-    container_id = "root/Russia/Moscow/workload/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/workload/10.0.0.0%2F24"
     ref_id = f"ref:host:100@{container_id}"
     ref = ctx.get_node(ref_id)
     assert ref is not None
@@ -392,7 +393,7 @@ def test_reference_link_uses_link_line_placement() -> None:
 
     RouterSubnetReferencesRule().execute(ctx, RouterSubnetReferencesParams())
 
-    container_id = "root/Russia/Moscow/vm/10.0.0.0/24"
+    container_id = "root/Russia/Moscow/vm/10.0.0.0%2F24"
     ref_id = f"ref:host:100@{container_id}"
     cloud_id = f"localnet:{container_id}"
     matching = [
@@ -406,4 +407,31 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "router.subnet_references" in RULES
-    assert RULES["router.subnet_references"] is RouterSubnetReferencesRule
+    assert RULES["router.subnet_references"].rule_cls is RouterSubnetReferencesRule
+
+
+class TestSubnetFromExtras:
+    def test_subnet_read_from_metadata_extra(self) -> None:
+        """The rule must read subnet from container.metadata.extra['subnet']
+        even when no VM child exists yet."""
+        tree = TopologyTree(
+            root=HierarchyNode(id="root", label="Network", node_type=NodeType.CONTAINER)
+        )
+        ctx = TopologyContext(hosts=[], tree=tree)
+        with ctx.rule("setup"):
+            block = ctx.ensure_container("root", "10.0.0.0/24", kind="subnet_subblock")
+            block.metadata.extra["subnet"] = "10.0.0.0/24"
+
+        rule = RouterSubnetReferencesRule()
+        # Test the helper directly:
+        assert rule._subnet_of_container(block) == "10.0.0.0/24"
+
+    def test_returns_none_when_kind_not_subnet_subblock(self) -> None:
+        block = HierarchyNode(
+            id="x",
+            label="Random",
+            node_type=NodeType.CONTAINER,
+            metadata=NodeMetadata(kind="city", extra={"subnet": "10.0.0.0/24"}),
+        )
+        rule = RouterSubnetReferencesRule()
+        assert rule._subnet_of_container(block) is None

@@ -75,7 +75,7 @@ class _BombRule:
 def test_empty_rules_returns_root_only_tree() -> None:
     """No rules registered → tree has only the root container, no links."""
     engine = TopologyEngine([])
-    tree = engine.build([build_enriched(host_id="1")])
+    tree = engine.build([build_enriched(host_id="1")]).tree
     assert tree.root.id == "root"
     assert tree.root.label == "Network"
     assert tree.root.node_type == NodeType.CONTAINER
@@ -89,7 +89,7 @@ def test_empty_hosts_returns_root_only_tree() -> None:
     engine = TopologyEngine(
         [RuleEntry(rule=InitialPlacementRule(), params=InitialPlacementParams())]
     )
-    tree = engine.build([])
+    tree = engine.build([]).tree
     assert tree.root.id == "root"
     assert tree.root.children == []
     assert tree.links == []
@@ -111,7 +111,7 @@ def test_single_rule_executes() -> None:
     engine = TopologyEngine(
         [RuleEntry(rule=InitialPlacementRule(), params=InitialPlacementParams())]
     )
-    tree = engine.build([host])
+    tree = engine.build([host]).tree
     assert tree.root.children, "expected initial_placement to populate tree"
     assert _find(tree.root, "host:42") is not None
 
@@ -202,7 +202,7 @@ def test_provenance_recorded_on_node() -> None:
     engine = TopologyEngine(
         [RuleEntry(rule=InitialPlacementRule(), params=InitialPlacementParams())]
     )
-    tree = engine.build([host])
+    tree = engine.build([host]).tree
 
     host_node = _find(tree.root, "host:1")
     assert host_node is not None
@@ -226,35 +226,10 @@ def test_finalize_links_populates_lca() -> None:
         networks=["10.0.0.0/24"],
     )
     from zabbix_automap.topology.rules import RULES
-    from zabbix_automap.topology.rules.hypervisor_subnet_subblocks import (
-        HypervisorSubnetSubblocksParams,
-    )
-    from zabbix_automap.topology.rules.internet_clouds import InternetCloudsParams
-    from zabbix_automap.topology.rules.internet_peer_links import InternetPeerLinksParams
-    from zabbix_automap.topology.rules.localnet_placement import LocalnetPlacementParams
-    from zabbix_automap.topology.rules.router_inner_placement import (
-        RouterInnerPlacementParams,
-    )
-    from zabbix_automap.topology.rules.router_outer_connectivity import (
-        RouterOuterConnectivityParams,
-    )
-    from zabbix_automap.topology.rules.router_subnet_references import (
-        RouterSubnetReferencesParams,
-    )
 
-    params_for: dict[str, BaseModel] = {
-        "initial_placement": InitialPlacementParams(),
-        "hypervisor.subnet_subblocks": HypervisorSubnetSubblocksParams(),
-        "router.inner_placement": RouterInnerPlacementParams(),
-        "internet.clouds": InternetCloudsParams(),
-        "internet.peer_links": InternetPeerLinksParams(),
-        "router.outer_connectivity": RouterOuterConnectivityParams(),
-        "localnet.placement": LocalnetPlacementParams(),
-        "router.subnet_references": RouterSubnetReferencesParams(),
-    }
-    entries = [RuleEntry(rule=cls(), params=params_for[name]) for name, cls in RULES.items()]
+    entries = [RuleEntry(rule=spec.rule_cls(), params=spec.params_cls()) for spec in RULES.values()]
     engine = TopologyEngine(entries)
-    tree = engine.build([host_a, host_b])
+    tree = engine.build([host_a, host_b]).tree
 
     assert tree.links, "expected at least one link for this dataset"
     for link in tree.links:
@@ -279,3 +254,44 @@ def test_rules_sorted_at_init_not_at_build() -> None:
     rules_input.clear()  # mutate input post-construction
     engine.build([build_enriched(host_id="1")])
     assert recorder == ["early", "late"]
+
+
+class TestBuildReport:
+    def test_build_returns_buildreport_with_tree_and_no_failures(self) -> None:
+        from zabbix_automap.topology.engine import BuildReport, RuleFailure
+
+        engine = TopologyEngine(rules=[])
+        report = engine.build([])
+        assert isinstance(report, BuildReport)
+        assert report.tree.root.id == "root"
+        assert report.rule_failures == []
+        assert all(isinstance(f, RuleFailure) for f in report.rule_failures)
+
+    def test_rule_failure_recorded_when_rule_raises(self) -> None:
+        from zabbix_automap.topology.engine import (
+            BuildReport,
+            RuleFailure,
+        )
+
+        class _BoomParams(BaseModel):
+            pass
+
+        class _BoomRule:
+            name = "boom"
+            priority = 50
+            description = "always raises"
+
+            def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+                del hosts
+                return True
+
+            def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+                raise ValueError("boom kaboom")
+
+        engine = TopologyEngine(rules=[RuleEntry(rule=_BoomRule(), params=_BoomParams())])
+        report: BuildReport = engine.build([])
+        assert len(report.rule_failures) == 1
+        failure: RuleFailure = report.rule_failures[0]
+        assert failure.rule_name == "boom"
+        assert failure.error_type == "ValueError"
+        assert "boom kaboom" in failure.message

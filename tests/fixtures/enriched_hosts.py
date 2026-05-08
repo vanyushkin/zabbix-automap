@@ -45,7 +45,7 @@ def build_enriched(
         segment=rf_or_none(segment, "test"),
         clients=ResolvedField(value=clients, source="test", confidence=1.0),
         networks=ResolvedField(value=networks or [], source="test", confidence=1.0),
-        peers=[ResolvedField(value=p, source="test", confidence=1.0) for p in (peers or [])],
+        peers=ResolvedField(value=frozenset(peers or []), source="test", confidence=1.0),
         extras={
             k: ResolvedField(value=v, source="test", confidence=1.0)
             for k, v in (extras or {}).items()

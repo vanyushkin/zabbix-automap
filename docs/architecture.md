@@ -188,3 +188,43 @@ src/zabbix_automap/
 
 Tests mirror this structure under `tests/unit/`. Integration tests live in
 `tests/integration/` (Docker-managed).
+
+## Known limitations
+
+### LOCALNET / INTERNET healthstate
+
+LOCALNET and INTERNET nodes render as `SELEM_IMAGE` with no associated host.
+Therefore Zabbix has no host status it can drive an associated colour from —
+the cloud icon stays neutral regardless of upstream health.
+
+To monitor uplink degradation, deploy an external probe host (for example
+`internet-probe-<site>`) and wire it as a `NodeType.HOST` adjacent to the
+cloud. The probe's status drives the visible colour, and a topology rule can
+position the probe right next to the cloud so the visual story is unambiguous.
+
+A future spec may introduce `NodeType.UPLINK_PROBE` to formalise this
+pattern. Until then, operators handle it via the standard
+`role: probe` + `extras.uplink_for: <cloud-id>` convention.
+
+## Definition of done — topology follow-ups (2026-05-08)
+
+`feat/topology-followups` shipped when:
+
+- [x] Every review finding from the post-refactor audit (T1–T11, L1–L7,
+      R1–R3, Z1–Z5, E1–E3, P1–P3, Q1–Q2) is closed or explicitly deferred
+      (Z5 is documentation-only — workaround documented above; future spec
+      may introduce `NodeType.UPLINK_PROBE`).
+- [x] `scripts/qa.sh` exits 0, including the visual smoke case.
+- [x] `pytest --cov-fail-under=90` holds (final coverage 93.30%).
+- [x] No suppressions added to source code (`# type: ignore`, `# noqa`,
+      `# pylint: disable`, `# nosec`, `# pragma: no cover` are all
+      forbidden).
+- [x] `docs/plugins.md`, `docs/architecture.md`, `docs/contracts.md`
+      reflect:
+    - declarative rules section in `plugins.md` (Phase D),
+    - LOCALNET/INTERNET healthstate workaround in `architecture.md` (Phase G5),
+    - `NodeMetadata.kind` / `NodeMetadata.extra` / `geometry_hint`
+      conventions in `contracts.md`,
+    - `LinkVisual.metric_template` placeholder syntax in `contracts.md`.
+- [ ] Branch merged to `main` via `--no-ff`, single merge commit, worktree
+      removed. *(checked at merge time)*

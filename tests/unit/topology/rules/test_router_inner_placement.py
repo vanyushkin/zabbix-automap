@@ -87,13 +87,13 @@ def test_moves_router_into_unique_subnet_container() -> None:
     assert parent_before.id == "root/Russia/Moscow/router"
     vm_parent = ctx.parent_of("host:1")
     assert vm_parent is not None
-    assert vm_parent.id == "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert vm_parent.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
 
     RouterInnerPlacementRule().execute(ctx, RouterInnerPlacementParams())
 
     parent_after = ctx.parent_of(router_node_id)
     assert parent_after is not None
-    assert parent_after.id == "root/Russia/Moscow/vm/10.0.0.0/24"
+    assert parent_after.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
 
 
 def test_skips_router_with_multiple_subnets() -> None:
@@ -271,7 +271,7 @@ def test_custom_vm_role() -> None:
 
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow/guest/10.0.0.0/24"
+    assert parent.id == "root/Russia/Moscow/guest/10.0.0.0%2F24"
 
 
 def test_non_router_hosts_not_touched() -> None:
@@ -302,4 +302,4 @@ def test_rule_registered_in_registry() -> None:
     from zabbix_automap.topology.rules import RULES
 
     assert "router.inner_placement" in RULES
-    assert RULES["router.inner_placement"] is RouterInnerPlacementRule
+    assert RULES["router.inner_placement"].rule_cls is RouterInnerPlacementRule

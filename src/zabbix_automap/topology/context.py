@@ -9,6 +9,7 @@ manager, populating ``NodeMetadata.applied_rules`` / ``TopologyLink.applied_rule
 
 from __future__ import annotations
 
+import urllib.parse
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 
@@ -37,12 +38,14 @@ class TopologyContext:
         self.tree = tree
         self._active_rule: str = ""
         self._node_index: dict[str, HierarchyNode] = {}
-        self._index_node(tree.root)
+        self._parent_of: dict[str, str | None] = {tree.root.id: None}
+        self._index_node(tree.root, parent_id=None)
 
-    def _index_node(self, node: HierarchyNode) -> None:
+    def _index_node(self, node: HierarchyNode, *, parent_id: str | None) -> None:
         self._node_index[node.id] = node
+        self._parent_of[node.id] = parent_id
         for child in node.children:
-            self._index_node(child)
+            self._index_node(child, parent_id=node.id)
 
     @contextmanager
     def rule(self, name: str) -> Iterator[None]:
@@ -96,25 +99,43 @@ class TopologyContext:
         """Return the node with ``node_id`` or ``None`` if not present."""
         return self._node_index.get(node_id)
 
-    def ensure_container(self, parent_id: str, label: str) -> HierarchyNode:
+    def ensure_container(
+        self,
+        parent_id: str,
+        label: str,
+        *,
+        kind: str | None = None,
+    ) -> HierarchyNode:
         """Return the existing container with ``label`` under ``parent_id`` or create one.
 
-        ``label`` may contain ``/`` (e.g. CIDRs like ``"10.0.0.0/24"``); the id
-        is constructed verbatim as ``"<parent_id>/<label>"``. Callers are
-        responsible for not introducing collisions.
+        ``label`` is preserved verbatim for display. The id segment is
+        URL-encoded so labels containing ``/``, spaces, or other reserved
+        characters never collide with the path-style id grammar
+        (``"<parent_id>/<segment>"``).
+
+        ``kind`` is the rule-defined classifier stored on the new node's
+        ``NodeMetadata.kind`` so downstream rules can disambiguate
+        structurally-similar containers without parsing labels. When the
+        container already exists, ``kind`` is ignored — the first creator
+        wins.
         """
         parent = self._node_index[parent_id]
         for child in parent.children:
             if child.node_type == NodeType.CONTAINER and child.label == label:
                 return child
+        safe_segment = urllib.parse.quote(label, safe="")
         node = HierarchyNode(
-            id=f"{parent.id}/{label}",
+            id=f"{parent.id}/{safe_segment}",
             label=label,
             node_type=NodeType.CONTAINER,
-            metadata=NodeMetadata(applied_rules=[self._active_rule] if self._active_rule else []),
+            metadata=NodeMetadata(
+                applied_rules=[self._active_rule] if self._active_rule else [],
+                kind=kind,
+            ),
         )
         parent.children.append(node)
         self._node_index[node.id] = node
+        self._parent_of[node.id] = parent.id
         return node
 
     def add_node(self, node: HierarchyNode, parent_id: str) -> None:
@@ -129,34 +150,32 @@ class TopologyContext:
         if self._active_rule and self._active_rule not in node.metadata.applied_rules:
             node.metadata.applied_rules.append(self._active_rule)
         self._node_index[node.id] = node
+        self._parent_of[node.id] = parent_id
 
     def move_node(self, node_id: str, new_parent_id: str) -> None:
         """Reparent ``node_id`` under ``new_parent_id``, recording the active rule."""
         node = self._node_index[node_id]
         new_parent = self._node_index[new_parent_id]
-        old_parent = self._find_parent(node_id)
+        old_parent = self.parent_of(node_id)
         # Guard: a node may be in the index without being a child of any
         # parent (e.g. injected during tests, or transiently detached). In
         # that case there is nothing to remove from an old parent.
         if old_parent is not None:
             old_parent.children.remove(node)
         new_parent.children.append(node)
+        self._parent_of[node_id] = new_parent_id
         if self._active_rule and self._active_rule not in node.metadata.applied_rules:
             node.metadata.applied_rules.append(self._active_rule)
 
-    def _find_parent(self, child_id: str) -> HierarchyNode | None:
-        for node in self._node_index.values():
-            if any(c.id == child_id for c in node.children):
-                return node
-        return None
-
     def parent_of(self, node_id: str) -> HierarchyNode | None:
-        """Return the parent of ``node_id`` or ``None`` for the root / orphans / unknown ids.
+        """Return the parent of ``node_id`` or ``None`` for root / orphans / unknown ids.
 
-        Public wrapper around the internal parent lookup so rules can find
-        a node's container without reaching into private internals.
+        O(1) lookup via the inverse parent index maintained by every mutator.
         """
-        return self._find_parent(node_id)
+        parent_id = self._parent_of.get(node_id)
+        if parent_id is None:
+            return None
+        return self._node_index.get(parent_id)
 
     def create_reference(self, source_id: str, parent_id: str) -> HierarchyNode:
         """Create (or return) a REFERENCE node pointing to ``source_id`` under ``parent_id``."""
@@ -208,6 +227,7 @@ class TopologyContext:
         node = self._node_index.pop(node_id, None)
         if node is None:
             return
-        parent = self._find_parent(node_id)
+        parent = self.parent_of(node_id)
+        self._parent_of.pop(node_id, None)
         if parent is not None:
             parent.children.remove(node)

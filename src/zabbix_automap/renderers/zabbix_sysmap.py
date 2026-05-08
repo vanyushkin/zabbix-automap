@@ -9,13 +9,14 @@ The translation is flat: every container in the tree (except the synthetic
 root) becomes a ``SHAPE_RECT`` shape, every leaf node (host, gateway,
 internet, localnet, reference) becomes a ``selement``. ``RenderPolicy``
 stores icon names (e.g. ``"Server"``) on each ``ElementVisual``; this
-adapter resolves those names to Zabbix imageids via ``image.get`` and
-caches per (name, size) pair.
+adapter resolves those names to Zabbix imageids via a single ``image.get``
+prefetch performed at construction time.
 """
 
 from __future__ import annotations
 
 import logging
+import string
 from collections.abc import Iterator
 from typing import Any
 
@@ -38,7 +39,6 @@ logger = logging.getLogger(__name__)
 
 # Zabbix 7.x sysmap element type constants
 SELEM_HOST = 0
-SELEM_MAP = 1
 SELEM_IMAGE = 4  # standalone icon/image element
 
 SHAPE_RECT = 0
@@ -69,7 +69,14 @@ class ZabbixSysmapRenderer:
         self._zapi = zapi
         self._name_prefix = automap_name_prefix
         self._marker = automap_description_marker
-        self._icon_cache: dict[tuple[str, int], str] = {}
+        self._image_index: dict[str, str] = self._prefetch_images()
+
+    def _prefetch_images(self) -> dict[str, str]:
+        """Fetch every icon image once, keyed by image name."""
+        images: list[dict[str, Any]] = self._zapi.image.get(
+            filter={"imagetype": 1}, output=["imageid", "name"]
+        )
+        return {str(img["name"]): str(img["imageid"]) for img in images}
 
     def render(self, plan: RenderPlan) -> RenderedMap:
         if not plan.descriptor.name.startswith(self._name_prefix):
@@ -99,8 +106,16 @@ class ZabbixSysmapRenderer:
         )
         if existing:
             sysmap_id = str(existing[0]["sysmapid"])
-            self._zapi.map.update({"sysmapid": sysmap_id, **payload})
-            return sysmap_id
+            try:
+                self._zapi.map.update({"sysmapid": sysmap_id, **payload})
+                return sysmap_id
+            except (APIRequestError, ProcessingError) as exc:
+                msg = str(exc).lower()
+                if "not found" in msg or "no permissions" in msg:
+                    # Map vanished between get and update — fall through to create.
+                    pass
+                else:
+                    raise
         result = self._zapi.map.create(payload)
         return str(result["sysmapids"][0])
 
@@ -145,9 +160,7 @@ class ZabbixSysmapRenderer:
                 continue
 
             if visual is None:
-                # No visual rule matched this leaf — skip rather than emit
-                # a malformed selement (RenderPolicy is the source of truth).
-                continue
+                raise RenderError(f"RenderPolicy did not populate visual for leaf {node.id!r}")
 
             next_id += 1
             selementid = str(next_id)
@@ -269,30 +282,37 @@ class ZabbixSysmapRenderer:
         return {
             "selementid1": src,
             "selementid2": tgt,
-            "label": visual.label_text,
+            "label": ZabbixSysmapRenderer._link_label(visual),
         }
 
-    def _resolve_icon(self, icon_name: str, size: int) -> str:
-        """Return the Zabbix imageid for an icon name, cached per (name, size).
-
-        Zabbix's stock image library names sized icons as ``<base>_(<size>)``
-        (e.g. ``Server_(48)``). We try the sized form first, then the bare
-        name. If neither exists, log a warning and fall back to a known-good
-        imageid so the map still renders.
-        """
-        cache_key = (icon_name, size)
-        cached = self._icon_cache.get(cache_key)
-        if cached is not None:
-            return cached
-
-        for candidate in (f"{icon_name}_({size})", icon_name):
-            images: list[dict[str, Any]] = self._zapi.image.get(
-                filter={"name": candidate, "imagetype": 1},
-                output=["imageid"],
+    @staticmethod
+    def _link_label(visual: LinkVisual) -> str:
+        if visual.metric_template:
+            in_macro = (
+                f"{{?last(/{visual.in_metric.technical_host}/{visual.in_metric.key})}}"
+                if visual.in_metric is not None
+                else ""
             )
-            if images:
-                imageid = str(images[0]["imageid"])
-                self._icon_cache[cache_key] = imageid
+            out_macro = (
+                f"{{?last(/{visual.out_metric.technical_host}/{visual.out_metric.key})}}"
+                if visual.out_metric is not None
+                else ""
+            )
+            return string.Template(visual.metric_template).safe_substitute(
+                {"in": in_macro, "out": out_macro}
+            )
+        return visual.label_text
+
+    def _resolve_icon(self, icon_name: str, size: int) -> str:
+        """Return the Zabbix imageid for an icon name (cache built at init).
+
+        Tries ``<icon_name>_(<size>)`` first, then the bare name, then a
+        last-resort fallback imageid. The fallback case logs a warning so
+        operators can correct the icon library.
+        """
+        for candidate in (f"{icon_name}_({size})", icon_name):
+            imageid = self._image_index.get(candidate)
+            if imageid is not None:
                 return imageid
 
         logger.warning(
@@ -301,7 +321,6 @@ class ZabbixSysmapRenderer:
             size,
             _ICON_FALLBACK_IMAGEID,
         )
-        self._icon_cache[cache_key] = _ICON_FALLBACK_IMAGEID
         return _ICON_FALLBACK_IMAGEID
 
     # ------------------------------------------------------------------
@@ -309,6 +328,14 @@ class ZabbixSysmapRenderer:
     # ------------------------------------------------------------------
 
     def cleanup(self, marker: str) -> CleanupReport:
+        """Delete every map carrying *both* the configured name prefix *and* the marker.
+
+        The predicate is a strict AND: a map must satisfy ``name.startswith(prefix)``
+        *and* contain ``marker`` in its description before it is eligible for
+        deletion. Renaming a generated map (so it no longer carries the prefix)
+        therefore opts the map out of automated cleanup, even if the description
+        marker is still present — operator-renamed maps are preserved.
+        """
         all_maps: list[dict[str, Any]] = self._zapi.map.get(
             output=["sysmapid", "name", "description"]
         )
@@ -319,7 +346,7 @@ class ZabbixSysmapRenderer:
         for m in all_maps:
             name = str(m.get("name", ""))
             description = str(m.get("description", ""))
-            if not (name.startswith(self._name_prefix) or marker in description):
+            if not (name.startswith(self._name_prefix) and marker in description):
                 continue
             try:
                 self._zapi.map.delete(str(m["sysmapid"]))
@@ -332,10 +359,13 @@ class ZabbixSysmapRenderer:
 
     def capabilities(self) -> RendererCapabilities:
         return RendererCapabilities(
-            supports_nested_maps=True,
+            supports_nested_maps=False,
             supports_link_labels=True,
             supports_macros_in_labels=True,
             max_elements_per_map=500,
             supports_dynamic_metrics=True,
             supports_explicit_layout=True,
+            font_char_px=5,
+            label_below_icon_px=36,
+            container_label_px=20,
         )

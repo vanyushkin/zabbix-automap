@@ -7,7 +7,10 @@ dependency injection.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+
 import pytest
+from zabbix_utils.exceptions import APIRequestError
 
 from tests.fixtures.monitoring import build_facts
 from zabbix_automap.config.app import (
@@ -19,7 +22,14 @@ from zabbix_automap.config.app import (
     TopologyRuleConfig,
 )
 from zabbix_automap.config.enrichment import EnrichmentConfig
-from zabbix_automap.contracts import RawHostFacts, RenderedMap, RenderPlan
+from zabbix_automap.contracts import (
+    EnrichedHost,
+    HierarchyNode,
+    RawHostFacts,
+    RenderedMap,
+    RenderPlan,
+    ResolvedField,
+)
 from zabbix_automap.pipeline import Pipeline, PipelineRunReport
 from zabbix_automap.renderers._testing import CapturingMapRenderer
 from zabbix_automap.sources._testing import FakeMonitoringSource
@@ -266,7 +276,7 @@ class TestPipelineErrorHandling:
                 # Fail on the first acme map; succeed otherwise.
                 if not self.failed_once and plan.descriptor.name == "automap-acme":
                     self.failed_once = True
-                    raise RuntimeError("simulated zabbix outage")
+                    raise APIRequestError("simulated zabbix outage")
                 return super().render(plan)
 
         source = FakeMonitoringSource(
@@ -316,3 +326,235 @@ class TestPipelineProvenance:
         assert len(renderer.captured_plans) == 4
         assert len(report.rendered) == 4
         assert report.errors == []
+
+
+class TestDeclarativeRuleWiring:
+    def test_make_rule_entry_routes_declarative_to_declarative_rule(self) -> None:
+        from pydantic import BaseModel
+
+        from zabbix_automap.topology.declarative import DeclarativeRule
+
+        cfg = TopologyRuleConfig(
+            rule="declarative",
+            params={
+                "name": "ha_pair",
+                "priority": 150,
+                "match": {"role": "router"},
+                "action": {
+                    "group_by": "city",
+                    "create_container": {"label_template": "HA: ${city}"},
+                },
+            },
+            enabled=True,
+        )
+        entry = Pipeline._make_rule_entry(cfg)
+        assert isinstance(entry.rule, DeclarativeRule)
+        assert entry.rule.name == "ha_pair"
+        assert entry.rule.priority == 150
+        assert isinstance(entry.params, BaseModel)  # empty BaseModel placeholder
+
+    def test_make_rule_entry_unknown_rule_still_raises(self) -> None:
+        cfg = TopologyRuleConfig(rule="not.a.rule", params={}, enabled=True)
+        with pytest.raises(ValueError, match="Unknown topology rule"):
+            Pipeline._make_rule_entry(cfg)
+
+
+# ── helpers for declarative end-to-end test ───────────────────────────────
+
+
+def _walk_tree(node: HierarchyNode) -> Iterator[HierarchyNode]:
+    """Yield ``node`` and every descendant in pre-order."""
+    yield node
+    for child in node.children:
+        yield from _walk_tree(child)
+
+
+def _router_host(
+    *,
+    host_id: str,
+    technical_name: str,
+    city: str,
+    ha_pair_id: str,
+    client: str = "acme",
+) -> RawHostFacts:
+    """Build a router RawHostFacts with the tags the declarative rule expects."""
+    return build_facts(
+        host_id=host_id,
+        technical_name=technical_name,
+        inventory={
+            "site_country": "Russia",
+            "site_city": city,
+            "site_rack": "router",
+            "clients": client,
+        },
+        tags={
+            "ha_pair": ["true"],
+            "ha_pair_id": [ha_pair_id],
+        },
+    )
+
+
+class TestDeclarativeRuleEndToEnd:
+    """End-to-end exercise of the declarative-rule wiring through Pipeline.
+
+    Confirms the full path: AppConfig (with ``rule: declarative``) → Pipeline
+    → TopologyEngine runs the declarative rule → resulting tree contains the
+    container labelled per the rule's ``label_template``. Hermetic via
+    ``FakeMonitoringSource`` + ``CapturingMapRenderer`` — no Docker.
+    """
+
+    def test_declarative_rule_groups_routers_by_ha_pair_id(self) -> None:
+        rules = RulesConfig(
+            rules=[
+                TopologyRuleConfig(
+                    rule="initial_placement",
+                    params={"grouping_field_path": ["city"]},
+                ),
+                TopologyRuleConfig(
+                    rule="declarative",
+                    params={
+                        "name": "ha_pair",
+                        "priority": 150,
+                        "match": {"role": "router", "tag": {"ha_pair": "true"}},
+                        "action": {
+                            "group_by": "tag.ha_pair_id",
+                            "create_container": {
+                                "label_template": "HA Pair: ${group_value}",
+                            },
+                        },
+                    },
+                ),
+            ]
+        )
+        cfg = _build_app_config(
+            output=OutputConfig(per_client_maps=False, admin_overview=False, unscoped_map=True),
+            rules=rules,
+        )
+
+        source = FakeMonitoringSource(
+            hosts=[
+                _router_host(
+                    host_id="r1",
+                    technical_name="moscow-rtr-01",
+                    city="Moscow",
+                    ha_pair_id="alpha",
+                ),
+                _router_host(
+                    host_id="r2",
+                    technical_name="moscow-rtr-02",
+                    city="Moscow",
+                    ha_pair_id="alpha",
+                ),
+            ]
+        )
+        renderer = CapturingMapRenderer()
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        report = pipeline.run()
+
+        assert report.errors == []
+        assert len(renderer.captured_plans) == 1
+
+        root = renderer.captured_plans[-1].layout.tree.root
+        labels = {n.label for n in _walk_tree(root)}
+        assert "HA Pair: alpha" in labels
+
+        # And the routers are placed under the HA-pair container.
+        ha_container = next(n for n in _walk_tree(root) if n.label == "HA Pair: alpha")
+        child_ids = {c.id for c in ha_container.children}
+        assert {"host:r1", "host:r2"} <= child_ids
+
+
+def _enriched_host_with_clients(clients: set[str]) -> EnrichedHost:
+    """Minimal EnrichedHost for _render_targets tests — only needs clients populated."""
+    raw = RawHostFacts(
+        source="test",
+        host_id=str(hash(frozenset(clients))),
+        technical_name=f"h-{'-'.join(sorted(clients))}",
+        display_name=f"h-{'-'.join(sorted(clients))}",
+    )
+    return EnrichedHost(
+        raw=raw,
+        location=None,
+        city=None,
+        role=None,
+        segment=None,
+        clients=ResolvedField(value=frozenset(clients), source="test", confidence=1.0),
+        networks=ResolvedField(value=[], source="test", confidence=1.0),
+        peers=ResolvedField(value=frozenset(), source="test", confidence=1.0),
+    )
+
+
+class TestRenderTargets:
+    def test_render_targets_yields_per_client_admin_and_unscoped(self) -> None:
+        cfg = AppConfig.model_validate(
+            {
+                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "renderer": {
+                    "type": "zabbix_sysmap",
+                    "automap_name_prefix": "automap-",
+                },
+                "output": {
+                    "per_client_maps": True,
+                    "admin_overview": True,
+                    "unscoped_map": True,
+                },
+            }
+        )
+        pipeline = Pipeline(cfg)
+        h1 = _enriched_host_with_clients({"acme"})
+        h2 = _enriched_host_with_clients({"globex"})
+
+        targets = list(pipeline._render_targets([h1, h2]))
+        labels = [t[0] for t in targets]
+        assert labels == [
+            "client=acme",
+            "client=globex",
+            "admin",
+            "unscoped",
+        ]
+
+
+class TestNarrowExceptions:
+    def test_value_error_propagates(self) -> None:
+        """A ValueError from a programming bug must NOT be swallowed."""
+        cfg = AppConfig.model_validate(
+            {
+                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "renderer": {
+                    "type": "zabbix_sysmap",
+                    "automap_name_prefix": "automap-",
+                },
+                "output": {"unscoped_map": True},
+            }
+        )
+
+        class _ValErrRenderer(CapturingMapRenderer):
+            def render(self, plan: RenderPlan) -> RenderedMap:
+                raise ValueError("oops")
+
+        source = FakeMonitoringSource(hosts=[])
+        pipeline = Pipeline(cfg, source=source, renderer=_ValErrRenderer())
+        with pytest.raises(ValueError, match="oops"):
+            pipeline.run()
+
+    def test_apirequest_error_recorded_in_errors(self) -> None:
+        cfg = AppConfig.model_validate(
+            {
+                "source": {"type": "zabbix", "url": "http://fake/api"},
+                "renderer": {
+                    "type": "zabbix_sysmap",
+                    "automap_name_prefix": "automap-",
+                },
+                "output": {"unscoped_map": True},
+            }
+        )
+
+        class _APIErrRenderer(CapturingMapRenderer):
+            def render(self, plan: RenderPlan) -> RenderedMap:
+                raise APIRequestError("zabbix down")
+
+        source = FakeMonitoringSource(hosts=[])
+        renderer = _APIErrRenderer()
+        pipeline = Pipeline(cfg, source=source, renderer=renderer)
+        report = pipeline.run()
+        assert any("zabbix down" in err for err in report.errors)
