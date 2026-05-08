@@ -29,17 +29,23 @@ _LAN_IF_MACRO = "{$AUTOMAP_LAN_IF}"
 
 _LINUX_DEFAULT_LAN_IF = "eth1"
 _WINDOWS_DEFAULT_LAN_IF = "Ethernet1"
+_SNMP_DEFAULT_LAN_IF = "ether2"
 
 
 def _is_windows(host: EnrichedHost) -> bool:
-    os_val = host.raw.inventory.get("os", "")
-    return os_val.lower().startswith("windows")
+    return host.raw.inventory.get("os", "").lower().startswith("windows")
+
+
+def _is_snmp(host: EnrichedHost) -> bool:
+    return "network" in host.raw.inventory.get("os", "").lower()
 
 
 def _interface_name(host: EnrichedHost) -> str:
     macro_value = host.raw.macros.get(_LAN_IF_MACRO)
     if macro_value:
         return macro_value
+    if _is_snmp(host):
+        return _SNMP_DEFAULT_LAN_IF
     if _is_windows(host):
         return _WINDOWS_DEFAULT_LAN_IF
     return _LINUX_DEFAULT_LAN_IF

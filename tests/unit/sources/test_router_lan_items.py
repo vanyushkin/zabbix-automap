@@ -71,3 +71,25 @@ def test_mikrotik_group_does_not_force_ifHCInOctets_keys() -> None:
     in_key, _ = resolve_router_lan_item_keys(h)
     assert not in_key.startswith("ifHCInOctets")
     assert in_key.startswith("net.if.in[")
+
+
+def test_snmp_inventory_falls_back_to_ether2() -> None:
+    """Routers whose inventory.os marks them as SNMP devices get ether2 —
+    matches what the bundled MikroTik synthetic template publishes and what
+    the test pusher creates when factory writes inventory.os correctly."""
+    h = _host(os_value="Network device (MikroTik SNMP)")
+    assert resolve_router_lan_item_keys(h) == (
+        "net.if.in[ether2]",
+        "net.if.out[ether2]",
+    )
+
+
+def test_macro_wins_over_snmp_inventory() -> None:
+    h = _host(
+        macros={"{$AUTOMAP_LAN_IF}": "ether9"},
+        os_value="Network device",
+    )
+    assert resolve_router_lan_item_keys(h) == (
+        "net.if.in[ether9]",
+        "net.if.out[ether9]",
+    )

@@ -38,14 +38,22 @@ class RouterFactory:
         city3 = _city_prefix(ctx.city)
         hostname = f"router-{city3}-{primitive.index:02d}"
 
-        # Interface macros depend on the OS personality.
+        # Interface macros depend on the OS personality. The {$AUTOMAP_*_IF}
+        # pair is the operator-facing chain consulted by wan_items and
+        # router_lan_items resolvers; {$LINK_*} stays as the legacy
+        # generator-internal alias so older detectors keep working.
         if primitive.os_type == "snmp":
-            macros: dict[str, str] = {
-                "{$LINK_IF}": "ether1",
-                "{$LINK_LAN_IF}": "ether2",
-            }
+            wan_iface, lan_iface = "ether1", "ether2"
+            os_inventory = "Network device (MikroTik SNMP)"
         else:
-            macros = {"{$LINK_IF}": "eth0", "{$LINK_LAN_IF}": "eth1"}
+            wan_iface, lan_iface = "eth0", "eth1"
+            os_inventory = "Linux"
+        macros: dict[str, str] = {
+            "{$LINK_IF}": wan_iface,
+            "{$LINK_LAN_IF}": lan_iface,
+            "{$AUTOMAP_WAN_IF}": wan_iface,
+            "{$AUTOMAP_LAN_IF}": lan_iface,
+        }
 
         # Peer router macros: {$AUTOMAP_PEER}, {$AUTOMAP_PEER_2}, ...
         # Convention: a city's primary router is index 0, so the peer router
@@ -60,11 +68,16 @@ class RouterFactory:
         if ctx.client is not None:
             tags["client"] = [ctx.client]
 
+        # inventory.os is what MetricsPusher._os_type() reads to pick the
+        # right interface name set when creating trapper items. Keep it in
+        # sync with wan_items / router_lan_items resolvers so both ends
+        # agree on which interface the synthetic data lives on.
         inventory = {
             "type": "router",
             "location": ctx.location,
             "site_city": ctx.city,
             "host_networks": ",".join(primitive.networks),
+            "os": os_inventory,
         }
 
         group_id = ctx.writer.ensure_group("Routers")
