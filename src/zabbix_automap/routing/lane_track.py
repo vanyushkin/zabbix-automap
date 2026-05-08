@@ -9,6 +9,7 @@ that bend along the row/col channels. One waypoint per link is marked
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
 
 from zabbix_automap.contracts import (
@@ -23,6 +24,8 @@ from zabbix_automap.contracts import (
 )
 from zabbix_automap.routing._bitmap import ObstacleBitmap
 
+logger = logging.getLogger(__name__)
+
 
 class LaneTrackStrategy:
     name: str = "lane_track"
@@ -34,6 +37,14 @@ class LaneTrackStrategy:
             return layout
 
         nodes_by_id = {n.id: n for n in _walk(tree.root)}
+
+        # Build obstacle bitmap once: icon bbox + label dead-zone for every leaf.
+        # Subsequent labeled waypoints add their own label zones to this bitmap as
+        # they're placed, so cross-link label collisions are avoided.
+        bitmap = self._build_obstacle_bitmap(layout)
+        label_w = 96
+        label_h = 56
+        label_band = layout.icon_size * 2  # same heuristic used in _build_obstacle_bitmap
 
         new_links: list[TopologyLink] = []
         for link in tree.links:
@@ -52,9 +63,31 @@ class LaneTrackStrategy:
             tgt_cy = tgt.geometry.y + tgt.geometry.height // 2
 
             row_lane_y = self._nearest_row_lane_y(root_grid, src_cy, tgt_cy)
+
+            # Search for a free slot along the row lane between src and tgt
+            wp_a_x = self._find_free_label_slot(
+                bitmap=bitmap,
+                row_y=row_lane_y,
+                x_min=min(src_cx, tgt_cx),
+                x_max=max(src_cx, tgt_cx),
+                label_w=label_w,
+                label_h=label_h,
+            )
+            if wp_a_x is None:
+                # Fallback: original behavior (waypoint at src_cx)
+                wp_a_x = src_cx
+                logger.warning(
+                    "lane_track: no free label slot for %s→%s on row y=%d; "
+                    "falling back to lane line at x=%d",
+                    link.source_id,
+                    link.target_id,
+                    row_lane_y,
+                    wp_a_x,
+                )
+
             wp_a = self._make_waypoint(
                 wp_id=f"wp:{link.source_id}:{link.target_id}:a",
-                x=src_cx,
+                x=wp_a_x,
                 y=row_lane_y,
                 link=link,
             )
@@ -70,12 +103,58 @@ class LaneTrackStrategy:
             # Pick label-host: deterministic choice — wp_a (segments are equal length).
             self._migrate_label_to_waypoint(wp_a, link)
 
+            # Mark wp_a's own label zone as obstacle so subsequent labels don't collide.
+            # _make_waypoint always sets geometry, so this assertion always holds.
+            assert wp_a.geometry is not None
+            bitmap.mark_label_zone(
+                icon_x=wp_a.geometry.x,
+                icon_y=wp_a.geometry.y,
+                icon_w=wp_a.geometry.width,
+                icon_h=wp_a.geometry.height,
+                label_height=label_band,
+            )
+
             new_links.append(self._segment(src.id, wp_a.id, link))
             new_links.append(self._segment(wp_a.id, wp_b.id, link))
             new_links.append(self._segment(wp_b.id, tgt.id, link))
 
         tree.links = new_links
         return layout
+
+    def _find_free_label_slot(
+        self,
+        *,
+        bitmap: ObstacleBitmap,
+        row_y: int,
+        x_min: int,
+        x_max: int,
+        label_w: int,
+        label_h: int,
+        step: int = 8,
+    ) -> int | None:
+        """Search the row-lane for a horizontal x where a label_w×label_h rect
+        centered at (x, row_y) fits without overlapping any obstacle.
+
+        Returns the x-coordinate of a free slot, or None if no free slot exists
+        in [x_min, x_max].
+        """
+        if x_max - x_min < label_w:
+            # Range too small for the label rect; treat as fail
+            return None
+        # Try midpoint first, then expand outward (so shorter detours preferred)
+        midpoint = (x_min + x_max) // 2
+        candidates = [midpoint]
+        offset = step
+        while offset < (x_max - x_min) // 2:
+            candidates.append(midpoint - offset)
+            candidates.append(midpoint + offset)
+            offset += step
+        for x in candidates:
+            if x < x_min + label_w // 2 or x > x_max - label_w // 2:
+                continue
+            if bitmap.is_free_rect(cx=x, cy=row_y, w=label_w, h=label_h):
+                return x
+        return None
 
     def _build_obstacle_bitmap(
         self,

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import logging
 from collections.abc import Iterator
+
+import pytest
 
 from zabbix_automap.contracts import (
     Geometry,
@@ -244,3 +247,258 @@ def test_build_obstacle_bitmap_skips_waypoint_nodes() -> None:
     assert waypoint.geometry is not None
     # The waypoint's position should be free in the bitmap
     assert not bm.is_obstacle(waypoint.geometry.x + 1, waypoint.geometry.y + 1)
+
+
+# ---------------------------------------------------------------------------
+# Free-slot search + cross-link conflict resolution helpers
+# ---------------------------------------------------------------------------
+
+
+def _layout_with_lane_grid_and_two_hosts_far_apart() -> LayoutResult:
+    """Two hosts placed far apart (x=68 and x=308) with a row lane at y=200.
+
+    The midpoint between the hosts is at x=188, well away from either host
+    center, so _find_free_label_slot should prefer a slot near the midpoint
+    rather than falling back to src_cx=80.
+    """
+    # h1 at x=56..80 (cx=68), h2 at x=296..320 (cx=308)
+    h1 = HierarchyNode(
+        id="host:A",
+        label="A",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=56, y=180, width=24, height=24),
+    )
+    h2 = HierarchyNode(
+        id="host:B",
+        label="B",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=296, y=180, width=24, height=24),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[h1, h2],
+        geometry=Geometry(x=0, y=0, width=400, height=400),
+        metadata=NodeMetadata(
+            lane_grid=LaneGrid(
+                rows=(LaneSegment(axis="horizontal", x=0, y=200, length=400, container_id="root"),),
+                cols=(),
+                outer=(),
+            ),
+        ),
+    )
+    tree = TopologyTree(
+        root=root,
+        links=[
+            TopologyLink(
+                source_id="host:A",
+                target_id="host:B",
+                lca_node_id="root",
+                in_metric=None,
+                out_metric=None,
+                label_placement=LabelPlacement.LINK_LINE,
+                label_override="",
+                applied_rules=["test"],
+            )
+        ],
+    )
+    return LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=400, height=400),
+        icon_size=24,
+        scale=1.0,
+    )
+
+
+def _layout_with_obstacle_blocking_entire_row_lane() -> LayoutResult:
+    """Layout where obstacles are packed densely along the row lane y=150,
+    leaving no space for a 96×56 label rect between x=68 (src_cx) and x=308
+    (tgt_cx). Achieved by filling every cell row in a large Geometry.
+    """
+    # Two hosts close together so that [x_min, x_max] = [68, 308] but the
+    # midpoint region is blocked by a thick obstacle strip covering y=122..178
+    # (fully overlapping the label_h=56 window centered at y=150).
+    h1 = HierarchyNode(
+        id="host:C",
+        label="C",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=56, y=130, width=24, height=24),
+    )
+    h2 = HierarchyNode(
+        id="host:D",
+        label="D",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=296, y=130, width=24, height=24),
+    )
+    # A giant blocker host in the middle that fully occupies the row-lane band
+    blocker = HierarchyNode(
+        id="host:blocker",
+        label="blocker",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=56, y=100, width=260, height=150),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[h1, h2, blocker],
+        geometry=Geometry(x=0, y=0, width=400, height=400),
+        metadata=NodeMetadata(
+            lane_grid=LaneGrid(
+                rows=(LaneSegment(axis="horizontal", x=0, y=150, length=400, container_id="root"),),
+                cols=(),
+                outer=(),
+            ),
+        ),
+    )
+    tree = TopologyTree(
+        root=root,
+        links=[
+            TopologyLink(
+                source_id="host:C",
+                target_id="host:D",
+                lca_node_id="root",
+                in_metric=None,
+                out_metric=None,
+                label_placement=LabelPlacement.LINK_LINE,
+                label_override="",
+                applied_rules=["test"],
+            )
+        ],
+    )
+    return LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=400, height=400),
+        icon_size=24,
+        scale=1.0,
+    )
+
+
+def _layout_with_two_links_sharing_row() -> LayoutResult:
+    """Three hosts on a shared row lane at y=200. Two labeled links share this
+    lane, so the second waypoint must avoid the dead zone of the first.
+
+    h1(cx=68)  h2(cx=200)  h3(cx=332)
+    link1: h1→h3  (midpoint ~200)
+    link2: h1→h2  (midpoint ~134)
+
+    After link1 places its waypoint near x=200, link2 must land somewhere
+    other than x=200 to avoid the obstacle.
+    """
+    h1 = HierarchyNode(
+        id="host:E",
+        label="E",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=56, y=180, width=24, height=24),
+    )
+    h2 = HierarchyNode(
+        id="host:F",
+        label="F",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=188, y=180, width=24, height=24),
+    )
+    h3 = HierarchyNode(
+        id="host:G",
+        label="G",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=320, y=180, width=24, height=24),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[h1, h2, h3],
+        geometry=Geometry(x=0, y=0, width=500, height=400),
+        metadata=NodeMetadata(
+            lane_grid=LaneGrid(
+                rows=(LaneSegment(axis="horizontal", x=0, y=200, length=500, container_id="root"),),
+                cols=(),
+                outer=(),
+            ),
+        ),
+    )
+    tree = TopologyTree(
+        root=root,
+        links=[
+            TopologyLink(
+                source_id="host:E",
+                target_id="host:G",
+                lca_node_id="root",
+                in_metric=None,
+                out_metric=None,
+                label_placement=LabelPlacement.LINK_LINE,
+                label_override="",
+                applied_rules=["test"],
+            ),
+            TopologyLink(
+                source_id="host:E",
+                target_id="host:F",
+                lca_node_id="root",
+                in_metric=None,
+                out_metric=None,
+                label_placement=LabelPlacement.LINK_LINE,
+                label_override="",
+                applied_rules=["test"],
+            ),
+        ],
+    )
+    return LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=500, height=400),
+        icon_size=24,
+        scale=1.0,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Free-slot search tests
+# ---------------------------------------------------------------------------
+
+
+def test_route_places_label_in_free_slot_when_available() -> None:
+    """When the row-lane between src/tgt has a free area, label-host waypoint
+    should land there instead of at src_cx."""
+    layout = _layout_with_lane_grid_and_two_hosts_far_apart()
+    strategy = LaneTrackStrategy()
+    result = strategy.route(layout)
+    waypoints = [n for n in _walk(result.tree.root) if n.node_type == NodeType.WAYPOINT]
+    label_wp = next(
+        (wp for wp in waypoints if wp.metadata.extra.get("hosts_label") == "true"), None
+    )
+    assert label_wp is not None
+    assert label_wp.geometry is not None
+    # src center x = 56 + 24//2 = 68; with free-slot search midpoint ~188
+    # should be preferred over 68 when space exists
+    src_cx = 68
+    wp_cx = label_wp.geometry.x + label_wp.geometry.width // 2
+    assert wp_cx != src_cx, (
+        f"Expected waypoint NOT at src_cx={src_cx}, got {wp_cx}. "
+        "Free-slot search should have placed it near midpoint."
+    )
+
+
+def test_route_falls_back_to_src_cx_when_no_free_slot(caplog: pytest.LogCaptureFixture) -> None:
+    """When obstacles fill every potential label slot on the row lane, fall
+    back to the legacy lane-line position with a WARNING log."""
+    layout = _layout_with_obstacle_blocking_entire_row_lane()
+    strategy = LaneTrackStrategy()
+    with caplog.at_level(logging.WARNING):
+        strategy.route(layout)
+    assert any("no free label slot" in rec.message for rec in caplog.records)
+
+
+def test_route_marks_placed_waypoint_as_obstacle() -> None:
+    """After placing a labeled waypoint, subsequent waypoints in the same row
+    should avoid its dead zone."""
+    layout = _layout_with_two_links_sharing_row()
+    strategy = LaneTrackStrategy()
+    result = strategy.route(layout)
+    waypoints = [n for n in _walk(result.tree.root) if n.node_type == NodeType.WAYPOINT]
+    label_wps = [wp for wp in waypoints if wp.metadata.extra.get("hosts_label") == "true"]
+    assert len(label_wps) >= 2
+    # The two label waypoints should NOT be at the same x — they should fan out
+    xs = sorted(
+        wp.geometry.x + wp.geometry.width // 2 for wp in label_wps if wp.geometry is not None
+    )
+    assert len(set(xs)) > 1, "label waypoints must not stack on the same x"
