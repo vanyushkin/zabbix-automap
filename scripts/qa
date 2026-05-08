@@ -105,8 +105,17 @@ echo "==> pytest with coverage"
     --cov=zabbix_automap --cov-report=term-missing --cov-fail-under=90
 
 echo
-echo "==> visual smoke (1 case)"
-.venv/bin/pytest tests/integration/test_visual_smoke.py -q
+if nc -z localhost 8081 2>/dev/null; then
+    echo "==> tests stack on 8081 is up — running clean-state pre-clean"
+    .venv/bin/zabbix-automap clean-test-state \
+        --config tests/integration/fixtures/visual_topology.yaml || true
+
+    echo "==> visual smoke (1 case)"
+    .venv/bin/pytest tests/integration/test_visual_smoke.py -q
+else
+    echo "==> tests stack on 8081 is DOWN — skipping integration smoke"
+    echo "    (run 'scripts/stack up --tests' to enable)"
+fi
 
 echo
 echo "==> ALL QA GATES PASSED"
