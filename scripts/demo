@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+# End-to-end demo: ensure demo stack is up, generate test data, build maps.
+# Interrupt with Ctrl+C at any point — generated data is cleaned up; the
+# stack is torn down only if this script brought it up.
+#
+# Usage:
+#   scripts/demo                              # topology from config.local.yaml
+#   scripts/demo --seed 7                     # reproducible run
+#   scripts/demo --config config.local.yaml   # explicit config
+#   scripts/demo --keep-stack                 # leave demo stack up after exit
+#
+# Flags:
+#   --config PATH    Config file (default: config.local.yaml)
+#   --seed N         Random seed (default: 50)
+#   --no-cleanup     Leave generated data in Zabbix on exit
+#   --keep-stack     Leave the demo stack up on exit (default: tear it down only if we started it)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+CONFIG="config.local.yaml"
+GENERATE_ARGS=()
+NO_CLEANUP=0
+KEEP_STACK=0
+METRICS_SEED="50"
+METRICS_PID=""
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --config)     CONFIG="$2";                     shift 2 ;;
+        --seed)       GENERATE_ARGS+=(--seed "$2")
+                      METRICS_SEED="$2";               shift 2 ;;
+        --no-cleanup) NO_CLEANUP=1;                    shift   ;;
+        --keep-stack) KEEP_STACK=1;                    shift   ;;
+        -h|--help)    sed -n '2,/^set -euo pipefail$/p' "$0" | sed 's/^# //; s/^#$//'; exit 0 ;;
+        *)            echo "ERROR: unknown flag: $1" >&2; exit 1 ;;
+    esac
+done
+
+if [ ! -d "$ROOT/.venv" ]; then
+    echo "ERROR: .venv not found." >&2
+    exit 1
+fi
+if [ ! -f "$ROOT/$CONFIG" ]; then
+    echo "ERROR: config file not found: $CONFIG" >&2
+    exit 1
+fi
+
+# ── Was the demo stack already up before we started? ─────────────────────────
+# Direct API probe — independent of scripts/stack output formatting.
+DEMO_STACK_OWNED=0
+if ! curl -sf -X POST -H 'Content-Type: application/json' \
+    -d '{"jsonrpc":"2.0","method":"apiinfo.version","id":1,"params":{}}' \
+    http://localhost:8080/api_jsonrpc.php 2>/dev/null | grep -q '"result"'; then
+    DEMO_STACK_OWNED=1
+fi
+
+DATA_GENERATED=0
+
+teardown() {
+    echo ""
+    echo "==> Tearing down demo..."
+
+    if [ -n "${METRICS_PID:-}" ]; then
+        echo "==> Stopping metrics loop..."
+        kill "$METRICS_PID" 2>/dev/null || true
+    fi
+
+    if [ "$DATA_GENERATED" -eq 1 ] && [ "$NO_CLEANUP" -eq 0 ]; then
+        echo "==> Removing generated data..."
+        "$ROOT/.venv/bin/zabbix-automap" generate \
+            --config "$CONFIG" --cleanup --yes 2>/dev/null || true
+    fi
+
+    if [ "$DEMO_STACK_OWNED" -eq 1 ] && [ "$KEEP_STACK" -eq 0 ]; then
+        echo "==> Stopping demo stack..."
+        "$ROOT/scripts/stack" down 2>/dev/null || true
+    fi
+
+    echo "==> Done."
+}
+
+trap teardown EXIT INT TERM
+
+echo "╔══════════════════════════════════════════════╗"
+echo "║          zabbix-automap  demo                ║"
+echo "╚══════════════════════════════════════════════╝"
+echo ""
+echo "==> [1/4] Ensuring demo stack is up..."
+"$ROOT/scripts/stack" up
+
+echo ""
+echo "==> [2/4] Generating test hosts..."
+"$ROOT/.venv/bin/zabbix-automap" generate \
+    --config "$CONFIG" "${GENERATE_ARGS[@]+"${GENERATE_ARGS[@]}"}"
+DATA_GENERATED=1
+
+echo ""
+echo "==> [3/4] Pushing initial metrics snapshot (seed=${METRICS_SEED})..."
+"$ROOT/.venv/bin/zabbix-automap" metrics \
+    --config "$CONFIG" --snapshot --seed "$METRICS_SEED"
+
+echo ""
+echo "==> [4/4] Building network maps..."
+"$ROOT/.venv/bin/zabbix-automap" map --config "$CONFIG"
+
+"$ROOT/.venv/bin/zabbix-automap" metrics \
+    --config "$CONFIG" --loop --seed "$METRICS_SEED" &
+METRICS_PID=$!
+
+echo ""
+echo "╔══════════════════════════════════════════════╗"
+echo "║  Demo ready. Open Zabbix to explore maps.    ║"
+echo "║                                              ║"
+echo "║  http://localhost:8080  (Admin / zabbix)     ║"
+echo "║                                              ║"
+echo "║  Press Ctrl+C to clean up and shut down.     ║"
+echo "╚══════════════════════════════════════════════╝"
+
+while true; do sleep 60; done
