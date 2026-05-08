@@ -42,14 +42,16 @@ _ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 _SCREENSHOTS = Path(__file__).parent / "screenshots" / datetime.now().strftime("%Y%m%d_%H%M%S")
 _TAG = "test-visual-generated"
 
-# All four scale fixtures the visual suite parametrizes over. Indirect
-# parametrize routes the value through ``fixture_name`` in conftest, which
-# in turn drives ``app_config`` and ``generated_maps``.
+# All four strategy-scenario fixtures the visual suite parametrizes over.
+# Each fixture maps 1:1 to a routing strategy so per-strategy quality
+# regressions can be attributed unambiguously. Indirect parametrize routes
+# the value through ``fixture_name`` in conftest, which in turn drives
+# ``app_config`` and ``generated_maps``.
 _ALL_FIXTURES = [
-    "visual_topology.yaml",
-    "visual_topology_50.yaml",
-    "visual_topology_100.yaml",
-    "visual_topology_150.yaml",
+    pytest.param("visual_topology.yaml", id="baseline"),
+    pytest.param("visual_topology_lane.yaml", id="lane_track"),
+    pytest.param("visual_topology_gap.yaml", id="gap_fill"),
+    pytest.param("visual_topology_astar.yaml", id="astar"),
 ]
 
 

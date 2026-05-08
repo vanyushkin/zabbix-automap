@@ -1,8 +1,14 @@
-# tests/integration/fixtures/visual_topology_150.yaml
-# 150-host scale fixture: 20 clients across 4 continents.
+# Scenario: astar (admin/unscoped, >100 hosts)
+# Average-forecast topology for the A* strategy: ~150 hosts across
+# 20 clients on 4 continents. astar_host_threshold lowered to 50 so
+# this fixture exercises the A* code path even when M5 ships with
+# the v1.6 default of 100. (Until v1.6 lands, the threshold has no
+# effect; the fixture renders via lane_track.)
+#
 # Highlights: 6 iron-rack singles, 4 shared-hosting nodes, 4 VPN meshes
 # (3 cities each), 3 edge-only clients, 2 multi-primitive cities,
 # 1 all-three client (router + private servers + hypervisor + public proxy).
+# Replaces: visual_topology_150.yaml
 source:
   type: zabbix
   zabbix:
@@ -188,6 +194,7 @@ topology_spec:
 render_policy: {}
 
 output:
-  per_client_maps: true
+  per_client_maps: false
   admin_overview: true
-  unscoped_map: false
+  unscoped_map: true
+  astar_host_threshold: 50

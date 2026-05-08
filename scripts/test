@@ -57,6 +57,11 @@ case "$SUBCMD" in
                 echo "ERROR: --fixture requires a filename" >&2
                 exit 2
             fi
+            # --fixture <name> selects one of:
+            #   visual_topology.yaml         baseline / pre-waypoints density
+            #   visual_topology_lane.yaml    lane_track scenario (~50 hosts admin)
+            #   visual_topology_gap.yaml     gap_fill scenario (~30-host per-client)
+            #   visual_topology_astar.yaml   astar scenario (~150 hosts admin)
             export AUTOMAP_VISUAL_FIXTURE="$2"
             echo "==> Using fixture: $AUTOMAP_VISUAL_FIXTURE"
             shift 2

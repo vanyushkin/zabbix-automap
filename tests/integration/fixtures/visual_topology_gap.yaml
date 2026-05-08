@@ -1,7 +1,14 @@
-# tests/integration/fixtures/visual_topology_50.yaml
-# 50-host scale fixture: 2 clients, EU + Asia.
-# Highlights: shared-hosting (mode=shared), iron-rack (private addressing),
-# proxy-edge (public dedicated), VPN to a remote site.
+# Scenario: gap_fill (per-client scope only)
+# Average-forecast topology for the gap_fill strategy: ~30 hosts
+# within a single client (client-gap-1), Frankfurt only. Per-client
+# maps are enabled so the gap_fill EdgeRouter strategy exercises its
+# code path; admin and unscoped output are suppressed so the test
+# does not accidentally trigger lane_track on a large combined view.
+#
+# Host breakdown: 1 router + 1 hypervisor + 8 VMs (2 subnets × 4)
+#   + 8 servers (private rack) + 6 proxy + 4 bastion = ~28 hosts.
+# proxy/bastion roles fall back to the default Server icon until
+# v1.7 icon mappings land.
 source:
   type: zabbix
   zabbix:
@@ -11,8 +18,8 @@ source:
 
 renderer:
   type: zabbix_sysmap
-  automap_name_prefix: "test-automap-50-"
-  automap_description_marker: "[automap-managed-test-50]"
+  automap_name_prefix: "test-automap-gap-"
+  automap_description_marker: "[automap-managed-test-gap]"
 
 enrichment:
   resolvers:
@@ -53,30 +60,20 @@ topology:
 
 topology_spec:
   clients:
-    - name: "shared-host-co"
+    - name: "client-gap-1"
       cities:
-        - location: "Europe"
+        - location: "Germany"
           city: "Frankfurt"
           blocks:
-            - {type: router, peer_cities: ["Tokyo"], networks: ["10.10.0.0/24"]}
-            - {type: hypervisor_cluster, mode: shared, vms_per_subnet: 15, subnet_count: 1, hypervisor_count: 1}
-            - {type: server_group, count: 2, role: proxy, addressing: public}
-        - location: "Asia"
-          city: "Tokyo"
-          blocks:
-            - {type: router, peer_cities: ["Frankfurt"], networks: ["10.20.0.0/24"]}
-            - {type: server_group, count: 2, addressing: public, vpn_localnet: "10.10.0.0/24"}
-    - name: "iron-rack-ltd"
-      cities:
-        - location: "Europe"
-          city: "Amsterdam"
-          blocks:
-            - {type: router, peer_cities: [], networks: ["10.30.0.0/24"]}
-            - {type: server_group, count: 10, role: server, addressing: private}
+            - {type: router, peer_cities: [], networks: ["10.50.0.0/24"]}
+            - {type: hypervisor_cluster, mode: small, vms_per_subnet: 4, subnet_count: 2, hypervisor_count: 1}
+            - {type: server_group, count: 8, role: server, addressing: private}
+            - {type: server_group, count: 6, role: proxy, addressing: public}
+            - {type: server_group, count: 4, role: bastion, addressing: public}
 
 render_policy: {}
 
 output:
   per_client_maps: true
-  admin_overview: true
+  admin_overview: false
   unscoped_map: false
