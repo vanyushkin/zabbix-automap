@@ -316,3 +316,34 @@ class TestPipelineProvenance:
         assert len(renderer.captured_plans) == 4
         assert len(report.rendered) == 4
         assert report.errors == []
+
+
+class TestDeclarativeRuleWiring:
+    def test_make_rule_entry_routes_declarative_to_declarative_rule(self) -> None:
+        from pydantic import BaseModel
+
+        from zabbix_automap.topology.declarative import DeclarativeRule
+
+        cfg = TopologyRuleConfig(
+            rule="declarative",
+            params={
+                "name": "ha_pair",
+                "priority": 150,
+                "match": {"role": "router"},
+                "action": {
+                    "group_by": "city",
+                    "create_container": {"label_template": "HA: ${city}"},
+                },
+            },
+            enabled=True,
+        )
+        entry = Pipeline._make_rule_entry(cfg)
+        assert isinstance(entry.rule, DeclarativeRule)
+        assert entry.rule.name == "ha_pair"
+        assert entry.rule.priority == 150
+        assert isinstance(entry.params, BaseModel)  # empty BaseModel placeholder
+
+    def test_make_rule_entry_unknown_rule_still_raises(self) -> None:
+        cfg = TopologyRuleConfig(rule="not.a.rule", params={}, enabled=True)
+        with pytest.raises(ValueError, match="Unknown topology rule"):
+            Pipeline._make_rule_entry(cfg)

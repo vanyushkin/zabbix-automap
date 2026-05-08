@@ -23,6 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
+from pydantic import BaseModel
 from zabbix_utils import ZabbixAPI
 
 from zabbix_automap.client_scope import ClientScope
@@ -80,6 +81,7 @@ from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRend
 from zabbix_automap.sources import MonitoringSource
 from zabbix_automap.sources.base import HostQuery
 from zabbix_automap.sources.zabbix import ZabbixMonitoringSource
+from zabbix_automap.topology.declarative import DeclarativeRule, DeclarativeRuleSpec
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
 
@@ -131,6 +133,17 @@ _METADATA_SOURCE_BUILDERS: dict[type, Callable[[Any], MetadataSource]] = {
     ),
     DefaultValueSourceConfig: lambda cfg: DefaultValueSource(DefaultValueConfig(value=cfg.value)),
 }
+
+
+class _DeclarativeNoParams(BaseModel):
+    """Empty params placeholder for declarative rules.
+
+    ``DeclarativeRule.execute`` ignores its ``params`` argument (the rule is
+    fully self-contained in its ``DeclarativeRuleSpec``), but ``RuleEntry``
+    requires a ``BaseModel`` instance for protocol compliance. Pydantic v2
+    disallows instantiating ``BaseModel`` directly, so we ship this empty
+    subclass.
+    """
 
 
 @dataclass
@@ -282,11 +295,22 @@ class Pipeline:
 
     @staticmethod
     def _make_rule_entry(rule_cfg: TopologyRuleConfig) -> RuleEntry:
-        spec = RULES.get(rule_cfg.rule)
-        if spec is None:
+        if rule_cfg.rule == "declarative":
+            spec = DeclarativeRuleSpec.model_validate(rule_cfg.params)
+            return RuleEntry(
+                rule=DeclarativeRule(spec),
+                params=_DeclarativeNoParams(),
+                enabled=rule_cfg.enabled,
+            )
+        spec_entry = RULES.get(rule_cfg.rule)
+        if spec_entry is None:
             raise ValueError(f"Unknown topology rule: {rule_cfg.rule}")
-        params = spec.params_cls.model_validate(rule_cfg.params)
-        return RuleEntry(rule=spec.rule_cls(), params=params, enabled=rule_cfg.enabled)
+        params = spec_entry.params_cls.model_validate(rule_cfg.params)
+        return RuleEntry(
+            rule=spec_entry.rule_cls(),
+            params=params,
+            enabled=rule_cfg.enabled,
+        )
 
     # ── Run ──────────────────────────────────────────────────────────────
 
