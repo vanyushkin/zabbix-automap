@@ -8,6 +8,7 @@ infrastructure.
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
 
 from zabbix_utils import ZabbixAPI
@@ -27,10 +28,24 @@ def clean_test_data(
     zapi: ZabbixAPI,
     *,
     tag_prefix: str = "test-",
-    map_marker: str = "[automap-managed-test]",
+    map_marker: str | Iterable[str] = "[automap-managed-test]",
     image_name_prefix: str = "Automap_",
+    map_name_prefix: str | None = None,
 ) -> CleanReport:
     """Delete test-tagged hosts, marked maps, and orphan automap images.
+
+    ``map_marker`` accepts either a single marker string or an iterable of
+    marker strings — useful when a calibration sweep cycles through
+    fixtures that each set their own ``automap_description_marker``: a
+    cleanup scoped to one marker leaves the others' maps in place, which
+    in turn blocks ``image.delete`` because their selements still
+    reference the shared ``Automap_*`` images.
+
+    ``map_name_prefix`` is an opt-in fallback that ALSO deletes maps
+    whose ``name`` starts with the given prefix, regardless of marker.
+    Use only to recover from orphaned maps left behind by aborted runs
+    where the description marker was never written; pass ``None`` (the
+    default) to keep cleanup strictly marker-scoped.
 
     No Docker actions, no volume teardown — safe to run at any time.
     """
@@ -39,7 +54,8 @@ def clean_test_data(
     hosts_removed, hosts_skipped, host_errs = _delete_tagged_hosts(zapi, tag_prefix)
     errors.extend(host_errs)
 
-    maps_removed = _delete_marked_maps(zapi, map_marker, errors)
+    markers: tuple[str, ...] = (map_marker,) if isinstance(map_marker, str) else tuple(map_marker)
+    maps_removed = _delete_marked_maps(zapi, markers, map_name_prefix, errors)
     images_removed = _delete_orphan_images(zapi, image_name_prefix, errors)
 
     return CleanReport(
@@ -68,10 +84,22 @@ def _delete_tagged_hosts(zapi: ZabbixAPI, tag_prefix: str) -> tuple[int, int, li
         return 0, len(ids), [f"host.delete failed: {exc}"]
 
 
-def _delete_marked_maps(zapi: ZabbixAPI, marker: str, errors: list[str]) -> int:
-    """Delete maps whose description contains marker; report tally."""
+def _delete_marked_maps(
+    zapi: ZabbixAPI,
+    markers: tuple[str, ...],
+    name_prefix: str | None,
+    errors: list[str],
+) -> int:
+    """Delete maps matching any marker (in description) or the optional
+    name prefix; report tally."""
     maps = zapi.map.get(output=["sysmapid", "name", "description"])
-    ids = [str(m["sysmapid"]) for m in maps if marker in str(m.get("description", ""))]
+
+    def _match(m: dict[str, object]) -> bool:
+        if any(mk in str(m.get("description", "")) for mk in markers):
+            return True
+        return name_prefix is not None and str(m.get("name", "")).startswith(name_prefix)
+
+    ids = [str(m["sysmapid"]) for m in maps if _match(m)]
     if not ids:
         return 0
     try:
