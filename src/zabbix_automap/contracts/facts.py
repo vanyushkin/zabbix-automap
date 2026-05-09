@@ -7,6 +7,8 @@ from dataclasses import dataclass, field
 
 @dataclass(frozen=True)
 class HostInterface:
+    """One network interface attached to a monitored host."""
+
     name: str
     ip: str
     is_main: bool
@@ -14,6 +16,8 @@ class HostInterface:
 
 @dataclass(frozen=True)
 class HostItem:
+    """One monitoring item (metric) on a host, addressable via ``ItemRef``."""
+
     item_id: str
     key: str
     units: str

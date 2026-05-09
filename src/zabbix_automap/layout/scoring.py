@@ -25,6 +25,8 @@ GrowthReference = Literal["target", "iteration_baseline"]
 
 @dataclass
 class GeometryScorer:
+    """Scores a ``ScoringGeometry`` against ``ScoreWeights`` (lower is better)."""
+
     weights: ScoreWeights
     canvas: CanvasTarget
     growth_reference: GrowthReference = "target"

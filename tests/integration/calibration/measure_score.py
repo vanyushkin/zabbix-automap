@@ -41,6 +41,8 @@ EDGE_OVERLAP_DIST_TOL_PX = 4.0
 
 @dataclass(frozen=True)
 class Metrics:
+    """Geometry metrics captured from one rendered map for calibration sweeps."""
+
     canvas_area: int
     overlap_pixel_area: int
     crossing_count: int

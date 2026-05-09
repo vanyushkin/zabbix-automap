@@ -90,10 +90,12 @@ class RouterOuterConnectivityRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = RouterOuterConnectivityParams()
         return any(h.role is not None and h.role.value == cfg.gateway_role for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Wire each non-inner router to served subnets via hypervisor container or localnet."""
         cfg = coerce_params(params, RouterOuterConnectivityParams, self.name)
 
         for router in ctx.hosts:

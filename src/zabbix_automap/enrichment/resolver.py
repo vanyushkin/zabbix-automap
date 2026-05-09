@@ -20,6 +20,7 @@ class FieldResolver:
         self._multi = multi
 
     def resolve(self, host: RawHostFacts) -> ResolvedField[object] | None:
+        """Return the resolved field value, or None if no source matched."""
         if self._multi:
             return self._resolve_multi(host)
         for source in self._sources:

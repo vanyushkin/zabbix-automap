@@ -57,6 +57,7 @@ class HypervisorClusterFactory:
     primitive_type: type[TopologyPrimitive] = HypervisorClusterPrimitive
 
     def generate(self, ctx: GeneratorContext, primitive: TopologyPrimitive) -> list[CreatedHost]:
+        """Create a hypervisor cluster (1-2 hypervisors + VMs) per primitive.mode."""
         if not isinstance(primitive, HypervisorClusterPrimitive):
             raise TypeError(
                 "HypervisorClusterFactory expected HypervisorClusterPrimitive, "

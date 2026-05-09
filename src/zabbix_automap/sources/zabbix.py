@@ -13,12 +13,19 @@ from zabbix_automap.sources.base import HostQuery, SourceHealth
 
 
 class ZabbixMonitoringSource:
+    """``MonitoringSource`` adapter for Zabbix.
+
+    Talks to ``host.get`` / ``hostgroup.get`` / ``usermacro.get`` / ``item.get`` /
+    ``apiinfo.version`` to materialise ``RawHostFacts``.
+    """
+
     name: str = "zabbix"
 
     def __init__(self, zapi: ZabbixAPI) -> None:
         self._zapi = zapi
 
     def fetch_hosts(self, query: HostQuery) -> list[RawHostFacts]:
+        """Fetch hosts matching ``query`` via ``host.get``; merges template-inherited macros."""
         filter_arg: dict[str, Any] = {}
         if query.status == "enabled":
             filter_arg["status"] = 0
@@ -151,6 +158,7 @@ class ZabbixMonitoringSource:
     def fetch_items(
         self, host_ids: list[str], key_prefixes: list[str]
     ) -> dict[str, list[HostItem]]:
+        """Batched ``item.get`` lookup — one call per prefix, results grouped by ``host_id``."""
         if not host_ids or not key_prefixes:
             return {}
 
@@ -176,6 +184,7 @@ class ZabbixMonitoringSource:
         return result
 
     def resolve_macro(self, host_id: str, macro_name: str) -> str | None:
+        """Resolve via ``usermacro.get``; host-level wins, falls back to template/global."""
         # Host-level macros first (Zabbix's `inherited` flag, when True, EXCLUDES
         # host-level definitions and returns only template/global inheritance).
         host_macros: list[dict[str, Any]] = self._zapi.usermacro.get(
@@ -197,6 +206,7 @@ class ZabbixMonitoringSource:
         return None
 
     def health_check(self) -> SourceHealth:
+        """Probe ``apiinfo.version``; reports availability + latency, errors yield unavailable."""
         start = time.monotonic()
         try:
             version = self._zapi.apiinfo.version()

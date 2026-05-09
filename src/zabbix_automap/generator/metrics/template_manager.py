@@ -1,3 +1,5 @@
+"""Import the bundled synthetic Zabbix templates and resolve their template IDs."""
+
 from __future__ import annotations
 
 import logging
@@ -34,6 +36,8 @@ _IMPORT_RULES = {
 
 
 class TemplateManager:
+    """Idempotently import the synthetic templates and return their IDs by OS type."""
+
     def __init__(self, zapi: ZabbixAPI) -> None:
         self._zapi = zapi
 

@@ -10,6 +10,8 @@ from zabbix_automap.contracts import RawHostFacts, ResolvedField
 
 @dataclass(frozen=True)
 class HostnamePatternConfig:
+    """Schema for the hostname-pattern source: regex, named capture group, and value map."""
+
     pattern: str
     capture_group: str
     map: dict[str, str] = field(default_factory=dict)
@@ -17,6 +19,8 @@ class HostnamePatternConfig:
 
 
 class HostnamePatternSource:
+    """Resolve a field by regex-matching the host's technical_name and remapping a named group."""
+
     type_name: str = "hostname_pattern"
 
     def __init__(self, config: HostnamePatternConfig) -> None:
@@ -25,6 +29,7 @@ class HostnamePatternSource:
         self._regex = re.compile(config.pattern)
 
     def resolve(self, host: RawHostFacts) -> ResolvedField[object] | None:
+        """Return the mapped capture-group value if the regex matches, else None."""
         match = self._regex.match(host.technical_name)
         if match is None:
             return None

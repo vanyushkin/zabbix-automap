@@ -88,10 +88,12 @@ class VpnLocalnetLinksRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = VpnLocalnetLinksParams()
         return any(_vpn_segment(h, cfg.vpn_tag_key) for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Add dashed link from each VPN-tagged server to matching localnet cloud or router."""
         cfg = coerce_params(params, VpnLocalnetLinksParams, self.name)
 
         for h in ctx.hosts:

@@ -61,12 +61,14 @@ class ResolvedExtras:
     raw: dict[str, ResolvedField[object]]
 
     def as_str(self, key: str) -> str | None:
+        """Return the extra at ``key`` as ``str``, or ``None`` if absent / not a string."""
         rf = self.raw.get(key)
         if rf is None or not isinstance(rf.value, str):
             return None
         return rf.value
 
     def as_int(self, key: str) -> int | None:
+        """Return the extra at ``key`` as ``int``, coercing numeric strings; ``None`` on failure."""
         rf = self.raw.get(key)
         if rf is None:
             return None
@@ -81,6 +83,7 @@ class ResolvedExtras:
         return None
 
     def as_bool(self, key: str) -> bool | None:
+        """Return the extra at ``key`` as ``bool`` (true/yes/1/on vs false/no/0/off) or ``None``."""
         rf = self.raw.get(key)
         if rf is None or not isinstance(rf.value, str):
             return None

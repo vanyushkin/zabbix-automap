@@ -79,6 +79,12 @@ class RenderError(RuntimeError):
 
 
 class ZabbixSysmapRenderer:
+    """``MapRenderer`` for Zabbix sysmaps.
+
+    Idempotent upsert via ``map.create``/``map.update`` keyed by name, safe
+    cleanup via the description marker, image resolution via ``image.get``.
+    """
+
     name: str = "zabbix_sysmap"
 
     def __init__(
@@ -185,6 +191,7 @@ class ZabbixSysmapRenderer:
         self._role_icons_ensured = True
 
     def render(self, plan: RenderPlan) -> RenderedMap:
+        """Upsert ``plan`` as a Zabbix sysmap (selements + links + shapes); idempotent by name."""
         # ``_image_index`` is built once in ``__init__`` from the pre-existing
         # Zabbix image library. The ``_ensure_*`` calls below may upload
         # missing waypoint / role icons via ``image.create``; refresh the
@@ -515,6 +522,7 @@ class ZabbixSysmapRenderer:
         return CleanupReport(removed_maps=removed, skipped_maps=skipped, errors=errors)
 
     def capabilities(self) -> RendererCapabilities:
+        """Static feature manifest for Zabbix 7.x sysmaps (no nesting, 500-element cap)."""
         return RendererCapabilities(
             supports_nested_maps=False,
             supports_link_labels=True,

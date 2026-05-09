@@ -20,6 +20,8 @@ class HostQuery:
 
 @dataclass(frozen=True)
 class SourceHealth:
+    """Result of ``MonitoringSource.health_check`` — availability, version, latency, error."""
+
     available: bool
     version: str
     latency_ms: float

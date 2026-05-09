@@ -23,6 +23,7 @@ class ZabbixHostWriter:
 
     @property
     def zapi(self) -> ZabbixAPI:
+        """Underlying ZabbixAPI client used by this writer."""
         return self._zapi
 
     def ensure_group(self, name: str) -> str:

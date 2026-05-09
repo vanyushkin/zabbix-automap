@@ -18,6 +18,8 @@ Scope = Literal["client", "admin", "unscoped"]
 
 @runtime_checkable
 class LayoutSearchStrategy(Protocol):
+    """Pluggable iterative layout search; explores parameters and picks the best scoring layout."""
+
     name: str
 
     def search(
@@ -29,4 +31,5 @@ class LayoutSearchStrategy(Protocol):
         canvas: CanvasTarget,
         scorer: GeometryScorer,
         budget: SearchBudget,
-    ) -> SearchResult: ...
+    ) -> SearchResult:
+        """Explore candidates within ``budget`` and return the best ``SearchResult``."""

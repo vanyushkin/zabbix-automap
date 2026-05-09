@@ -35,6 +35,7 @@ class ServerGroupFactory:
     _group_counter = itertools.count()
 
     def generate(self, ctx: GeneratorContext, primitive: TopologyPrimitive) -> list[CreatedHost]:
+        """Create ``primitive.count`` server hosts with addressing and optional VPN segment tag."""
         if not isinstance(primitive, ServerGroupPrimitive):
             raise TypeError(
                 f"ServerGroupFactory expected ServerGroupPrimitive, got {type(primitive).__name__}"

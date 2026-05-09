@@ -102,6 +102,7 @@ def _transform(yaml_text: str, source_name: str) -> str:
 
 
 def main() -> None:
+    """CLI entry point: export and synthetic-rewrite the configured Zabbix templates."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--config", default="config.local.yaml")
     args = parser.parse_args()

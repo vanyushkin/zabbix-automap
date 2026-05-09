@@ -24,6 +24,8 @@ from zabbix_automap.routing.lane_track import LaneTrackStrategy
 
 
 class NoSearchStrategy:
+    """Single-shot — picks one layout + router by scope/host-count heuristic; never iterates."""
+
     name = "off"
 
     def __init__(
@@ -39,6 +41,7 @@ class NoSearchStrategy:
 
     @property
     def use_cache(self) -> bool:
+        """Whether per-strategy caches (e.g. A* polyline cache) are enabled."""
         return self._use_cache
 
     def search(
@@ -51,6 +54,7 @@ class NoSearchStrategy:
         scorer: GeometryScorer,
         budget: SearchBudget,
     ) -> SearchResult:
+        """Run the historical single-shot pipeline; ``budget`` is ignored (no iteration)."""
         del budget  # NoSearch never iterates; budget is part of the Protocol contract only.
         host_count = _count_leaves(tree)
         layout, router_name, router = self._historical_choice(

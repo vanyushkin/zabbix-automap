@@ -36,9 +36,11 @@ class RouterInnerPlacementRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         return any(h.role is not None and h.role.value == "router" for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Move each single-subnet router into the matching hypervisor subnet sub-container."""
         cfg = coerce_params(params, RouterInnerPlacementParams, self.name)
 
         for router in ctx.hosts:

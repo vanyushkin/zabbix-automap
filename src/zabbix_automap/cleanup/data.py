@@ -17,6 +17,8 @@ from zabbix_utils.exceptions import APIRequestError, ProcessingError
 
 @dataclass(frozen=True)
 class CleanReport:
+    """Tally of objects removed by ``clean_test_data`` plus any per-call errors."""
+
     hosts_removed: int
     hosts_skipped: int
     maps_removed: int

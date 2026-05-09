@@ -77,9 +77,11 @@ class InitialPlacementRule:
     description: str = "Place hosts in containers per the grouping config"
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         return len(hosts) > 0
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Build nested containers per the grouping path and add each host at the deepest one."""
         cfg = coerce_params(params, InitialPlacementParams, self.name)
 
         gateway_roles = set(cfg.gateway_roles)

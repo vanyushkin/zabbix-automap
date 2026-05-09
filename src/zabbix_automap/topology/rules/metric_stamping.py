@@ -52,10 +52,12 @@ class MetricStampingRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = MetricStampingParams()
         return any(cfg.extras_key in h.extras or cfg.lan_extras_key in h.extras for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Stamp WAN refs onto each router→:wan link, LAN refs onto every router→localnet link."""
         cfg = coerce_params(params, MetricStampingParams, self.name)
 
         localnet_ids = {n.id for n in ctx.find_nodes(node_type=NodeType.LOCALNET)}

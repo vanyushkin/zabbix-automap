@@ -25,6 +25,7 @@ class CapturingMapRenderer:
     cleanup_calls: list[str] = field(default_factory=list)
 
     def render(self, plan: RenderPlan) -> RenderedMap:
+        """Append ``plan`` to ``captured_plans`` and return a synthetic ``RenderedMap``."""
         self.captured_plans.append(plan)
         return RenderedMap(
             target_id=f"capture-{len(self.captured_plans)}",
@@ -33,10 +34,12 @@ class CapturingMapRenderer:
         )
 
     def cleanup(self, marker: str) -> CleanupReport:
+        """Record the marker on ``cleanup_calls`` and return an empty report."""
         self.cleanup_calls.append(marker)
         return CleanupReport(removed_maps=[], skipped_maps=[], errors=[])
 
     def capabilities(self) -> RendererCapabilities:
+        """Permissive capabilities — every feature flag enabled, no element cap."""
         return RendererCapabilities(
             supports_nested_maps=True,
             supports_link_labels=True,

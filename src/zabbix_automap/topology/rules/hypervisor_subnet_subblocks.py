@@ -29,9 +29,11 @@ class HypervisorSubnetSubblocksRule:
     description: str = "Group VMs by their network into per-subnet sub-containers"
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         return any(h.role is not None and h.role.value == "vm" for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Insert a per-subnet sub-container under each VM's parent and reparent the VM into it."""
         cfg = coerce_params(params, HypervisorSubnetSubblocksParams, self.name)
 
         for host in ctx.hosts:

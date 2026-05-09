@@ -1,3 +1,5 @@
+"""Push synthetic metric values into Zabbix trapper items for generated hosts."""
+
 from __future__ import annotations
 
 import logging
@@ -40,6 +42,8 @@ _CONFIG_CACHE_DELAY_S = 12.0
 
 
 class MetricsPusher:
+    """Create per-host trapper items as needed and push synthetic metric values."""
+
     def __init__(self, zapi: ZabbixAPI, seed: int, tag_prefix: str) -> None:
         self._zapi = zapi
         self._engine = ScenarioEngine(seed)

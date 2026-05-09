@@ -65,10 +65,12 @@ class DedicatedServersRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = DedicatedServersParams()
         return any(_is_server(h, cfg) for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Reparent each (city, role) server group of size >=2 into a dedicated container."""
         cfg = coerce_params(params, DedicatedServersParams, self.name)
 
         for (city, role), members in _group_servers(ctx.hosts, cfg).items():

@@ -65,10 +65,12 @@ class HostMetricStampingRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = HostMetricStampingParams()
         return any(cfg.extras_key in h.extras for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Move host_traffic_items refs off NODE-placement links onto source nodes; mute link."""
         cfg = coerce_params(params, HostMetricStampingParams, self.name)
 
         host_by_id: dict[str, EnrichedHost] = {f"host:{h.raw.host_id}": h for h in ctx.hosts}

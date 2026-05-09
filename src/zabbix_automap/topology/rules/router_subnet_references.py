@@ -52,10 +52,12 @@ class RouterSubnetReferencesRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = RouterSubnetReferencesParams()
         return any(h.role is not None and h.role.value == cfg.gateway_role for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Link each city-level router directly to the localnet cloud of every subnet it serves."""
         cfg = coerce_params(params, RouterSubnetReferencesParams, self.name)
 
         for container in ctx.find_nodes(node_type=NodeType.CONTAINER):

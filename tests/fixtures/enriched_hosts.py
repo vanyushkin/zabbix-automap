@@ -23,6 +23,7 @@ def build_enriched(
     peers: list[str] | None = None,
     extras: dict[str, str] | None = None,
 ) -> EnrichedHost:
+    """Build a fully-populated ``EnrichedHost`` for tests with sane defaults."""
     raw = build_facts(
         host_id=host_id,
         technical_name=technical_name,

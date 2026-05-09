@@ -13,6 +13,8 @@ if TYPE_CHECKING:
 
 
 class NodeType(StrEnum):
+    """Discrete kinds of HierarchyNode used by topology rules and the renderer."""
+
     CONTAINER = "container"
     HOST = "host"
     GATEWAY = "gateway"
@@ -59,6 +61,8 @@ class NodeMetadata:
 
 @dataclass
 class HierarchyNode:
+    """One node in the topology tree; container, host, or other ``NodeType``."""
+
     id: str
     label: str
     node_type: NodeType
@@ -78,6 +82,8 @@ class ItemRef:
 
 @dataclass
 class TopologyLink:
+    """Edge between two nodes plus optional metric items and label placement."""
+
     source_id: str
     target_id: str
     lca_node_id: str
@@ -90,5 +96,7 @@ class TopologyLink:
 
 @dataclass
 class TopologyTree:
+    """Output of TopologyEngine: rooted hierarchy plus the cross-tree link list."""
+
     root: HierarchyNode
     links: list[TopologyLink] = field(default_factory=list)

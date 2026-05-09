@@ -46,6 +46,7 @@ class InternetPeerLinksRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = InternetPeerLinksParams()
         return any(
             h.role is not None and h.role.value == cfg.gateway_role and bool(h.peers.value)
@@ -53,6 +54,7 @@ class InternetPeerLinksRule:
         )
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Add a deduplicated link between each peer router pair's city-level :wan clouds."""
         cfg = coerce_params(params, InternetPeerLinksParams, self.name)
 
         by_name: dict[str, EnrichedHost] = {h.raw.technical_name: h for h in ctx.hosts}

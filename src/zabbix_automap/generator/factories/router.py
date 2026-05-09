@@ -30,6 +30,7 @@ class RouterFactory:
     primitive_type: type[TopologyPrimitive] = RouterPrimitive
 
     def generate(self, ctx: GeneratorContext, primitive: TopologyPrimitive) -> list[CreatedHost]:
+        """Create a single router host with WAN/LAN interface macros and peer wiring."""
         if not isinstance(primitive, RouterPrimitive):
             raise TypeError(
                 f"RouterFactory expected RouterPrimitive, got {type(primitive).__name__}"

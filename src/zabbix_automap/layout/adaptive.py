@@ -149,6 +149,7 @@ class AdaptiveLayoutAlgorithm:
         return self._padding_by_depth[idx]
 
     def compute(self, tree: TopologyTree, capabilities: RendererCapabilities) -> LayoutResult:
+        """Assign geometry to every node in ``tree`` and return a ``LayoutResult``."""
         # Iterative callers (StagedSearchStrategy, SmartSearchStrategy) re-use the
         # same TopologyTree across many compute() invocations. Earlier in-place
         # mutation accumulated stale geometry + lane reservations between calls.

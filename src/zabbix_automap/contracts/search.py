@@ -13,6 +13,8 @@ StoppedReason = Literal["early_exit", "plateau", "budget", "exhausted"]
 
 @dataclass(frozen=True)
 class SearchBudget:
+    """Stopping conditions for a layout search (iterations, plateau, wall clock)."""
+
     max_iterations: int = 16
     early_exit_score: float = 0.0
     plateau_iterations: int = 3
@@ -21,6 +23,8 @@ class SearchBudget:
 
 @dataclass(frozen=True)
 class IterationCandidate:
+    """One scored layout candidate produced during a search iteration."""
+
     layout: LayoutResult
     layout_params: tuple[tuple[str, object], ...]
     routing_strategy: str
@@ -30,6 +34,8 @@ class IterationCandidate:
 
 @dataclass(frozen=True)
 class SearchResult:
+    """Output of a layout search: winning candidate, full history, stop reason."""
+
     winner: IterationCandidate
     history: tuple[IterationCandidate, ...]
     stopped_reason: StoppedReason

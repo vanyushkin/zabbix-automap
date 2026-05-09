@@ -10,12 +10,16 @@ from zabbix_automap.contracts import RawHostFacts, ResolvedField
 
 @dataclass(frozen=True)
 class MacroConfig:
+    """Schema for the macro source: target macro name and optional CSV split."""
+
     macro: str
     format: Literal["str", "csv"] = "str"
     default_confidence: float = 0.8
 
 
 class MacroSource:
+    """Resolve a field from a host's user macros."""
+
     type_name: str = "macro"
 
     def __init__(self, config: MacroConfig) -> None:
@@ -23,6 +27,7 @@ class MacroSource:
         self.default_confidence = config.default_confidence
 
     def resolve(self, host: RawHostFacts) -> ResolvedField[object] | None:
+        """Return the macro value (split on commas if format=csv), else None when absent."""
         raw = host.macros.get(self._config.macro)
         if raw is None:
             return None

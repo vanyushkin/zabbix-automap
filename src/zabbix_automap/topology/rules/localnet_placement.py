@@ -49,10 +49,12 @@ class LocalnetPlacementRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = LocalnetPlacementParams()
         return any(h.role is not None and h.role.value == cfg.vm_role for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Add a localnet cloud under each container with >=2 VMs; link VMs and inner routers."""
         cfg = coerce_params(params, LocalnetPlacementParams, self.name)
 
         for container in ctx.find_nodes(node_type=NodeType.CONTAINER):

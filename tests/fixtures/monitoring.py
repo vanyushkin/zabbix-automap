@@ -18,6 +18,7 @@ def build_facts(
     items: list[HostItem] | None = None,
     source: str = "test",
 ) -> RawHostFacts:
+    """Build a ``RawHostFacts`` with empty-list defaults for every collection field."""
     return RawHostFacts(
         source=source,
         host_id=host_id,

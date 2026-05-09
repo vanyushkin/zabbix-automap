@@ -13,10 +13,16 @@ from zabbix_automap.sources.base import HostQuery, SourceHealth
 
 @dataclass
 class FakeMonitoringSource:
+    """In-memory ``MonitoringSource`` test double.
+
+    Used by unit tests to drive the pipeline without a live Zabbix instance.
+    """
+
     name: str = "fake"
     hosts: list[RawHostFacts] = field(default_factory=list)
 
     def fetch_hosts(self, query: HostQuery) -> list[RawHostFacts]:
+        """Return the seeded ``hosts`` filtered by ``query.groups`` and ``query.tags``."""
         result = list(self.hosts)
 
         if query.groups is not None:
@@ -33,6 +39,7 @@ class FakeMonitoringSource:
     def fetch_items(
         self, host_ids: list[str], key_prefixes: list[str]
     ) -> dict[str, list[HostItem]]:
+        """Return items from seeded hosts matching any of ``key_prefixes``."""
         wanted_ids = set(host_ids)
         result: dict[str, list[HostItem]] = {}
         for host in self.hosts:
@@ -48,12 +55,14 @@ class FakeMonitoringSource:
         return result
 
     def resolve_macro(self, host_id: str, macro_name: str) -> str | None:
+        """Look up ``macro_name`` on the seeded host's macro map (no template inheritance)."""
         for host in self.hosts:
             if host.host_id == host_id:
                 return host.macros.get(macro_name)
         return None
 
     def health_check(self) -> SourceHealth:
+        """Always-healthy stub for tests."""
         return SourceHealth(
             available=True,
             version="fake-1.0",

@@ -52,6 +52,8 @@ class LinkVisual:
 
 @dataclass(frozen=True)
 class MapDescriptor:
+    """Identity of a target map: name, canvas size, and the cleanup marker."""
+
     name: str
     dimensions: Geometry
     automap_marker: str  # "[automap-managed]" — written to description for cleanup safety
@@ -69,6 +71,8 @@ class RenderPlan:
 
 @dataclass(frozen=True)
 class RenderedMap:
+    """Output of MapRenderer: identifier of a successfully rendered map."""
+
     target_id: str
     name: str
     url: str | None = None
@@ -76,6 +80,8 @@ class RenderedMap:
 
 @dataclass(frozen=True)
 class RendererCapabilities:
+    """Backend feature flags + tunable px metrics consumed by the layout/policy layers."""
+
     supports_nested_maps: bool
     supports_link_labels: bool
     supports_macros_in_labels: bool
@@ -127,6 +133,8 @@ class RendererCapabilities:
 
 @dataclass(frozen=True)
 class CleanupReport:
+    """Tally returned by ``MapRenderer.cleanup`` for marker-scoped map deletion."""
+
     removed_maps: list[str]
     skipped_maps: list[str]
     errors: list[str]

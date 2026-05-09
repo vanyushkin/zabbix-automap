@@ -47,10 +47,13 @@ def _label_band_for(node_type: NodeType, caps: RendererCapabilities) -> int:
 
 
 class ScoringGeometryBuilder:
+    """Materialises a ``ScoringGeometry`` from a ``LayoutResult`` for the scorer."""
+
     def __init__(self, caps: RendererCapabilities) -> None:
         self._caps = caps
 
     def build(self, layout: LayoutResult) -> ScoringGeometry:
+        """Walk ``layout`` and return its icon/label/polyline geometry bundle."""
         icons: list[Geometry] = []
         labels: list[LabelBox] = []
         containers: list[Geometry] = []

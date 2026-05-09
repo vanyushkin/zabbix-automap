@@ -76,8 +76,23 @@ echo "==> mypy"
 .venv/bin/mypy src tests
 
 echo
-echo "==> pylint"
-.venv/bin/pylint src/ tests/
+echo "==> pylint (src/ — strict)"
+.venv/bin/pylint src/
+
+echo
+echo "==> pylint (tests/ — relaxed for pytest patterns)"
+# Tests legitimately exercise patterns that pylint flags but which are
+# canonical in pytest: shadow fixtures into test args (W0621), defer
+# registry imports inside functions to dodge collection-time side
+# effects (C0415, W0404), assert against private members (W0212), embed
+# verbatim identifiers in test names (C0103), compare collections
+# explicitly to `[]`/`{}` for clearer pytest diffs (C1803), and
+# duplicate small structural fixtures across rule-by-rule tests (R0801).
+# Docstrings are optional inside tests/: a test name and an assertion
+# already document what the case verifies, and recording-helper classes
+# nested inside test files are throwaway scaffolding.
+.venv/bin/pylint tests/ \
+    --disable=redefined-outer-name,reimported,import-outside-toplevel,protected-access,invalid-name,use-implicit-booleaness-not-comparison,duplicate-code,missing-module-docstring,missing-class-docstring,missing-function-docstring
 
 echo
 echo "==> bandit"

@@ -28,6 +28,7 @@ class ElementMatcher:
     tag_value: str | None = None
 
     def matches(self, node: HierarchyNode) -> bool:
+        """Return True iff ``node`` satisfies every configured matcher field (logical AND)."""
         if self.node_type is not None and node.node_type != self.node_type:
             return False
         if self.kind is not None and node.metadata.kind != self.kind:
@@ -62,6 +63,7 @@ class LinkMatcher:
     applied_rule: str | None = None
 
     def matches(self, link: TopologyLink, source: HierarchyNode, target: HierarchyNode) -> bool:
+        """Return True iff ``link`` and its endpoints satisfy every configured matcher field."""
         if self.label_placement is not None and link.label_placement != self.label_placement:
             return False
         if self.source_node_type is not None and source.node_type != self.source_node_type:

@@ -149,9 +149,11 @@ class DeclarativeRule:
         )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         return any(_matches(h, self._spec.match) for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Group matched hosts under a freshly-ensured container per ``group_by`` value."""
         del params  # accepted for protocol compliance; spec is self-contained.
         action = self._spec.action
         for host in ctx.hosts:

@@ -38,6 +38,7 @@ class RenderPolicy:
         self._caps = capabilities
 
     def build_plan(self, layout: LayoutResult, map_name: str) -> RenderPlan:
+        """Build a RenderPlan: pick element/link visuals per the configured rules."""
         nodes = list(self._walk(layout.tree.root))
         node_index: dict[str, HierarchyNode] = {n.id: n for n in nodes}
 

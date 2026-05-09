@@ -124,10 +124,12 @@ class InternetCloudsRule:
     )
 
     def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+        """Return True if any host matches this rule's predicate."""
         cfg = InternetCloudsParams()
         return any(_is_router(h, cfg) or _is_edge_host(h, cfg) for h in hosts)
 
     def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+        """Materialise per-city :wan and :edge Internet clouds; link routers/edge hosts to them."""
         cfg = coerce_params(params, InternetCloudsParams, self.name)
 
         for city, city_hosts in _hosts_by_city(ctx.hosts).items():

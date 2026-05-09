@@ -28,6 +28,7 @@ class EnrichmentPipeline:
     extras_resolvers: dict[str, FieldResolver] = field(default_factory=dict)
 
     def enrich(self, raw_hosts: list[RawHostFacts]) -> list[EnrichedHost]:
+        """Resolve every semantic field for each raw host into an EnrichedHost."""
         return [self._enrich_one(h) for h in raw_hosts]
 
     def _enrich_one(self, raw: RawHostFacts) -> EnrichedHost:

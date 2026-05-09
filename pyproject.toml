@@ -24,6 +24,7 @@ dev = [
     "pylint>=4.0.0",
     "pylint-pydantic>=0.3",
     "types-PyYAML>=6.0",
+    "types-Pillow>=10.2",
     "pytest-playwright>=0.5.0",
     "bandit>=1.7",
     "vulture>=2.10",
@@ -53,19 +54,6 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unreachable = true
 
-[[tool.mypy.overrides]]
-# Test fixtures may use convenience builders with looser typing for ergonomics;
-# the prod code that consumes EnrichedHost et al. is still strict.
-module = "tests.fixtures.*"
-disallow_untyped_defs = false
-
-[[tool.mypy.overrides]]
-# PIL (Pillow) is a dev-only optional dep pulled in transitively via pytest-playwright.
-# It has no typed stubs; tests guard its use with pytest.importorskip so it is safe
-# to suppress the missing-import error here rather than add a stub.
-module = "PIL.*"
-ignore_missing_imports = true
-
 [tool.pylint.main]
 # pydantic is a C extension; without these hints pylint emits false-positive
 # E1101 (no-member) on attribute access against pydantic model instances —
@@ -74,53 +62,26 @@ ignore_missing_imports = true
 extension-pkg-allow-list = ["pydantic"]
 load-plugins = ["pylint_pydantic"]
 
-[tool.pylint.messages_control]
-# Disabled, with justification:
-# - missing-*-docstring: project convention (tests + private helpers don't need docstrings).
-# - too-few-public-methods: single-responsibility Protocol/strategy classes expose one method.
-# - duplicate-code (R0801): test fixtures legitimately repeat the same EnrichedHost
-#   construction across rule-by-rule unit tests; inlining each scenario is more readable
-#   than extracting a shared helper that hides the test's intent. Renderer-capability
-#   declarations also recur between renderer impls and their test doubles.
-# - use-implicit-booleaness-not-comparison (C1803): explicit `== []` / `== {}` is
-#   clearer in assertions about the SHAPE of empty collections.
-# - import-outside-toplevel (C0415): tests legitimately defer registry imports inside
-#   functions to avoid registration side-effects at collection time.
-# - protected-access (W0212): tests verify internal invariants by design.
-# - redefined-outer-name (W0621): the standard pytest fixture pattern intentionally
-#   shadows the fixture's module-level name with the same name in test parameters.
-# - reimported (W0404): a corollary of import-outside-toplevel — the same name
-#   re-imported inside several test functions is the deliberate per-test
-#   isolation pattern, not an accidental shadow.
-# - wrong-import-position (C0413): tests sometimes append a "Section: <feature>"
-#   block at the bottom of the file (with imports right above), keeping diffs
-#   focused on the new feature. Already accepted by ruff via `noqa: E402`.
-# - invalid-name (C0103): test function names embed verbatim identifiers like
-#   `selectInheritedMacros`, `Tunnel0`, `AUTOMAP_VPN_IF`, `NODE` to make the
-#   subject of the test obvious; renaming them would obscure intent.
-# - line-too-long (C0301): ruff (line-length=100) is the single source of truth
-#   for line length. Tests occasionally need a 1-2-char overshoot that ruff
-#   tolerates; pylint duplicating this check just adds noise.
-# - pointless-statement (W0104): `ROUTERS["does_not_exist"]` inside
-#   `pytest.raises(KeyError)` is the canonical way to assert a lookup fails.
-disable = [
-    "missing-module-docstring",
-    "missing-class-docstring",
-    "missing-function-docstring",
-    "too-few-public-methods",
-    "duplicate-code",
-    "use-implicit-booleaness-not-comparison",
-    "import-outside-toplevel",
-    "protected-access",
-    "redefined-outer-name",
-    "reimported",
-    "wrong-import-position",
-    "invalid-name",
-    "line-too-long",
-    "pointless-statement",
-]
+[tool.pylint.basic]
+# Project policy: docstrings are required for public symbols only. Private
+# helpers (``_foo``) and test functions/classes (``test_*``, ``Test*``) are
+# exempt — the test name itself states intent, and private-helper context
+# is supplied by the surrounding public symbol.
+no-docstring-rgx = "^_|^test_|^Test"
+
+[tool.pylint.similarities]
+# Default 4 lines is too tight for this codebase: ``ScoreWeights`` is
+# legitimately defined twice — once as a pydantic ``WeightsConfig`` for
+# YAML validation and once as a runtime ``@dataclass`` consumed by the
+# scorer — and dataclass field blocks naturally repeat across pydantic
+# configs. 14 lines surfaces only meaningful structural copy-paste while
+# tolerating the by-design weights duplication.
+min-similarity-lines = 14
 
 [tool.pylint.design]
+# Project policy: single-responsibility Protocol/strategy/source classes
+# legitimately expose exactly one method. Default min is 2.
+min-public-methods = 1
 # 15 to accommodate MonitoringHostWriter.create_host (10 kw-only fields) and
 # tests.fixtures.enriched_hosts.build_enriched (14 kw-only convenience fields).
 # Both are deliberate kw-only "describe a complete entity" builders, not signs
@@ -159,7 +120,7 @@ known_first_party = ["zabbix_automap"]
 DEP002 = [
     "bandit", "deptry", "faker", "hypothesis", "mypy", "pip-audit",
     "pylint", "pylint-pydantic", "pytest", "pytest-cov", "pytest-playwright",
-    "ruff", "syrupy", "types-PyYAML", "vulture",
+    "ruff", "syrupy", "types-PyYAML", "types-Pillow", "vulture",
 ]
 
 [tool.coverage.run]

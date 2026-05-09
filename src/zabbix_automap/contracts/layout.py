@@ -9,6 +9,8 @@ from zabbix_automap.contracts.topology import TopologyTree
 
 @dataclass(frozen=True)
 class Geometry:
+    """Axis-aligned rectangle in absolute canvas pixel coordinates."""
+
     x: int
     y: int
     width: int

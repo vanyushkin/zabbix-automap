@@ -90,6 +90,7 @@ class _LayoutParams:
     astar_bend_penalty: int = 2
 
     def as_tuple(self) -> tuple[tuple[str, object], ...]:
+        """Serialise to the ``(key, value)`` tuple form used by ``IterationCandidate``."""
         return (
             ("max_columns", self.max_columns),
             ("lane_strategy", self.lane_strategy),
@@ -178,6 +179,8 @@ def _anchor_lane_strategy(scope: Scope) -> LaneStrategy:
 
 @dataclass
 class StagedSearchStrategy:
+    """Two-stage search: enumerate layout params, then escalate routing on the top-K."""
+
     name: str = "staged"
     use_cache: bool = True
 
@@ -191,6 +194,7 @@ class StagedSearchStrategy:
         scorer: GeometryScorer,
         budget: SearchBudget,
     ) -> SearchResult:
+        """Run Stage 1 layout enumeration, then Stage 2 routing escalation; pick the best."""
         ctx = _SearchContext(
             tree=tree,
             scope=scope,
@@ -432,6 +436,7 @@ class _SearchContext:
         params: _LayoutParams,
         routing_name: str,
     ) -> IterationCandidate:
+        """Compute layout + routing for one candidate, score it, and append to history."""
         layout_algo = AdaptiveLayoutAlgorithm(
             lane_strategy=params.lane_strategy,
             canvas_strategy=params.canvas_strategy,
@@ -468,6 +473,7 @@ class _SearchContext:
         return cand
 
     def should_stop(self) -> bool:
+        """True when budget (iterations or wall-clock) or plateau has been reached."""
         if len(self.history) >= self.budget.max_iterations:
             self.stop.stop_reason = "budget"
             return True

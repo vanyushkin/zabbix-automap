@@ -18,11 +18,14 @@ class CanvasTarget:
 
     @property
     def aspect_ratio(self) -> float:
+        """Width / height ratio of the canvas target."""
         return self.width / self.height
 
 
 @dataclass(frozen=True)
 class LabelBox:
+    """A labeled rectangle (host/container/link/waypoint) for label-overlap scoring."""
+
     rect: Geometry
     kind: Literal["host_label", "container_label", "link_label", "waypoint_metric"]
     owner_id: str
@@ -48,15 +51,19 @@ class ScoringGeometry:
 
     @property
     def area(self) -> int:
+        """Total canvas area in px^2."""
         return self.canvas_width * self.canvas_height
 
     @property
     def aspect(self) -> float:
+        """Canvas width / height ratio (0.0 when height is zero)."""
         return self.canvas_width / self.canvas_height if self.canvas_height else 0.0
 
 
 @dataclass(frozen=True)
 class ScoreWeights:
+    """Per-term weights of the layout-search objective function."""
+
     # F-16 rebalance — user feedback: "пересечение полезное, просто
     # важность опустим пониже". Transversal X-crossings remain a useful
     # signal (a tiebreaker between otherwise-equivalent layouts) but

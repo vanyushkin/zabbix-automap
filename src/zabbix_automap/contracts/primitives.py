@@ -33,6 +33,8 @@ class TopologyPrimitive(BaseModel):
 
 
 class RouterPrimitive(TopologyPrimitive):
+    """Router host plus its peer-city wiring and serving networks."""
+
     type: Literal["router"] = "router"
     index: int = 0
     peer_cities: list[str] = Field(default_factory=list)
@@ -41,6 +43,8 @@ class RouterPrimitive(TopologyPrimitive):
 
 
 class HypervisorClusterPrimitive(TopologyPrimitive):
+    """Hypervisor(s) plus a fan-out of VMs across one or more subnets."""
+
     type: Literal["hypervisor_cluster"] = "hypervisor_cluster"
     mode: Literal["small", "large", "shared"] = "small"
     vms_per_subnet: int = 5
@@ -50,6 +54,8 @@ class HypervisorClusterPrimitive(TopologyPrimitive):
 
 
 class ServerGroupPrimitive(TopologyPrimitive):
+    """Group of N same-role servers with shared addressing/VPN-localnet wiring."""
+
     type: Literal["server_group"] = "server_group"
     count: int
     role: str = "server"

@@ -31,6 +31,7 @@ class CanvasConfig(BaseModel):
 
     @property
     def aspect_ratio(self) -> float:
+        """Width / height ratio of the canvas target."""
         return self.width / self.height
 
 

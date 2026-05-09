@@ -10,11 +10,15 @@ from zabbix_automap.contracts import RawHostFacts, ResolvedField
 
 @dataclass(frozen=True)
 class SubnetRuleConfig:
+    """Schema for the subnet-rule source: a CIDR -> field-value map plus confidence."""
+
     rules: dict[str, str] = field(default_factory=dict)
     default_confidence: float = 0.5
 
 
 class SubnetRuleSource:
+    """Resolve a field by matching the host's main interface IP against configured CIDRs."""
+
     type_name: str = "subnet_rule"
 
     def __init__(self, config: SubnetRuleConfig) -> None:
@@ -25,6 +29,7 @@ class SubnetRuleSource:
         ]
 
     def resolve(self, host: RawHostFacts) -> ResolvedField[object] | None:
+        """Return the value of the first CIDR that contains the host's main IP, else None."""
         main_iface = next((i for i in host.interfaces if i.is_main), None)
         if main_iface is None or not main_iface.ip:
             return None
