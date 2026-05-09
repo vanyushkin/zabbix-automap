@@ -42,6 +42,39 @@ _ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 _SCREENSHOTS = Path(__file__).parent / "screenshots" / datetime.now().strftime("%Y%m%d_%H%M%S")
 _TAG = "test-visual-generated"
 
+
+def _dump_svg_if_requested(page: Page, fixture_name: str, scope: str) -> None:
+    """When AUTOMAP_DUMP_SVG=1, save the SVG of the current page.
+
+    Writes ``<fixture_stem>.<scope>.svg`` into the most recently created
+    timestamped screenshots sub-directory (or the screenshots root if no
+    sub-directory exists yet). The file is created only when the page
+    contains an ``<svg>`` element; silently skips otherwise.
+    """
+    if os.environ.get("AUTOMAP_DUMP_SVG") != "1":
+        return
+    screenshots_base = Path(__file__).parent / "screenshots"
+    screenshots_base.mkdir(parents=True, exist_ok=True)
+
+    # Find the latest timestamped subdir (most recently created / modified).
+    def _is_ts_dir(p: Path) -> bool:
+        return p.is_dir() and p.name.replace("-", "").replace("_", "").isdigit()
+
+    subdirs = sorted(
+        (p for p in screenshots_base.iterdir() if _is_ts_dir(p)),
+        key=lambda p: p.stat().st_mtime,
+    )
+    target_dir = subdirs[-1] if subdirs else screenshots_base
+    # Extract just the outerHTML of the top-level <svg> to keep files small.
+    svg_content: str = page.evaluate(
+        "() => { const s = document.querySelector('svg'); return s ? s.outerHTML : ''; }"
+    )
+    if svg_content:
+        stem = fixture_name.replace(".yaml", "")
+        out_path = target_dir / f"{stem}.{scope}.svg"
+        out_path.write_text(svg_content, encoding="utf-8")
+
+
 # All four strategy-scenario fixtures the visual suite parametrizes over.
 # Each fixture maps 1:1 to a routing strategy so per-strategy quality
 # regressions can be attributed unambiguously. Indirect parametrize routes
@@ -482,6 +515,7 @@ def test_admin_overview_map(
     assert logged_in_page.locator(".msg-bad").count() == 0, "Error element found"
 
     _screenshot(logged_in_page, f"{name}_seed{metrics_seed}")
+    _dump_svg_if_requested(logged_in_page, fixture_name, "admin")
 
     # Admin overview maps use fit_to_content layout, which has a known
     # limitation: labels from nodes near container boundaries can overlap
@@ -546,6 +580,7 @@ def test_per_client_maps(
         assert logged_in_page.locator(".msg-bad").count() == 0, f"Error on map '{name}'"
 
         _screenshot(logged_in_page, f"{name}_seed{metrics_seed}")
+        _dump_svg_if_requested(logged_in_page, fixture_name, f"client.{name.replace('/', '_')}")
 
         if _is_single_client_dense:
             # TODO(v1.6): enable full layout-integrity check once
