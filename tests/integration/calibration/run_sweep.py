@@ -56,7 +56,7 @@ FIXTURES = (
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
-def _run_and_measure(name: str) -> Metrics | None:
+def _run_and_measure(name: str, strategy: str | None) -> Metrics | None:
     """Run scripts/test visual on the named fixture and aggregate metrics.
 
     The snapshot dir ``tests/integration/screenshots/latest/`` is cleared
@@ -66,10 +66,18 @@ def _run_and_measure(name: str) -> Metrics | None:
     Return code 1 may mean some tests were skipped but SVGs were still
     produced — treat it as partial success. Codes > 1 indicate a
     collection/import error and yield None.
+
+    When ``strategy`` is provided the harness exports
+    ``AUTOMAP_LAYOUT_STRATEGY`` so ``conftest.app_config`` overrides the
+    fixture's ``output.layout_search.strategy``; this is the mechanism the
+    iterative-search before/after sweep uses to compare strategies on the
+    same fixtures.
     """
     snapshot_dir = _PROJECT_ROOT / "tests/integration/screenshots/latest"
     env = os.environ.copy()
     env["AUTOMAP_DUMP_SVG"] = "1"
+    if strategy is not None:
+        env["AUTOMAP_LAYOUT_STRATEGY"] = strategy
     result = subprocess.run(
         ["scripts/test", "visual", "--fixture", name, "-q"],
         check=False,
@@ -118,6 +126,16 @@ def main() -> int:
         default="default",
         help="Label for this run; use 'baseline' to SAVE rather than compare.",
     )
+    parser.add_argument(
+        "--strategy",
+        choices=("staged", "smart", "off"),
+        default=None,
+        help=(
+            "Override output.layout_search.strategy on every fixture via "
+            "AUTOMAP_LAYOUT_STRATEGY. Unset = use whatever each fixture YAML "
+            "(or its default) configures."
+        ),
+    )
     args = parser.parse_args()
 
     is_baseline_capture = args.label == "baseline"
@@ -136,7 +154,7 @@ def main() -> int:
     scores: list[float] = []
 
     for fx in FIXTURES:
-        m = _run_and_measure(fx)
+        m = _run_and_measure(fx, args.strategy)
         if m is None:
             print(f"{args.label},{fx},N/A,N/A,N/A,N/A")
             continue

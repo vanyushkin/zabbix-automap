@@ -61,3 +61,23 @@ All four fixtures show identical crossing counts at both multipliers; canvas_are
 Side note: the `gap_fill` per-client fixture shows zero canvas delta because that fixture's per-client maps use `lane_strategy="dense"`, which never invokes `_spread_for_lanes` — the only consumer of `_effective_outer_lane_width()`. The other three fixtures hit `lane_strategy="reserved"` (admin/unscoped) where the outer band IS used, and even there crossings are unchanged — strongest possible evidence that the multiplier doesn't move the metric.
 
 Note on absolute crossing numbers: the experiment runs hermetically (`FakeMonitoringSource` + `CapturingMapRenderer`, no Zabbix backend), so item-prefetch-driven link stamping (e.g. `metric_stamping`) is skipped and a few extras-dependent links don't materialise. Absolute counts therefore differ from `baseline.json`'s SVG-derived numbers (which include those links), but every multiplier comparison holds the inputs constant — the +0 deltas are valid for the F-4 question (does the multiplier change crossings on the same topology?), even though they don't match the production SVG totals one-for-one.
+
+## Summary
+
+| Finding | Final Status |
+|---|---|
+| F-0 (rebaseline prereq) | done |
+| F-1 (container header label sizing) | done |
+| F-2 (waypoint metric label bbox) | done — closed by `ScoringGeometryBuilder` |
+| F-3 (routing-cache strategy params) | done |
+| F-4 (`outer_lane_width_px` effect) | rejected — hypothesis disproved on rebaselined data |
+
+See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
+the final calibration before/after table comparing the rebaselined
+baseline against the staged and smart search strategies on all four
+visual fixtures. Headline result: staged/smart improve small fixtures
+(`visual_topology`, `gap`) but regress large ones (`lane`, `astar`)
+because the search-canvas default of 1920×1080 with `fit_to_screen`
+clamps topologies that the historical no-search path rendered with
+`fit_to_content`. Recommendation: keep `strategy='off'` as production
+default until per-scope search-canvas defaults are revisited.
