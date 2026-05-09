@@ -6,13 +6,22 @@ consumes AppConfig to wire all subsystems.
 
 from __future__ import annotations
 
-from typing import Literal
-
 from pydantic import BaseModel, Field, model_validator
 
 from zabbix_automap.config.enrichment import EnrichmentConfig
+from zabbix_automap.config.output import OutputConfig
 from zabbix_automap.config.render_policy import RenderPolicyConfig
 from zabbix_automap.config.topology_spec import TopologySpec
+
+__all__ = [
+    "AppConfig",
+    "OutputConfig",
+    "RendererConfig",
+    "RulesConfig",
+    "SourceConfig",
+    "TopologyRuleConfig",
+    "ZabbixSourceConfig",
+]
 
 
 class ZabbixSourceConfig(BaseModel):
@@ -76,39 +85,6 @@ class RulesConfig(BaseModel):
     """
 
     rules: list[TopologyRuleConfig] = Field(default_factory=list)
-
-
-class OutputConfig(BaseModel):
-    """Map-output preferences.
-
-    Three independent toggles:
-    - ``per_client_maps``: one map per discovered client (multi-tenant view).
-    - ``admin_overview``: one combined map with every host.
-    - ``unscoped_map``: a single global "all hosts" map (legacy parity).
-
-    ``unscoped_routing`` selects the EdgeRouter strategy used for the
-    unscoped map only (admin always uses ``lane_track``; per-client always
-    uses ``gap_fill``).
-
-    ``astar_host_threshold`` controls when admin/unscoped maps switch
-    from ``lane_track`` to ``astar`` routing. When the post-enrichment
-    leaf-host count exceeds this value, the pipeline picks ``astar`` for
-    those scopes. Default 100; tune higher to keep using ``lane_track``
-    on larger maps.
-    """
-
-    per_client_maps: bool = True
-    admin_overview: bool = True
-    unscoped_map: bool = False
-    unscoped_routing: Literal["lane_track", "gap_fill"] = "lane_track"
-    astar_host_threshold: int = Field(
-        default=100,
-        ge=0,
-        description=(
-            "Switch admin/unscoped maps from lane_track to astar routing "
-            "when leaf host count exceeds this threshold."
-        ),
-    )
 
 
 class AppConfig(BaseModel):

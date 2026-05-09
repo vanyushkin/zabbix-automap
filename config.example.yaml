@@ -139,3 +139,61 @@ output:
   per_client_maps: true
   admin_overview: true
   unscoped_map: false
+
+  # Iterative layout-search settings.
+  #
+  # The pipeline can search across layout-parameter combinations
+  # (max_columns, lane_strategy, …) and routing-strategy choices,
+  # scoring each candidate via GeometryScorer and picking the
+  # lowest-score (best) layout per scope.
+  #
+  # `strategy`:
+  #   - off     — single-shot legacy behavior (no search). Fastest.
+  #               Recommended default until per-scope canvas defaults
+  #               are tuned (see iterative-layout-findings.md summary).
+  #   - staged  — 2-stage deterministic search: enumerate layout
+  #               candidates with a cheap routing strategy, then
+  #               escalate routing on the top-K. Adds ~1-2s per scope.
+  #   - smart   — warm-starts from staged then runs a
+  #               simulated-annealing-lite perturbation pass.
+  #               Non-deterministic unless a seed is provided.
+  #
+  # `canvas` is the target rendering canvas; aspect_ratio is derived
+  # (width/height). `aspect_tolerance` defines the band around the
+  # target aspect within which `aspect_penalty` is not charged.
+  #
+  # `weights` controls the relative importance of each scoring term.
+  # Higher = stronger penalty. Defaults are tuned for the built-in
+  # visual fixtures; tune up `crossings` if your topology suffers
+  # from edge crossings, or up `canvas_growth` to keep maps tight.
+  layout_search:
+    strategy: off
+    max_iterations: 16
+    plateau_iterations: 3
+    canvas:
+      width: 1920
+      height: 1080
+      aspect_tolerance: 0.3
+    weights:
+      crossings: 1000.0
+      label_overlap: 1.0
+      aspect_penalty: 2000.0
+      canvas_growth: 5000.0
+
+  # Per-scope override (optional). Each key is a scope name
+  # (`admin`, `unscoped`, or a client name) and the value is either:
+  #
+  # - A single layout_search block (single-variant override), OR
+  # - A `variants:` list, which generates N rendered maps from the
+  #   same topology — one per variant. Useful when the same map
+  #   needs to render to office monitors and a 4K wall display.
+  #
+  # per_scope_layout_search:
+  #   admin:
+  #     strategy: smart
+  #     canvas: { width: 3840, height: 2160 }     # 4K office monitor
+  #   unscoped:
+  #     variants:
+  #       - { name: office,    canvas: { width: 1920, height: 1080 } }
+  #       - { name: ultrawide, canvas: { width: 3440, height: 1440 }, strategy: smart }
+  #       - { name: wall,      canvas: { width: 7680, height: 4320 }, strategy: smart }

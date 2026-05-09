@@ -1,0 +1,101 @@
+"""SmartSearchStrategy: warm-start from staged + simulated-annealing-lite."""
+
+from __future__ import annotations
+
+import random
+
+from zabbix_automap.contracts import (
+    HierarchyNode,
+    NodeMetadata,
+    NodeType,
+    RendererCapabilities,
+    SearchBudget,
+    TopologyTree,
+)
+from zabbix_automap.contracts.scoring import CanvasTarget, ScoreWeights
+from zabbix_automap.layout.scoring import GeometryScorer
+from zabbix_automap.layout.search.smart import SmartSearchStrategy
+from zabbix_automap.layout.search.staged import StagedSearchStrategy
+
+
+def _caps() -> RendererCapabilities:
+    return RendererCapabilities(
+        supports_nested_maps=False,
+        supports_link_labels=True,
+        supports_macros_in_labels=True,
+        max_elements_per_map=None,
+        supports_dynamic_metrics=False,
+        supports_explicit_layout=True,
+        font_char_px=8,
+        label_below_icon_px=40,
+        container_label_px=24,
+    )
+
+
+def _tree(n: int) -> TopologyTree:
+    cities = [
+        HierarchyNode(
+            id=f"c{i}",
+            label=f"c{i}",
+            node_type=NodeType.CONTAINER,
+            children=[
+                HierarchyNode(
+                    id=f"h{i}",
+                    label=f"h{i}",
+                    node_type=NodeType.HOST,
+                    children=[],
+                    metadata=NodeMetadata(),
+                )
+            ],
+            metadata=NodeMetadata(),
+        )
+        for i in range(n)
+    ]
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=list(cities),
+        metadata=NodeMetadata(),
+    )
+    return TopologyTree(root=root, links=[])
+
+
+def test_smart_never_worse_than_staged() -> None:
+    tree = _tree(6)
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
+    budget = SearchBudget(max_iterations=24)
+
+    staged = StagedSearchStrategy().search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=budget,
+    )
+    smart = SmartSearchStrategy(rng=random.Random(42)).search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=budget,
+    )
+    assert smart.winner.score <= staged.winner.score
+
+
+def test_smart_history_includes_staged_warmstart() -> None:
+    tree = _tree(4)
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
+    smart = SmartSearchStrategy(rng=random.Random(42)).search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=SearchBudget(max_iterations=20),
+    )
+    assert len(smart.history) >= 1

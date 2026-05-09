@@ -1,0 +1,68 @@
+"""Pydantic schema for LayoutSearchConfig + VariantConfig + multi-variant union."""
+
+from __future__ import annotations
+
+import pytest
+from pydantic import ValidationError
+
+from zabbix_automap.config.output import (
+    CanvasConfig,
+    LayoutSearchConfig,
+    OutputConfig,
+    VariantConfig,
+)
+
+
+def test_canvas_config_derives_aspect_ratio() -> None:
+    c = CanvasConfig(width=1920, height=1080)
+    assert abs(c.aspect_ratio - 16 / 9) < 1e-3
+
+
+def test_layout_search_config_defaults() -> None:
+    cfg = LayoutSearchConfig()
+    assert cfg.strategy == "staged"
+    assert cfg.canvas.width == 1920
+    assert cfg.canvas.height == 1080
+    assert cfg.weights.crossings == 1000.0
+
+
+def test_variant_config_inherits_search_defaults() -> None:
+    v = VariantConfig(name="office", canvas=CanvasConfig(width=1920, height=1080))
+    assert v.strategy is None  # falls back to parent search.strategy
+    assert v.weights is None
+
+
+def test_per_scope_single_variant_form() -> None:
+    cfg = OutputConfig.model_validate(
+        {
+            "per_scope_layout_search": {
+                "admin": {"strategy": "smart", "canvas": {"width": 3840, "height": 2160}},
+            },
+        }
+    )
+    admin_cfg = cfg.per_scope_layout_search["admin"]
+    assert admin_cfg.strategy == "smart"
+
+
+def test_per_scope_multi_variant_form() -> None:
+    cfg = OutputConfig.model_validate(
+        {
+            "per_scope_layout_search": {
+                "unscoped": {
+                    "variants": [
+                        {"name": "office", "canvas": {"width": 1920, "height": 1080}},
+                        {"name": "wall", "canvas": {"width": 7680, "height": 4320}},
+                    ],
+                },
+            },
+        }
+    )
+    unscoped = cfg.per_scope_layout_search["unscoped"]
+    assert len(unscoped.variants) == 2
+    assert unscoped.variants[0].name == "office"
+    assert unscoped.variants[1].canvas.width == 7680
+
+
+def test_invalid_strategy_rejected() -> None:
+    with pytest.raises(ValidationError):
+        LayoutSearchConfig.model_validate({"strategy": "bogus"})

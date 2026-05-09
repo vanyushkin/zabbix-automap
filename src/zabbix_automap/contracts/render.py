@@ -90,8 +90,13 @@ class RendererCapabilities:
     # Px reserved below a leaf icon for its label text. 64 covers the new
     # 4-line host labels (name, IP, ↑Mbps, ↓Mbps) without crowding siblings.
     label_below_icon_px: int = 64
-    # Px reserved at the top of a container shape for its title label.
-    container_label_px: int = 20
+    # Header band height per container — Zabbix sysmap renders the container
+    # title in a fixed band above the inner content. Folded into ``inner_h``
+    # by the layout so the rectangle is tall enough to host the label without
+    # overlapping children. Default raised from the original 20 → 24 in F-1
+    # because Zabbix sysmap actually reserves ~24 px for the title band, and
+    # 20 left children clipping into the label region on dense maps.
+    container_label_px: int = 24
 
 
 @dataclass(frozen=True)

@@ -6,7 +6,7 @@
   },
   "visual_topology_astar.yaml": {
     "canvas_area": 30279392,
-    "crossing_count": 30,
+    "crossing_count": 27,
     "overlap_pixel_area": 0
   },
   "visual_topology_gap.yaml": {
@@ -16,7 +16,7 @@
   },
   "visual_topology_lane.yaml": {
     "canvas_area": 12221040,
-    "crossing_count": 2,
+    "crossing_count": 1,
     "overlap_pixel_area": 0
   }
 }

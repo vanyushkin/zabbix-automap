@@ -191,4 +191,14 @@ def app_config(fixture_name: str) -> AppConfig:
     renderer["automap_name_prefix"] = "test-automap-"
     renderer["automap_description_marker"] = "[automap-managed-test]"
 
+    # Calibration sweeps drive run_sweep.py with --strategy {staged,smart,off};
+    # the harness exports AUTOMAP_LAYOUT_STRATEGY so the visual session uses a
+    # uniform search strategy across all fixtures regardless of what each YAML
+    # has configured. Honoured here so a single env var trumps every fixture.
+    strategy_override = os.environ.get("AUTOMAP_LAYOUT_STRATEGY")
+    if strategy_override in ("staged", "smart", "off"):
+        output_block = data.setdefault("output", {})
+        layout_search = output_block.setdefault("layout_search", {})
+        layout_search["strategy"] = strategy_override
+
     return AppConfig.model_validate(data)

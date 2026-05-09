@@ -513,5 +513,5 @@ class ZabbixSysmapRenderer:
             supports_explicit_layout=True,
             font_char_px=6,
             label_below_icon_px=64,
-            container_label_px=20,
+            container_label_px=24,
         )

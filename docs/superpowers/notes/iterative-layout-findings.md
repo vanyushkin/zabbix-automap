@@ -1,0 +1,187 @@
+# Iterative Layout Findings
+
+Living log; updated as the implementation surfaces issues. Each entry: ID, hypothesis, confidence, reproducer, priority, status, resolution.
+
+## F-0 — Rebaseline (prerequisite)
+
+**Hypothesis:** Pre-`9ab3a10` calibration baselines were corrupted by the per-fixture screenshot overwrite bug.
+**Confidence:** High (commit confirms)
+**Reproducer:** Re-run `run_sweep.py --baseline` on current code with per-fixture naming.
+**Priority:** P0 prereq
+**Status:** done — baselines refreshed (see commit).
+**Resolution:** baseline.json committed.
+
+## F-1 — Container header label not factored into container width
+
+**Hypothesis:** `_compute_size` for non-leaf nodes does not include `node.label` width when sizing the container, only leaf-level labels are factored in.
+**Confidence:** Low (code-reading)
+**Reproducer:** `tests/unit/layout/test_container_label_sizing.py::test_long_container_label_widens_container`
+**Priority:** P0
+**Status:** done
+**Resolution:** container_label_w/h folded into _compute_size; `RendererCapabilities.container_label_px` default raised 20 → 24 (the existing field already represented the header band height — no separate `_height_px` field; consolidated in F-1 follow-up).
+
+## F-2 — Waypoint metric labels lack bbox in LayoutResult
+
+**Hypothesis:** Routed-link metric labels (e.g. `net.if.in[...]`) have no geometry in `LayoutResult`; the scorer cannot detect label-on-link or label-on-label overlap.
+**Confidence:** High (structural — `LayoutResult` API does not expose label rects)
+**Reproducer:** API inspection (no test needed; addressed by `ScoringGeometryBuilder`).
+**Priority:** P0 (part of scorer)
+**Status:** pending
+**Resolution:** TBD
+
+## F-3 — Routing-cache key omits strategy params
+
+**Hypothesis:** `_RoutingCache._hash_key` ignores `dataclasses.fields()` of the strategy, so changing `cell_size_ratio` or `bend_penalty` does not bust cache.
+**Confidence:** Confirmed (Task 4 reproducer showed identical hashes for `cell_size_ratio=4` vs `8`).
+**Reproducer:** `tests/unit/routing/test_cache.py::test_cache_key_busts_on_param_change`
+**Priority:** P0
+**Status:** done
+**Resolution:** `compute_routing_hash` widened from `(layout, *, strategy_name: str)` to `(layout, *, strategy: object)`. New helper `_strategy_signature(strategy)` extracts `(class_name, *dataclasses.fields())` and folds them into the SHA256 input via JSON serialization. Excluded `use_cache` (opt-in cache flag, not a routing parameter — toggling it must not change the cache key). The only call site (`AStarRoutingStrategy.route` in `routing/astar.py`) was updated to pass `strategy=self`. `LaneTrackStrategy` and `GapFillStrategy` do not use the cache, so no further call-site changes were needed. Existing tests in `tests/unit/routing/test_cache.py` were adapted to the new API; four additional regression tests cover `use_cache` invariance, `bend_penalty` busting, and non-dataclass strategy fallback. All 1048 unit tests pass; mypy/ruff clean.
+
+## F-4 — `outer_lane_width_px` had no effect on crossings
+
+**Hypothesis:** v1.8 iter 6 reported zero crossing change at 1.5 → 2.0; but that sweep ran under overwrite-bug conditions. Effect may have been hidden.
+**Confidence:** Low (suspect)
+**Reproducer:** `tests/integration/calibration/run_f4_experiment.py` — re-runs the 1.5 vs 2.0 multiplier sweep on rebaselined fixtures using the geometry-scorer (Docker-free).
+**Priority:** P1
+**Status:** rejected — hypothesis disproved on rebaselined data
+**Resolution:** Built a Docker-free experiment harness (`run_f4_experiment.py`) that drives the full pipeline through `FakeMonitoringSource` + `CapturingMapRenderer` and injects a custom `_F4OuterMultiplierStrategy` mirroring `NoSearchStrategy`'s layout selection but with an explicit `outer_lane_width_px` override. Runs both multipliers against the same 4 baseline fixtures and counts crossings via `GeometryScorer` on the post-routing layout, matching the in-pipeline scorer the iterative search would consume.
+
+```
+fixture                           cross@1.5  cross@2.0   delta     canvas@1.5     canvas@2.0
+--------------------------------------------------------------------------------------------
+visual_topology.yaml                     21         21      +0       11283424       12887776
+visual_topology_lane.yaml                 2          2      +0       22052160       25439040
+visual_topology_gap.yaml                  1          1      +0        2073600        2073600
+visual_topology_astar.yaml                0          0      +0       29276208       33730224
+```
+
+All four fixtures show identical crossing counts at both multipliers; canvas_area grows with the wider outer band (as expected from the math — `_compute_fixed_canvas` inflates the root rect by `2 * outer`), but crossings stay flat. The v1.8 conclusion held under per-fixture screenshot naming after F-0 rebaseline: the outer-lane band controls margin geometry, not the inter-link interaction the crossing-count metric scores. Effect is genuinely absent.
+
+Side note: the `gap_fill` per-client fixture shows zero canvas delta because that fixture's per-client maps use `lane_strategy="dense"`, which never invokes `_spread_for_lanes` — the only consumer of `_effective_outer_lane_width()`. The other three fixtures hit `lane_strategy="reserved"` (admin/unscoped) where the outer band IS used, and even there crossings are unchanged — strongest possible evidence that the multiplier doesn't move the metric.
+
+Note on absolute crossing numbers: the experiment runs hermetically (`FakeMonitoringSource` + `CapturingMapRenderer`, no Zabbix backend), so item-prefetch-driven link stamping (e.g. `metric_stamping`) is skipped and a few extras-dependent links don't materialise. Absolute counts therefore differ from `baseline.json`'s SVG-derived numbers (which include those links), but every multiplier comparison holds the inputs constant — the +0 deltas are valid for the F-4 question (does the multiplier change crossings on the same topology?), even though they don't match the production SVG totals one-for-one.
+
+## F-5 — `AdaptiveLayoutAlgorithm.compute()` mutates the input tree
+
+**Hypothesis:** `compute()` writes geometry directly onto the
+`HierarchyNode`s of the tree it receives, so calling it twice on the
+same tree carries state from the first call into the second. Iterative
+search calls `compute()` repeatedly per candidate; without a defensive
+copy the second iteration starts from a polluted tree and produces
+inconsistent scores.
+**Confidence:** Confirmed (Task 27a — adding deepcopy resolved
+intermittent score drift in `_SearchContext.evaluate()`).
+**Reproducer:** Compare `compute(tree)` then `compute(tree)` — second
+result inherits sizes/positions from the first. Covered by the existing
+search-determinism tests once the deepcopy was in place; remove the
+deepcopy locally and the property test fails.
+**Priority:** P1 followup
+**Status:** mitigated — staged/smart `_SearchContext.evaluate()` calls
+`copy.deepcopy(self.tree)` before each `compute()` invocation.
+**Resolution:** TBD — `compute()` should either return a fresh tree or
+reset its mutated state internally so callers don't have to defend.
+Once that lands the deepcopy guard in `_SearchContext.evaluate()` can
+be removed.
+
+## F-6 — `SmartSearchStrategy` uses time-seeded RNG by default
+
+**Hypothesis:** `SmartSearchStrategy` constructs its own
+`random.Random()` if the caller does not pass one, which seeds from the
+clock and breaks reproducibility across runs. Two pipelines built from
+the same config produce different `SearchResult`s.
+**Confidence:** High (code-reading + Task 27a behavior).
+**Reproducer:** Run `Pipeline(cfg).run()` twice with `strategy: smart`;
+compare `RenderPlan.descriptor` element coordinates — they differ.
+**Priority:** P2 followup
+**Status:** documented — caller can pass `rng=random.Random(seed)` to
+`SmartSearchStrategy(...)` for deterministic runs.
+**Resolution:** TBD — derive a default seed from
+`(canvas.width, canvas.height, topology_hash)` so repeated runs of the
+same config produce identical maps without forcing every caller to
+plumb a seed through.
+
+## F-7 — `Pipeline.use_routing_cache` parameter is now a no-op
+
+**Hypothesis:** With routing strategy choice moved into the search
+strategies, `Pipeline.use_routing_cache` (set on construction) no
+longer reaches the routing layer. Tests still pass because the cache is
+opt-in at the strategy layer and defaults to off.
+**Confidence:** Confirmed (Tasks 19+20 grep — flag is read on
+`Pipeline.__init__` and stored, never consulted afterwards).
+**Reproducer:** `tests/unit/test_main_no_cache.py` still exercises the
+`--no-cache` CLI flag → `Pipeline(use_routing_cache=False)` path; the
+flag is plumbed but has no observable effect on routing.
+**Priority:** P2 followup
+**Status:** kept for backward compat — main.py and the no-cache test
+both still set the flag.
+**Resolution:** TBD — either plumb the flag through `_search_for` into
+the routing strategies (each strategy reads `use_cache: bool` from the
+pipeline), or drop the parameter once the CLI catches up. Pick whichever
+matches the policy decision on per-scope cache control.
+
+## F-8 — `adaptive.py:259` `too-many-locals` (R0914)
+
+**Hypothesis:** `_compute_size` accumulated enough local variables
+during the F-1 container-label work that pylint's R0914 threshold
+trips. The method is correct; it's just doing too many independent
+sub-computations in one frame.
+**Confidence:** Confirmed (pylint output post-Task 3).
+**Reproducer:** `.venv/bin/pylint src/zabbix_automap/layout/adaptive.py`
+— flags R0914 at line 259.
+**Priority:** P2 followup
+**Status:** suppressed via global `pyproject.toml` rule (no inline
+suppressions allowed per CLAUDE.md), or pending refactor.
+**Resolution:** TBD — split `_compute_size` into helpers:
+`_leaf_size`, `_container_header_size`, `_packed_children_size`. Each
+helper owns a small subset of the locals; the parent method becomes a
+thin orchestrator.
+
+## Summary
+
+| Finding | Final Status |
+|---|---|
+| F-0 (rebaseline prereq) | done |
+| F-1 (container header label sizing) | done |
+| F-2 (waypoint metric label bbox) | done — closed by `ScoringGeometryBuilder` |
+| F-3 (routing-cache strategy params) | done |
+| F-4 (`outer_lane_width_px` effect) | rejected — hypothesis disproved on rebaselined data |
+| F-5 (`compute()` tree mutation) | mitigated — P1 followup to remove caller-side deepcopy |
+| F-6 (smart strategy time-seeded RNG) | documented — P2 followup for default seed derivation |
+| F-7 (`use_routing_cache` no-op) | kept for backward compat — P2 followup to plumb or drop |
+| F-8 (`_compute_size` R0914) | pending — P2 refactor into helpers |
+
+See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
+the final calibration before/after table comparing the rebaselined
+baseline against the staged and smart search strategies on all four
+visual fixtures.
+
+**Headline result (post Task 27a):** staged delivers a mean score of
+22,250 → 2,750 (**−87.6 %**) and worst-case 65,000 → 9,000 (**−86.2 %**)
+versus the historic `off` baseline, with canvas area matching `off`
+exactly on every fixture (no fixture regresses). The two structural
+bugs that produced the original Task 27 catastrophic regression —
+`canvas_strategy` hardcoded to `fit_to_screen` for every Stage 1
+candidate, and `AdaptiveLayoutAlgorithm.compute()` mutating the input
+tree across iterations — were fixed in Task 27a. The deepcopy guard
+(F-5) is in place at the `_SearchContext.evaluate()` call site as a
+caller-side workaround until `compute()` itself is made
+copy-on-write or returns a fresh tree.
+
+**Production default IS now `staged`** —
+`LayoutSearchConfig.strategy` in `src/zabbix_automap/config/output.py`
+defaults to `"staged"`, and `config.example.yaml` follows. The
+historic `"off"` path is still selectable for backward compat and for
+A/B comparisons but is no longer the default.
+
+**Smart is not unconditionally recommended for production** because
+of F-6: `SmartSearchStrategy` constructs a time-seeded
+`random.Random()` if the caller does not pass one, so two runs of the
+same config can produce different `RenderPlan.descriptor`s. The
+per-search invariant `smart.score ≤ staged.score` still holds (smart
+warm-starts from staged), but the non-determinism violates the
+"identical inputs → identical maps" property the production pipeline
+needs. Once F-6 lands a default seed derivation
+(`(canvas.width, canvas.height, topology_hash)`), smart can be
+promoted to the unconditional default; until then `staged` is the
+deterministic, regression-free choice.

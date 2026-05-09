@@ -25,6 +25,19 @@ from zabbix_automap.contracts.render import (
     RendererCapabilities,
     RenderPlan,
 )
+from zabbix_automap.contracts.scoring import (
+    CanvasTarget,
+    LabelBox,
+    Metrics,
+    ScoreWeights,
+    ScoringGeometry,
+)
+from zabbix_automap.contracts.search import (
+    IterationCandidate,
+    SearchBudget,
+    SearchResult,
+    StoppedReason,
+)
 from zabbix_automap.contracts.topology import (
     HierarchyNode,
     ItemRef,
@@ -72,4 +85,15 @@ __all__ = [
     "HypervisorClusterPrimitive",
     "ServerGroupPrimitive",
     "ClientClaim",
+    # scoring
+    "CanvasTarget",
+    "LabelBox",
+    "ScoringGeometry",
+    "ScoreWeights",
+    "Metrics",
+    # search
+    "SearchBudget",
+    "IterationCandidate",
+    "SearchResult",
+    "StoppedReason",
 ]
