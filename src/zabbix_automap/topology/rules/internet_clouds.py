@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 
 from zabbix_automap.contracts import (
     EnrichedHost,
+    GeometryHint,
     HierarchyNode,
     LabelPlacement,
     NodeMetadata,
@@ -98,7 +99,7 @@ def _ensure_cloud(
     *,
     cloud_id: str,
     parent_id: str,
-    geometry_hint: str | None = None,
+    geometry_hint: GeometryHint | None = None,
 ) -> None:
     if ctx.get_node(cloud_id) is not None:
         return

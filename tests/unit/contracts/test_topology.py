@@ -138,6 +138,14 @@ class TestGeometryHint:
             meta = NodeMetadata(geometry_hint=value)
             assert meta.geometry_hint == value
 
+    def test_geometry_hint_type_is_literal_with_four_values(self) -> None:
+        """The contract type must be Literal[...] with exactly the four documented values."""
+        from typing import get_args
+
+        from zabbix_automap.contracts.topology import GeometryHint
+
+        assert set(get_args(GeometryHint)) == {"bottom", "left-edge", "right-edge", "right"}
+
 
 def test_node_metadata_host_metrics_default_empty() -> None:
     from zabbix_automap.contracts import NodeMetadata
