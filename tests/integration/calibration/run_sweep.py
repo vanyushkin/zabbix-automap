@@ -51,6 +51,9 @@ FIXTURES = (
     "visual_topology_lane.yaml",  # lane_track scenario (~50 hosts admin)
     "visual_topology_gap.yaml",  # gap_fill scenario (~30 hosts per-client)
     "visual_topology_astar.yaml",  # astar scenario (~150 hosts admin)
+    "visual_topology_iterative.yaml",  # layout_search.strategy=staged baseline
+    "visual_topology_ultrawide.yaml",  # 3440x1440 canvas + staged search
+    "visual_topology_multivariant.yaml",  # per_scope_layout_search variants
 )
 
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
