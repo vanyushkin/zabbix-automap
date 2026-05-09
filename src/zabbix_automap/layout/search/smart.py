@@ -14,7 +14,7 @@ import math
 import random
 import struct
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TypeVar
 
 from zabbix_automap.contracts import (
@@ -38,13 +38,13 @@ from zabbix_automap.layout.search.staged import (
     StagedSearchStrategy,
     _build_result,
     _LayoutParams,
+    _pair_is_valid,
     _params_from_tuple,
     _scope_canvas_choices,
     _SearchContext,
 )
 
 _ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar")
-_PLATEAU_LIMIT = 5
 
 _CycleT = TypeVar("_CycleT")
 
@@ -89,6 +89,7 @@ class SmartSearchStrategy:
     initial_temperature: float = 1000.0
     cooling: float = 0.85
     use_cache: bool = True
+    warm_start_fraction: float = 0.4
 
     def search(
         self,
@@ -98,10 +99,23 @@ class SmartSearchStrategy:
         capabilities: RendererCapabilities,
         canvas: CanvasTarget,
         scorer: GeometryScorer,
-        budget: SearchBudget,
+        budget: SearchBudget | None,
     ) -> SearchResult:
         """Warm-start from staged, then perturb one parameter at a time with a Boltzmann tail."""
+        if budget is None:
+            raise ValueError("SmartSearchStrategy.search: budget is required")
         rng = self.rng if self.rng is not None else _default_rng(canvas, tree)
+        # Derive a partial budget for the Staged warm-start so the remainder
+        # is available for Smart's annealing loop.
+        warm_budget = budget
+        if budget.wall_clock_seconds is not None:
+            warm_budget = replace(
+                budget,
+                wall_clock_seconds=budget.wall_clock_seconds * self.warm_start_fraction,
+            )
+        # Track the original start so the annealing budget shares the wall-clock
+        # with the warm-start (i.e. total Smart wall-clock <= budget.wall_clock_seconds).
+        smart_start_time = time.monotonic()
         # Warm-start from staged: guarantees smart.score <= staged.score.
         staged = StagedSearchStrategy(use_cache=self.use_cache).search(
             tree,
@@ -109,14 +123,14 @@ class SmartSearchStrategy:
             capabilities=capabilities,
             canvas=canvas,
             scorer=scorer,
-            budget=budget,
+            budget=warm_budget,
         )
         history: list[IterationCandidate] = list(staged.history)
         best = staged.winner
         if best.score <= budget.early_exit_score:
             return _build_result(history, stopped="early_exit")
         if len(history) >= budget.max_iterations:
-            return _build_result(history, stopped="budget")
+            return _build_result(history, stopped="wall_clock")
 
         ctx = _SearchContext(
             tree=tree,
@@ -125,7 +139,7 @@ class SmartSearchStrategy:
             canvas=canvas,
             scorer=scorer,
             budget=budget,
-            start_time=time.monotonic(),
+            start_time=smart_start_time,
             use_cache=self.use_cache,
         )
         ctx.history = history
@@ -135,7 +149,7 @@ class SmartSearchStrategy:
         no_accept_streak = 0
         stop_reason: StoppedReason | None = None
         while len(ctx.history) < budget.max_iterations:
-            if no_accept_streak >= _PLATEAU_LIMIT:
+            if no_accept_streak >= budget.plateau_iterations:
                 stop_reason = "plateau"
                 break
             if ctx.should_stop():
@@ -194,6 +208,10 @@ class SmartSearchStrategy:
             )
         elif choice == "lane":
             new_lane: LaneStrategy = "reserved" if params.lane_strategy == "dense" else "dense"
+            if not _pair_is_valid(new_lane, routing):
+                # switching lane_strategy produces an invalid pair; fall back to
+                # the safe direction (reserved is always valid with any routing)
+                new_lane = "reserved"
             params = _LayoutParams(
                 max_columns=params.max_columns,
                 lane_strategy=new_lane,
@@ -202,6 +220,18 @@ class SmartSearchStrategy:
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=params.astar_bend_penalty,
             )
+        elif choice == "routing":
+            idx = _ROUTING_NAMES.index(routing) if routing in _ROUTING_NAMES else 0
+            new_idx = max(
+                0,
+                min(len(_ROUTING_NAMES) - 1, idx + rng.choice((-1, 1))),
+            )
+            new_routing = _ROUTING_NAMES[new_idx]
+            if not _pair_is_valid(params.lane_strategy, new_routing):
+                # skip the invalid routing mutation; keep current routing unchanged
+                pass
+            else:
+                routing = new_routing
         elif choice == "padding_mult":
             new_padding = _next_in_cycle(_PADDING_MULTIPLIER_CHOICES, params.padding_multiplier)
             params = _LayoutParams(
@@ -242,13 +272,6 @@ class SmartSearchStrategy:
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=params.astar_bend_penalty,
             )
-        else:
-            idx = _ROUTING_NAMES.index(routing) if routing in _ROUTING_NAMES else 0
-            new_idx = max(
-                0,
-                min(len(_ROUTING_NAMES) - 1, idx + rng.choice((-1, 1))),
-            )
-            routing = _ROUTING_NAMES[new_idx]
         return params, routing
 
 

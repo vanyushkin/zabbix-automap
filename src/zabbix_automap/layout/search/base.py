@@ -30,6 +30,6 @@ class LayoutSearchStrategy(Protocol):
         capabilities: RendererCapabilities,
         canvas: CanvasTarget,
         scorer: GeometryScorer,
-        budget: SearchBudget,
+        budget: SearchBudget | None,
     ) -> SearchResult:
         """Explore candidates within ``budget`` and return the best ``SearchResult``."""

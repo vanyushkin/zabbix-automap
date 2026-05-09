@@ -1,14 +1,11 @@
-"""Routing-decision cache.
+"""Routing-decision cache for expensive route computations.
 
-Skips re-running A* on unchanged inputs by saving polylines keyed by a
-SHA256 hash of: every leaf node's post-layout geometry, every link's
-key fields, and a stable signature of the routing strategy that includes
-its name plus all of its ``@dataclass`` fields except ``use_cache``
-(which is an opt-in flag, not a routing parameter — toggling it must
-not change the cache key).
-
-Cache files: ``~/.cache/zabbix-automap/waypoints/<hash>.json`` (default).
-Override via ``ZABBIX_AUTOMAP_CACHE_DIR`` env var.
+**Currently used only by AStar.** A* is the single strategy with an
+exponential worst-case search; LaneTrack and GapFill are O(n) layout
+scans and don't benefit from caching. The cache API is generic
+(``_strategy_signature`` uses dataclass reflection over the strategy's
+public params), so future heavy strategies can opt in by calling
+``compute_routing_hash`` / ``load_polylines`` / ``save_polylines``.
 """
 
 from __future__ import annotations

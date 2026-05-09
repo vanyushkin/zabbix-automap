@@ -46,6 +46,8 @@ logger = logging.getLogger(__name__)
 class AStarRoutingStrategy:
     """A* edge routing on a 4-connected grid."""
 
+    # Per the precision tradeoff in routing/_waypoint.build_obstacle_bitmap:
+    # AStar threads polylines and needs fine routing precision (ratio=8).
     cell_size_ratio: int = 8
     bend_penalty: int = 2
     crossing_penalty: int = 10
@@ -96,11 +98,11 @@ class AStarRoutingStrategy:
         polylines: dict[str, list[tuple[int, int]]] = {}
 
         for link in sorted_links:
+            if link.label_placement == LabelPlacement.NONE and not link.label_override:
+                continue  # unlabeled links pass through; no routing needed
             src = nodes_by_id.get(link.source_id)
             tgt = nodes_by_id.get(link.target_id)
             if src is None or tgt is None or src.geometry is None or tgt.geometry is None:
-                continue
-            if link.label_placement == LabelPlacement.NONE and not link.label_override:
                 continue
 
             cs = bitmap.cell_size

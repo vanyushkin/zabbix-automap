@@ -25,6 +25,7 @@ from zabbix_automap.routing._waypoint import (
     segment,
     walk_nodes,
 )
+from zabbix_automap.routing.base import RoutingPreconditionError
 
 logger = logging.getLogger(__name__)
 
@@ -35,11 +36,19 @@ class LaneTrackStrategy:
     name: str = "lane_track"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
-        """Replace each labeled link with two waypoints aligned to the nearest reserved row lane."""
+        """Replace each labeled link with two waypoints aligned to the nearest reserved row lane.
+
+        Unlabeled links pass through untouched. If no free label slot is found
+        on the row lane between source and target, the link also passes through
+        with a warning — per the Protocol fallback contract.
+        """
         tree = layout.tree
         root_grid = tree.root.metadata.lane_grid
         if root_grid is None:
-            return layout
+            raise RoutingPreconditionError(
+                "LaneTrackStrategy requires lane_strategy='reserved'; "
+                "got a layout with no populated lane_grid"
+            )
 
         nodes_by_id = {n.id: n for n in walk_nodes(tree.root)}
 
@@ -79,16 +88,15 @@ class LaneTrackStrategy:
                 label_h=label_h,
             )
             if wp_a_x is None:
-                # Fallback: original behavior (waypoint at src_cx)
-                wp_a_x = src_cx
                 logger.warning(
-                    "lane_track: no free label slot for %s→%s on row y=%d; "
-                    "falling back to lane line at x=%d",
+                    "lane_track: no free label slot for %s->%s on row y=%d; "
+                    "skipping link (downstream renderer draws straight line)",
                     link.source_id,
                     link.target_id,
                     row_lane_y,
-                    wp_a_x,
                 )
+                new_links.append(link)
+                continue
 
             wp_a = make_waypoint(
                 wp_id=f"wp:{link.source_id}:{link.target_id}:a",
@@ -180,6 +188,8 @@ class LaneTrackStrategy:
         """
         icon_size = layout.icon_size
         band = label_band_px if label_band_px is not None else icon_size * 2
+        # Per routing/_waypoint.build_obstacle_bitmap precision tradeoff:
+        # LaneTrack needs fine routing precision for polyline threading (ratio=8).
         cs = cell_size if cell_size is not None else max(2, icon_size // 8)
         return build_obstacle_bitmap(layout, cell_size=cs, label_band_px=band)
 

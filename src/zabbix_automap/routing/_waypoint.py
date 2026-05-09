@@ -83,6 +83,13 @@ def build_obstacle_bitmap(
     Skips containers (non-leaf nodes) and waypoint nodes — neither marks
     obstacles for the routing grid. Each remaining leaf has its icon
     rectangle marked plus a label zone of ``label_band_px`` height below.
+
+    ``cell_size`` is per-strategy. Strategies that need fine routing
+    precision (LaneTrack, AStar — they snake polylines around obstacles)
+    pass ``max(2, icon_size // 8)``. Strategies that only need a single
+    waypoint placement near a midpoint (GapFill) pass a coarser
+    ``max(4, icon_size // 4)`` — finer precision wouldn't help since the
+    decision is one bounding-box check per candidate position.
     """
     bitmap = ObstacleBitmap(
         canvas_w=int(layout.canvas.width),

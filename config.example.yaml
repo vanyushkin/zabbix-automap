@@ -166,6 +166,34 @@ output:
   # Higher = stronger penalty. Defaults are tuned for the built-in
   # visual fixtures; tune up `crossings` if your topology suffers
   # from edge crossings, or up `canvas_growth` to keep maps tight.
+  # output.layout_search controls the iterative layout search.
+  #
+  # strategy:
+  #   "off"     - Single-shot: no iteration, picks one (layout, routing) by
+  #               heuristic. Budget below is ignored. Fastest; minimum
+  #               quality. Useful for one-off renders on tiny maps.
+  #   "staged"  - Two-stage enumeration: anchor stage explores
+  #               (max_columns x lane_strategy) cross-product; escalation
+  #               stage refines around the best anchor. Good default.
+  #   "smart"   - Staged warm-start (40% of wall-clock by default) +
+  #               annealing perturbation for the remainder. Best quality;
+  #               slowest. Use when wall-clock budget is generous.
+  #
+  # lane_strategy interaction:
+  #   - "dense" packs without reserved row/col gaps; admin/unscoped friendly.
+  #   - "reserved" leaves gaps for orthogonal routing; required by lane_track.
+  #   The search loop iterates over both; you don't pick one here.
+  #
+  # Budget fields:
+  #   wall_clock_seconds:  Total wall-clock budget. Smart splits this between
+  #                        its Staged warm-start (warm_start_fraction=0.4)
+  #                        and its annealing loop. NoSearch ignores it.
+  #   max_iterations:      Hard cap on candidates. Default 16.
+  #   plateau_iterations:  Stop after this many no-improvement iterations.
+  #                        Default 5; set to 0 to disable plateau detection.
+  #   early_exit_score:    Stop as soon as a candidate scores below this.
+  #                        Default 0.0 (effectively disabled — perfect score
+  #                        is unreachable). Set to a positive value to enable.
   layout_search:
     # Quoted to avoid YAML 1.1 → false coercion of unquoted `off`.
     strategy: "off"

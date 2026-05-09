@@ -39,6 +39,7 @@ from zabbix_automap.contracts.search import (
     StoppedReason,
 )
 from zabbix_automap.contracts.topology import (
+    GeometryHint,
     HierarchyNode,
     ItemRef,
     LabelPlacement,
@@ -64,6 +65,7 @@ __all__ = [
     "TopologyLink",
     "ItemRef",
     "LabelPlacement",
+    "GeometryHint",
     # lanes
     "LaneGrid",
     "LaneSegment",

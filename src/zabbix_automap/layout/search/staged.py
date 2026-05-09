@@ -8,9 +8,8 @@ Stage 1: enumerate layout candidates with gap_fill routing.
 Stage 2: for each top-K, escalate routing (gap_fill -> lane_track -> astar).
   - F-14: when escalating to astar, try both ``cell_size_ratio`` values.
 Early-exit on score <= budget.early_exit_score. Plateau detection is
-intentionally suppressed here — both stages are bounded and the budget
-ceiling already caps total work; plateau only matters for the
-``SmartSearchStrategy`` annealing loop.
+opt-in via ``budget.plateau_iterations``: 0 disables it (preserving the
+historical bounded-stage behaviour), >0 enables it with that threshold.
 """
 
 from __future__ import annotations
@@ -43,6 +42,12 @@ from zabbix_automap.routing.lane_track import LaneTrackStrategy
 
 LaneStrategy = Literal["dense", "reserved"]
 CanvasStrategy = Literal["fit_to_content", "fit_to_screen"]
+
+
+def _pair_is_valid(lane_strategy: LaneStrategy, routing_name: str) -> bool:
+    """LaneTrack requires lane_strategy='reserved'; AStar/GapFill accept either."""
+    return not (routing_name == "lane_track" and lane_strategy == "dense")
+
 
 _TOP_K = 3
 _LANE_STRATEGIES: tuple[LaneStrategy, ...] = ("dense", "reserved")
@@ -192,9 +197,11 @@ class StagedSearchStrategy:
         capabilities: RendererCapabilities,
         canvas: CanvasTarget,
         scorer: GeometryScorer,
-        budget: SearchBudget,
+        budget: SearchBudget | None,
     ) -> SearchResult:
         """Run Stage 1 layout enumeration, then Stage 2 routing escalation; pick the best."""
+        if budget is None:
+            raise ValueError("StagedSearchStrategy.search: budget is required")
         ctx = _SearchContext(
             tree=tree,
             scope=scope,
@@ -205,19 +212,13 @@ class StagedSearchStrategy:
             start_time=time.monotonic(),
             use_cache=self.use_cache,
         )
-        # Plateau detection is suppressed for the entire staged search.
-        # Rationale: both Stage 1 (parameter-grid enumeration) and Stage 2
-        # (routing escalation per top-K) are *bounded* — Stage 1 produces
-        # at most ~13 candidates, Stage 2 at most ``_TOP_K * 3`` (with
-        # F-14's astar cell-size probe). The natural ceiling is the
-        # ``budget.max_iterations`` cap; plateau detection only serves to
-        # prematurely truncate Stage 2 escalation when a strong Stage 1
-        # candidate is followed by routing escalations that don't beat
-        # it (perfectly normal) — that used to skip lower-priority top-K
-        # layouts whose escalations were the actual winners. Plateau is
-        # still relevant for ``SmartSearchStrategy``'s annealing loop
-        # which can iterate indefinitely.
-        ctx.stop.plateau_enabled = False
+        # Plateau detection is opt-in: plateau_iterations=0 keeps the
+        # original bounded-stage behaviour (Stage 1 ~13 candidates, Stage 2
+        # _TOP_K * routing escalations — both capped by max_iterations).
+        # plateau_iterations>0 enables the streak check, matching Smart.
+        # The default SearchBudget(plateau_iterations=5) enables it across
+        # all three strategies uniformly.
+        ctx.stop.plateau_enabled = budget.plateau_iterations > 0
         stage1 = self._stage1(ctx)
         # Pick top-K layouts (best score first).
         top = sorted(stage1, key=lambda c: c.score)[:_TOP_K]
@@ -323,6 +324,8 @@ class StagedSearchStrategy:
         for routing_name in _ROUTING_ESCALATION:
             if ctx.should_stop():
                 return
+            if not _pair_is_valid(params.lane_strategy, routing_name):
+                continue
             # F-14: when escalating to A*, try the non-default cell-size-ratio
             # too. F-17: also probe the non-default bend_penalty so the
             # search can find more-zigzag routes that avoid co-linear
@@ -475,7 +478,7 @@ class _SearchContext:
     def should_stop(self) -> bool:
         """True when budget (iterations or wall-clock) or plateau has been reached."""
         if len(self.history) >= self.budget.max_iterations:
-            self.stop.stop_reason = "budget"
+            self.stop.stop_reason = "wall_clock"
             return True
         if self.stop.plateau_enabled and self.stop.plateau_streak >= self.budget.plateau_iterations:
             self.stop.stop_reason = "plateau"
@@ -483,7 +486,7 @@ class _SearchContext:
         if self.budget.wall_clock_seconds is not None:
             elapsed = time.monotonic() - self.start_time
             if elapsed > self.budget.wall_clock_seconds:
-                self.stop.stop_reason = "budget"
+                self.stop.stop_reason = "wall_clock"
                 return True
         return False
 

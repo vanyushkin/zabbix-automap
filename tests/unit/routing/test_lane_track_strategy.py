@@ -104,12 +104,26 @@ def test_lanetrack_segments_have_label_placement_none() -> None:
         assert link.label_placement == LabelPlacement.NONE
 
 
-def test_lanetrack_no_op_when_layout_has_no_lanegrid() -> None:
-    layout = _make_layout_with_two_hosts()
-    layout.tree.root.metadata.lane_grid = None
-    before = len(layout.tree.links)
-    LaneTrackStrategy().route(layout)
-    assert len(layout.tree.links) == before
+def test_lane_track_raises_when_lane_grid_missing() -> None:
+    """LaneTrack on a layout without lane_grid must raise RoutingPreconditionError."""
+    from zabbix_automap.routing.base import RoutingPreconditionError
+
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[],
+        metadata=NodeMetadata(lane_grid=None),
+    )
+    layout = LayoutResult(
+        tree=TopologyTree(root=root, links=[]),
+        canvas=Geometry(x=0, y=0, width=100, height=100),
+        icon_size=24,
+        scale=1.0,
+    )
+
+    with pytest.raises(RoutingPreconditionError, match="lane_grid"):
+        LaneTrackStrategy().route(layout)
 
 
 # ---------------------------------------------------------------------------
@@ -478,27 +492,44 @@ def test_route_places_label_in_free_slot_when_available() -> None:
     )
 
 
-def test_route_falls_back_to_src_cx_when_no_free_slot(caplog: pytest.LogCaptureFixture) -> None:
-    """When obstacles fill every potential label slot on the row lane, fall
-    back to the legacy lane-line position with a WARNING log."""
+def test_lane_track_skips_link_when_no_free_slot(caplog: pytest.LogCaptureFixture) -> None:
+    """When no free slot exists on the row lane, LaneTrack must leave the
+    link unchanged (no degraded waypoint at src_cx)."""
     layout = _layout_with_obstacle_blocking_entire_row_lane()
     strategy = LaneTrackStrategy()
-    with caplog.at_level(logging.WARNING):
-        strategy.route(layout)
+    with caplog.at_level(logging.WARNING, logger="zabbix_automap.routing.lane_track"):
+        out = strategy.route(layout)
+
+    waypoint_count = sum(1 for c in out.tree.root.children if c.node_type == NodeType.WAYPOINT)
+    assert waypoint_count == 0, "no degraded waypoint must be inserted on fallback"
+    assert len(out.tree.links) == 1
+    assert out.tree.links[0].source_id == "host:C"
+    assert out.tree.links[0].target_id == "host:D"
     assert any("no free label slot" in rec.message for rec in caplog.records)
 
 
-def test_route_marks_placed_waypoint_as_obstacle() -> None:
-    """After placing a labeled waypoint, subsequent waypoints in the same row
-    should avoid its dead zone."""
+def test_route_marks_placed_waypoint_as_obstacle(caplog: pytest.LogCaptureFixture) -> None:
+    """After placing a labeled waypoint, subsequent links in the same row that
+    have no remaining free slot must be skipped (not stacked at an arbitrary x).
+
+    The layout has two links sharing a short row lane:
+      link1 (host:E→host:G) — wide span, gets a free slot near midpoint.
+      link2 (host:E→host:F) — narrower span; after link1's dead zone is
+        registered, no free slot remains, so link2 passes through untouched.
+    """
     layout = _layout_with_two_links_sharing_row()
     strategy = LaneTrackStrategy()
-    result = strategy.route(layout)
+    with caplog.at_level(logging.WARNING, logger="zabbix_automap.routing.lane_track"):
+        result = strategy.route(layout)
     waypoints = [n for n in _walk(result.tree.root) if n.node_type == NodeType.WAYPOINT]
     label_wps = [wp for wp in waypoints if wp.metadata.extra.get("hosts_label") == "true"]
-    assert len(label_wps) >= 2
-    # The two label waypoints should NOT be at the same x — they should fan out
-    xs = sorted(
-        wp.geometry.x + wp.geometry.width // 2 for wp in label_wps if wp.geometry is not None
+    # link1 succeeds; link2 is skipped via fallback — exactly 1 label waypoint placed
+    assert len(label_wps) == 1, (
+        "only the first link (wide span) should have a label waypoint; "
+        "the second link must be skipped when no free slot remains"
     )
-    assert len(set(xs)) > 1, "label waypoints must not stack on the same x"
+    # The skipped link must still appear in tree.links (straight-line passthrough)
+    link_pairs = {(lk.source_id, lk.target_id) for lk in result.tree.links}
+    assert ("host:E", "host:F") in link_pairs, "skipped link must pass through unchanged"
+    # A warning must have been emitted for the skipped link
+    assert any("no free label slot" in rec.message for rec in caplog.records)

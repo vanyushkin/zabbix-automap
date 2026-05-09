@@ -67,7 +67,7 @@ def test_no_search_returns_single_candidate() -> None:
     )
     assert len(result.history) == 1
     assert result.winner.routing_strategy in {"lane_track", "gap_fill", "astar"}
-    assert result.stopped_reason == "exhausted"
+    assert result.stopped_reason == "no_search"
 
 
 def test_no_search_picks_gap_fill_for_client_scope() -> None:
@@ -82,3 +82,19 @@ def test_no_search_picks_gap_fill_for_client_scope() -> None:
         budget=SearchBudget(),
     )
     assert result.winner.routing_strategy == "gap_fill"
+
+
+def test_no_search_accepts_none_budget() -> None:
+    """NoSearchStrategy.search must accept budget=None and not raise."""
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
+    result = NoSearchStrategy().search(
+        _minimal_tree(),
+        scope="client",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=None,
+    )
+    # NoSearch must produce a SearchResult; stopped_reason is "no_search".
+    assert result is not None

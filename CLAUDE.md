@@ -291,6 +291,17 @@ hosts → cloud target, 1 host → router target.
   size (24–128 px) that avoids overlap, then scales to fill the canvas (scale
   may exceed 1.0 for small topologies). Other layout algorithms can be plugged
   in via the `LayoutAlgorithm` Protocol.
+- **`lane_strategy` is iterated by the search loop.** Both `dense` and
+  `reserved` are first-class layout strategies. `StagedSearchStrategy`
+  enumerates both in its anchor stage; `SmartSearchStrategy`'s
+  perturbation may swap between them. The search-loop pair-validity
+  filter ensures `(dense, lane_track)` is never proposed.
+- **Routing strategies share a single fallback contract.** On routing
+  failure (no path, no free slot), the strategy leaves the link
+  unchanged and emits a warning. Hard preconditions raise
+  `RoutingPreconditionError`.
+- **Search budget is `Optional` in the Protocol.** NoSearch accepts
+  `None` (single-shot, ignores budget); Staged/Smart raise on `None`.
 - **Token-first auth.** `api_token` takes priority over `user`/`password` if
   both are set.
 
