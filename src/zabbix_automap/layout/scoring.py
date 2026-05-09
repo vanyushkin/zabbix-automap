@@ -1,7 +1,8 @@
 """GeometryScorer — single-number quality oracle for LayoutResult.
 
 Reads ScoringGeometry (icons + label rects + polylines + canvas dims) and
-returns (score, Metrics) where score is lower-is-better. Used by every
+returns (score, Metrics, ObjectiveVector) where score is lower-is-better
+and objectives.total() == score by construction. Used by every
 LayoutSearchStrategy iteration.
 """
 
