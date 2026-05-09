@@ -104,11 +104,14 @@ class RendererCapabilities:
     # Zabbix renders glyphs slightly wider than ``len * font_char_px``
     # predicts (proportional font), and a 0-px theoretical gap can become a
     # real visual overlap (vm-mos-00-00 vs router-mos-00 in per-client maps).
-    # Bumped 8 → 20 in F-12 follow-up: 8 px each side closed only ~3 px of
-    # the original 16 px overlap; 20 px each side gives 40 px of slack which
-    # absorbs the worst proportional-font discrepancy (Zabbix renders ~5 px
-    # per char while we predict 6, so 12-char labels render ~12 px too wide).
-    label_horizontal_margin_px: int = 20
+    # Bumped 8 → 20 then back to 8 in F-14 calibration: 20 caused
+    # visual_topology_lane fixture to regress from 2 → 46 crossings (23×
+    # worse) because the wider cells starved lane_track's reserved
+    # corridors. 8 keeps lane at 2 crossings; the residual ~13 px label
+    # overlap on per-client maps is a fit_to_screen scaling artefact (cells
+    # grow but scale compresses them at render time, net-zero) and needs a
+    # different fix path — see F-15 candidate followup.
+    label_horizontal_margin_px: int = 8
 
 
 @dataclass(frozen=True)
