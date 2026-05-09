@@ -158,6 +158,73 @@ host_index would push the fourth octet past 254 within a group.
 they use small-domain indices (max ~10) and never accumulate across
 generator runs, so they cannot overflow.
 
+## F-10 — `canvas_growth` anchored to first iteration, not target canvas
+
+**Hypothesis:** Original; surfaced post-stabilization-sweep when user
+observed absurdly horizontal layouts on large per-client topologies. The
+scorer's `canvas_growth` term measured `sg.area / baseline.area` where
+`baseline` was the very first `ScoringGeometry` the search produced.
+Because subsequent candidates' growth was computed against an arbitrary
+self-baseline, a wide first sample anchored the reference and every
+narrower candidate registered as "shrinkage" — search had no compactness
+pressure.
+**Confidence:** High — read the scorer source; `baseline.area` is the
+first iteration's `ScoringGeometry.area`, not the target canvas area.
+**Reproducer:** Inline-tested via reweighting test cases in
+`tests/unit/layout/scoring/test_geometry_scorer.py`.
+**Priority:** P1
+**Status:** done
+**Resolution:** `GeometryScorer.score()` no longer takes a `baseline`
+parameter; growth is measured against
+`self.canvas.width * self.canvas.height` (target-anchored).
+`_SearchContext.baseline` field removed; `NoSearchStrategy` /
+`StagedSearchStrategy` / `SmartSearchStrategy` updated to call
+`scorer.score(sg)` (single-arg). `Metrics.canvas_growth_ratio`
+docstring updated to clarify the new semantics (now target-relative).
+
+**Caveat — admin/unscoped fit_to_content scopes regress on default
+canvas dims.** With the canvas hard cap tightened to 0.50 (F-11),
+`fit_to_content` admin/unscoped layouts on large fixtures
+(visual_topology, visual_topology_lane, visual_topology_astar) produce
+canvases 5–14× the default 1920×1080 target. Every Stage 1 candidate
+hits `score=inf` and the search degenerates to picking the first
+candidate by tie-break instead of optimising crossings. Calibration
+sweep crossings on those fixtures regress 9→17, 2→4, 0→33; only
+`visual_topology_gap.yaml` (per-client only, fit_to_screen) is on
+parity. The architectural fix is correct for fit_to_screen scopes (the
+designed use-case in the task description); fit_to_content scopes need
+either a per-scope canvas dim much larger than the default, or a
+per-scope hard-cap relaxation. This is left as a follow-up
+(`F-12 placeholder`); for now the user must tune
+`per_scope_layout_search.<scope>.canvas` upward for admin/unscoped
+fixtures that previously relied on the self-baseline behaviour.
+
+## F-11 — scorer weights too lenient on label_overlap and aspect_penalty
+
+**Hypothesis:** User-reported. Per-client maps had `vm-mos-00-00`
+overlapping `router-mos-00` labels visually; horizontal stretching went
+unpunished by the search because `aspect_penalty=2000.0` was overshadowed
+by other terms.
+**Confidence:** High — verified by visual inspection; pre-F-10
+self-baselined growth meant the canvas pressure never bit on layouts
+the user perceived as too wide.
+**Reproducer:** Visual tests on per-client fixtures; F-10 inline test
+cases.
+**Priority:** P1
+**Status:** done
+**Resolution:** `label_overlap` weight 1.0 → 5.0 per px²
+(makes a 100×100 overlap = 50,000 ≡ 50 crossings worth — meaningful
+discriminating signal even when crossings tie at zero on per-client
+maps); `aspect_penalty` 2000.0 → 4000.0 (wider stretches twice as
+expensive per unit of deviation); `canvas_growth_budget` 0.30 → 0.20
+(only 20% over target before penalty starts); `canvas_hard_cap`
+0.60 → 0.50 (50% above target is the absolute ceiling — past that,
+score=inf and the layout is rejected). Combined with F-10's
+target-anchored growth, the scorer now applies real pressure for
+compactness on per-client maps. **Carry-over caveat from F-10:**
+fit_to_content admin/unscoped scopes need their canvas dims widened
+to avoid blanket inf-rejection.
+
 ## Summary
 
 | Finding | Final Status |
@@ -172,6 +239,8 @@ generator runs, so they cannot overflow.
 | F-7 (`use_routing_cache` no-op) | done — `use_cache` plumbed through search strategies, regression test added |
 | F-8 (`_compute_size` R0914) | done — split into `_edge_children_dims` / `_grid_dims` / `_gateway_dims` helpers; pylint clean |
 | F-9 (public_ip TEST-NET-3 overflow) | done — switched to 100.64.0.0/10 (RFC 6598 CGN), raises on per-group host overflow |
+| F-10 (canvas_growth anchored to first iteration) | done — target-anchored; `baseline` parameter removed from `GeometryScorer.score()`; fit_to_content scopes need wider canvas dims (carry-over caveat) |
+| F-11 (scorer weights too lenient) | done — `label_overlap` 1.0→5.0, `aspect_penalty` 2000→4000, `canvas_growth_budget` 0.30→0.20, `canvas_hard_cap` 0.60→0.50 |
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined

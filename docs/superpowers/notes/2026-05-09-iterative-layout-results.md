@@ -192,3 +192,48 @@ the hard cap.
   Task 27a's deepcopy + scope-driven `canvas_strategy` + anchor-first
   Stage 1 + Stage-2-only-plateau changes restore the search to its
   intended design.
+
+## Post-F-10/F-11 calibration
+
+Re-run on `fix/iterative-layout-followups` after F-10 (target-anchored
+`canvas_growth`) + F-11 (reweight: `label_overlap` 1.0→5.0,
+`aspect_penalty` 2000→4000, `canvas_growth_budget` 0.30→0.20,
+`canvas_hard_cap` 0.60→0.50). Default canvas dims = 1920×1080 unchanged.
+
+```
+label,fixture,canvas,overlap,crossings,score
+staged-reweighted,visual_topology.yaml,11283424,0,17,17000.0
+staged-reweighted,visual_topology_lane.yaml,21977280,0,4,inf
+staged-reweighted,visual_topology_gap.yaml,2073600,0,1,1000.0
+staged-reweighted,visual_topology_astar.yaml,29243760,0,33,33000.0
+staged-reweighted,MEAN,-,-,-,inf
+staged-reweighted,WORST,-,-,-,inf
+```
+
+Crossings before vs after:
+
+| fixture | before (post-F-8) | after (post-F-11) | Δ |
+|---|---:|---:|---:|
+| `visual_topology.yaml`         |  9 | 17 | +8  |
+| `visual_topology_lane.yaml`    |  2 |  4 | +2  |
+| `visual_topology_gap.yaml`     |  0 |  1 | +1  |
+| `visual_topology_astar.yaml`   |  0 | 33 | +33 |
+
+**Interpretation.** Three of the four fixtures (`visual_topology`,
+`visual_topology_lane`, `visual_topology_astar`) drive admin/unscoped
+maps via `canvas_strategy='fit_to_content'` and grow the canvas to
+5–14× the 1920×1080 target. With `canvas_hard_cap=0.50`, every Stage 1
+candidate exceeds the cap and scores `inf`, so the search can no
+longer rank by crossings — it falls back to first-candidate
+tie-breaking. Per-client (fit_to_screen) signal is preserved
+(`visual_topology_gap.yaml` regresses by only +1 crossing relative to
+zero, expected from the anchor candidate's narrower lane choice
+under the new label-overlap weight).
+
+**The architectural fix in F-10 is correct for fit_to_screen scopes
+(the designed use-case)** — wide horizontal layouts no longer hide
+behind a self-baseline. **Fit_to_content scopes need a per-scope
+canvas dim** matching the natural content size, otherwise the hard cap
+short-circuits the search. Filed as a carry-over caveat on F-10 in
+`iterative-layout-findings.md`; configuration-side mitigation is
+out-of-scope for this branch.

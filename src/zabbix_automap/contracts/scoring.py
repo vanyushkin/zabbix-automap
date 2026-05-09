@@ -55,15 +55,24 @@ class ScoringGeometry:
 @dataclass(frozen=True)
 class ScoreWeights:
     crossings: float = 1000.0
-    label_overlap: float = 1.0
-    aspect_penalty: float = 2000.0
+    label_overlap: float = 5.0
+    aspect_penalty: float = 4000.0
     canvas_growth: float = 5000.0
-    canvas_growth_budget: float = 0.30
-    canvas_hard_cap: float = 0.60
+    canvas_growth_budget: float = 0.20
+    canvas_hard_cap: float = 0.50
 
 
 @dataclass(frozen=True)
 class Metrics:
+    """Per-iteration scoring metrics.
+
+    ``canvas_growth_ratio`` is the candidate canvas area divided by the
+    *target* canvas area (``CanvasTarget.width * height``). A value of
+    1.0 means the candidate matches the target; >1.0 means it exceeds
+    the target (and is penalised once it goes past
+    ``ScoreWeights.canvas_growth_budget``).
+    """
+
     crossings: int
     label_overlap_px: int
     canvas_aspect: float
