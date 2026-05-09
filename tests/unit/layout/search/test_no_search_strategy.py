@@ -82,3 +82,20 @@ def test_no_search_picks_gap_fill_for_client_scope() -> None:
         budget=SearchBudget(),
     )
     assert result.winner.routing_strategy == "gap_fill"
+
+
+def test_no_search_accepts_none_budget() -> None:
+    """NoSearchStrategy.search must accept budget=None and not raise."""
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
+    result = NoSearchStrategy().search(
+        _minimal_tree(),
+        scope="client",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=None,
+    )
+    # NoSearch must produce a SearchResult; stopped_reason still "exhausted"
+    # (will be renamed to "no_search" in T16). Don't be picky about value.
+    assert result is not None

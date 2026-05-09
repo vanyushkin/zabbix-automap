@@ -668,13 +668,14 @@ class Pipeline:
     ) -> tuple[RenderedMap, list[str], SearchResult]:
         strategy, scorer, canvas, budget = self._search_for(scope, search_cfg)
         typed_scope = _typed_scope(scope)
+        budget_arg: SearchBudget | None = None if isinstance(strategy, NoSearchStrategy) else budget
         search_result = strategy.search(
             build_report.tree,
             scope=typed_scope,
             capabilities=capabilities,
             canvas=canvas,
             scorer=scorer,
-            budget=budget,
+            budget=budget_arg,
         )
         plan = policy.build_plan(search_result.winner.layout, map_name=map_name)
         rendered_map = renderer.render(plan)

@@ -198,9 +198,11 @@ class StagedSearchStrategy:
         capabilities: RendererCapabilities,
         canvas: CanvasTarget,
         scorer: GeometryScorer,
-        budget: SearchBudget,
+        budget: SearchBudget | None,
     ) -> SearchResult:
         """Run Stage 1 layout enumeration, then Stage 2 routing escalation; pick the best."""
+        if budget is None:
+            raise ValueError("StagedSearchStrategy.search: budget is required")
         ctx = _SearchContext(
             tree=tree,
             scope=scope,

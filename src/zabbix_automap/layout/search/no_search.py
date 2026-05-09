@@ -52,10 +52,10 @@ class NoSearchStrategy:
         capabilities: RendererCapabilities,
         canvas: CanvasTarget,
         scorer: GeometryScorer,
-        budget: SearchBudget,
+        budget: SearchBudget | None,
     ) -> SearchResult:
-        """Run the historical single-shot pipeline; ``budget`` is ignored (no iteration)."""
-        del budget  # NoSearch never iterates; budget is part of the Protocol contract only.
+        """Run the historical single-shot pipeline; ``budget`` is ignored."""
+        del budget  # NoSearch never iterates; budget=None or any value is silently accepted.
         host_count = _count_leaves(tree)
         layout, router_name, router = self._historical_choice(
             scope,

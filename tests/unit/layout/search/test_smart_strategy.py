@@ -122,3 +122,30 @@ def test_smart_never_proposes_dense_lane_track_pair() -> None:
             assert cand.routing_strategy != "lane_track", (
                 f"invalid pair (dense, lane_track) appeared in history: {cand}"
             )
+
+
+def test_smart_raises_on_none_budget() -> None:
+    """SmartSearchStrategy.search(budget=None) must raise ValueError."""
+    import pytest
+
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[],
+        metadata=NodeMetadata(),
+    )
+    tree = TopologyTree(root=root, links=[])
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(
+        weights=ScoreWeights(), canvas=canvas, growth_reference="iteration_baseline"
+    )
+    with pytest.raises(ValueError, match="budget is required"):
+        SmartSearchStrategy(rng=random.Random(42)).search(
+            tree,
+            scope="admin",
+            capabilities=_caps(),
+            canvas=canvas,
+            scorer=scorer,
+            budget=None,
+        )

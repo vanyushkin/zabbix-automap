@@ -99,9 +99,11 @@ class SmartSearchStrategy:
         capabilities: RendererCapabilities,
         canvas: CanvasTarget,
         scorer: GeometryScorer,
-        budget: SearchBudget,
+        budget: SearchBudget | None,
     ) -> SearchResult:
         """Warm-start from staged, then perturb one parameter at a time with a Boltzmann tail."""
+        if budget is None:
+            raise ValueError("SmartSearchStrategy.search: budget is required")
         rng = self.rng if self.rng is not None else _default_rng(canvas, tree)
         # Warm-start from staged: guarantees smart.score <= staged.score.
         staged = StagedSearchStrategy(use_cache=self.use_cache).search(
