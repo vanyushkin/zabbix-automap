@@ -304,6 +304,13 @@ hosts → cloud target, 1 host → router target.
   `None` (single-shot, ignores budget); Staged/Smart raise on `None`.
 - **Token-first auth.** `api_token` takes priority over `user`/`password` if
   both are set.
+- **Pareto-aware scoring as observability.** `GeometryScorer` returns a
+  4-axis `ObjectiveVector` alongside the scalar score; `objectives.total()
+  == score` by construction. The search loop continues to use the scalar
+  for acceptance, plateau, and winner selection. `SearchResult.pareto_front`
+  is computed from history at end-of-search and surfaced in the `explain`
+  output. Replacing scalar acceptance with dominance-driven search is a
+  deferred evolutionary path documented in `docs/architecture.md`.
 
 ## Testing Conventions
 
