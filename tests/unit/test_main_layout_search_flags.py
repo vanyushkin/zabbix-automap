@@ -10,6 +10,7 @@ from typer.testing import CliRunner
 
 from zabbix_automap.config.app import AppConfig
 from zabbix_automap.contracts.layout import Geometry, LayoutResult
+from zabbix_automap.contracts.pareto import ObjectiveVector
 from zabbix_automap.contracts.scoring import Metrics
 from zabbix_automap.contracts.search import IterationCandidate, SearchResult
 from zabbix_automap.contracts.topology import HierarchyNode, NodeType, TopologyTree
@@ -104,6 +105,7 @@ def _make_search_result(score: float = 1234.0) -> SearchResult:
         routing_strategy="lane_track",
         score=score,
         metrics=metrics,
+        objectives=ObjectiveVector(0.0, 0.0, 0.0, 0.0),
     )
     return SearchResult(
         winner=candidate,

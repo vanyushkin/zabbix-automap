@@ -110,3 +110,44 @@ def test_dominates_inf_axis_never_dominates_finite() -> None:
     has_inf = _vec(1, 1, 1, math.inf)
     assert dominates(has_inf, finite) is False
     assert dominates(finite, has_inf) is True
+
+
+def test_iteration_candidate_carries_objective_vector() -> None:
+    """IterationCandidate must accept an objectives field of type ObjectiveVector."""
+    from zabbix_automap.contracts import IterationCandidate
+    from zabbix_automap.contracts.layout import Geometry, LayoutResult
+    from zabbix_automap.contracts.scoring import Metrics
+    from zabbix_automap.contracts.topology import (
+        HierarchyNode,
+        NodeMetadata,
+        NodeType,
+        TopologyTree,
+    )
+
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[],
+        metadata=NodeMetadata(),
+    )
+    tree = TopologyTree(root=root, links=[])
+    canvas = Geometry(x=0, y=0, width=1920, height=1080)
+    layout = LayoutResult(tree=tree, canvas=canvas, icon_size=64, scale=1.0)
+    metrics = Metrics(
+        crossings=0,
+        label_overlap_px=0,
+        canvas_aspect=1.78,
+        aspect_deviation=0.0,
+        canvas_growth_ratio=1.0,
+    )
+    objectives = ObjectiveVector(0.0, 0.0, 0.0, 0.0)
+    cand = IterationCandidate(
+        layout=layout,
+        layout_params=(("k", "v"),),
+        routing_strategy="gap_fill",
+        score=0.0,
+        metrics=metrics,
+        objectives=objectives,
+    )
+    assert cand.objectives is objectives

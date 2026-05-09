@@ -60,6 +60,7 @@ from zabbix_automap.contracts import (
     SearchResult,
     TopologyTree,
 )
+from zabbix_automap.contracts.pareto import ObjectiveVector
 from zabbix_automap.contracts.scoring import CanvasTarget
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
@@ -212,6 +213,7 @@ class _F4OuterMultiplierStrategy:
             routing_strategy=router_name,
             score=score,
             metrics=metrics,
+            objectives=ObjectiveVector(0.0, 0.0, 0.0, 0.0),
         )
         return SearchResult(
             winner=candidate,
