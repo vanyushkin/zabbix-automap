@@ -69,7 +69,7 @@ class NoSearchStrategy:
         sg = ScoringGeometryBuilder(capabilities).build(result)
         # Single-shot: pass ``baseline=sg`` so iteration_baseline mode
         # scores 1.0 growth (no penalty). target-mode ignores baseline.
-        score, metrics = scorer.score(sg, baseline=sg)
+        score, metrics, _objectives = scorer.score(sg, baseline=sg)
         candidate = IterationCandidate(
             layout=result,
             layout_params=(("strategy", "off"),),

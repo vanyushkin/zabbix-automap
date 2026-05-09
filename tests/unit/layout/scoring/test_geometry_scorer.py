@@ -24,7 +24,7 @@ def test_zero_crossings_zero_score() -> None:
     )
     canvas = CanvasTarget(width=1000, height=1000, aspect_tolerance=0.3)
     scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
-    score, metrics = scorer.score(sg)
+    score, metrics, _ = scorer.score(sg)
     assert metrics.crossings == 0
     assert score == 0.0
 
@@ -40,7 +40,7 @@ def test_one_crossing_adds_w_crossings() -> None:
     canvas = CanvasTarget(width=1000, height=1000, aspect_tolerance=0.3)
     weights = ScoreWeights(crossings=1000.0)
     scorer = GeometryScorer(weights=weights, canvas=canvas)
-    score, metrics = scorer.score(sg)
+    score, metrics, _ = scorer.score(sg)
     assert metrics.crossings == 1
     assert score == 1000.0
 
@@ -67,7 +67,7 @@ def test_canvas_growth_under_budget_no_penalty() -> None:
         canvas_height=1000,
     )
     scorer = GeometryScorer(weights=weights, canvas=canvas)
-    score, _ = scorer.score(sg)
+    score, _, _ = scorer.score(sg)
     assert score == 0.0
 
 
@@ -93,7 +93,7 @@ def test_canvas_growth_over_budget_penalised() -> None:
         canvas_height=1000,
     )
     scorer = GeometryScorer(weights=weights, canvas=canvas)
-    score, _ = scorer.score(sg)
+    score, _, _ = scorer.score(sg)
     assert score == pytest.approx(0.20 * 5000.0, abs=10.0)
 
 
@@ -115,7 +115,7 @@ def test_canvas_growth_above_hard_cap_returns_inf() -> None:
         canvas_height=1000,
     )
     scorer = GeometryScorer(weights=weights, canvas=canvas)
-    score, metrics = scorer.score(sg)
+    score, metrics, _ = scorer.score(sg)
     assert score == math.inf
     assert metrics.over_hard_cap is True
 
@@ -141,7 +141,7 @@ def test_growth_reference_target_penalises_oversized_canvas() -> None:
         canvas_height=2000,  # 8 Mpx² vs 2.07 Mpx² target → growth ~3.86
     )
     scorer = GeometryScorer(weights=weights, canvas=canvas, growth_reference="target")
-    score, metrics = scorer.score(sg)
+    score, metrics, _ = scorer.score(sg)
     assert metrics.over_hard_cap is True
     assert score == math.inf
 
@@ -167,7 +167,7 @@ def test_growth_reference_iteration_baseline_does_not_penalise_target_size() -> 
         canvas=canvas,
         growth_reference="iteration_baseline",
     )
-    score, metrics = scorer.score(sg, baseline=sg)
+    score, metrics, _ = scorer.score(sg, baseline=sg)
     assert metrics.over_hard_cap is False
     # No crossings, no labels; aspect ratio = 2.0, |Δ from 1.78| = 0.22 < 0.3 tol.
     assert score == 0.0
@@ -189,7 +189,7 @@ def test_growth_reference_iteration_baseline_first_iteration_no_penalty() -> Non
         canvas=canvas,
         growth_reference="iteration_baseline",
     )
-    score, metrics = scorer.score(sg, baseline=None)
+    score, metrics, _ = scorer.score(sg, baseline=None)
     assert metrics.over_hard_cap is False
     assert metrics.canvas_growth_ratio == 1.0
     # aspect = 1.667, |Δ| = 0.111 < 0.3 → no aspect penalty either.
@@ -219,6 +219,6 @@ def test_growth_reference_iteration_baseline_subsequent_growth_penalised() -> No
         canvas=canvas,
         growth_reference="iteration_baseline",
     )
-    score, metrics = scorer.score(bloated, baseline=first)
+    score, metrics, _ = scorer.score(bloated, baseline=first)
     assert metrics.over_hard_cap is True
     assert score == math.inf

@@ -125,7 +125,7 @@ def test_geometry_and_svg_scorer_agree_on_pipeline_output() -> None:
     builder, layout = _build_pipeline_layout()
     sg = builder.build(layout)
     scorer = GeometryScorer(weights=ScoreWeights(), canvas=CanvasTarget())
-    _, geom_metrics = scorer.score(sg)
+    _, geom_metrics, _ = scorer.score(sg)
 
     svg = _synthesise_svg(
         sg.polylines,
@@ -184,7 +184,7 @@ def test_geometry_and_svg_scorer_agree_on_synthetic_geometry(
         canvas_height=canvas_h,
     )
     scorer = GeometryScorer(weights=ScoreWeights(), canvas=CanvasTarget())
-    _, geom_metrics = scorer.score(sg)
+    _, geom_metrics, _ = scorer.score(sg)
 
     svg = _synthesise_svg(polylines, canvas_width=canvas_w, canvas_height=canvas_h)
     svg_metrics = extract_metrics_from_svg(svg)

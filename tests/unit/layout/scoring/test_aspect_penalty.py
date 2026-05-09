@@ -48,6 +48,6 @@ def test_aspect_penalty_table(
         canvas_height=canvas_h,
     )
     scorer = GeometryScorer(weights=weights, canvas=canvas)
-    score, metrics = scorer.score(sg)
+    score, metrics, _ = scorer.score(sg)
     assert metrics.aspect_deviation == pytest.approx(expected_deviation, abs=0.005)
     assert score == pytest.approx(expected_score, abs=10.0)
