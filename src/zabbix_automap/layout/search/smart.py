@@ -129,7 +129,7 @@ class SmartSearchStrategy:
                 stop_reason = "plateau"
                 break
             if ctx.should_stop():
-                stop_reason = ctx.stop_reason
+                stop_reason = ctx.stop.stop_reason
                 break
             params, routing_name = self._perturb(best, rng)
             cand = ctx.evaluate(params=params, routing_name=routing_name)

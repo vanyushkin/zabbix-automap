@@ -141,10 +141,10 @@ class StagedSearchStrategy:
         # plateau threshold and skip Stage 2 entirely (the escalation pass
         # is where most crossings improvements happen on lane_track / astar
         # fixtures). Plateau and early_exit semantics still apply to Stage 2.
-        ctx.plateau_enabled = False
+        ctx.stop.plateau_enabled = False
         stage1 = self._stage1(ctx)
-        ctx.plateau_enabled = True
-        ctx.plateau_streak = 0
+        ctx.stop.plateau_enabled = True
+        ctx.stop.plateau_streak = 0
         # Pick top-K layouts (best score first).
         top = sorted(stage1, key=lambda c: c.score)[:_TOP_K]
         # Stage 2: escalate routing for each top-K layout.
@@ -152,9 +152,9 @@ class StagedSearchStrategy:
             if ctx.should_stop():
                 break
             self._stage2_escalate(ctx, layout_cand)
-            if ctx.early_exited:
+            if ctx.stop.early_exited:
                 break
-        stopped: StoppedReason = ctx.stop_reason or "exhausted"
+        stopped: StoppedReason = ctx.stop.stop_reason or "exhausted"
         return _build_result(ctx.history, stopped=stopped)
 
     def _stage1(self, ctx: _SearchContext) -> list[IterationCandidate]:
@@ -204,8 +204,8 @@ class StagedSearchStrategy:
                 return
             cand = ctx.evaluate(params=params, routing_name=routing_name)
             if cand.score <= ctx.budget.early_exit_score:
-                ctx.early_exited = True
-                ctx.stop_reason = "early_exit"
+                ctx.stop.early_exited = True
+                ctx.stop.stop_reason = "early_exit"
                 return
 
 
@@ -231,6 +231,22 @@ def _params_from_tuple(
 
 
 @dataclass
+class _StopState:
+    """Mutable bundle of search-stop state.
+
+    Grouped together so :class:`_SearchContext` stays under the
+    too-many-instance-attributes ceiling and so the four fields can be
+    reasoned about as a single concept (the search has stopped or wants
+    to stop, here is why).
+    """
+
+    early_exited: bool = False
+    stop_reason: StoppedReason | None = None
+    plateau_streak: int = 0
+    plateau_enabled: bool = True
+
+
+@dataclass
 class _SearchContext:
     tree: TopologyTree
     scope: Scope
@@ -241,10 +257,7 @@ class _SearchContext:
     start_time: float
     history: list[IterationCandidate] = field(default_factory=list)
     baseline: ScoringGeometry | None = None
-    early_exited: bool = False
-    stop_reason: StoppedReason | None = None
-    plateau_streak: int = 0
-    plateau_enabled: bool = True
+    stop: _StopState = field(default_factory=_StopState)
     best_score: float = math.inf
     use_cache: bool = True
 
@@ -278,22 +291,25 @@ class _SearchContext:
         self.history.append(cand)
         if score < self.best_score:
             self.best_score = score
-            self.plateau_streak = 0
+            self.stop.plateau_streak = 0
         else:
-            self.plateau_streak += 1
+            self.stop.plateau_streak += 1
         return cand
 
     def should_stop(self) -> bool:
         if len(self.history) >= self.budget.max_iterations:
-            self.stop_reason = "budget"
+            self.stop.stop_reason = "budget"
             return True
-        if self.plateau_enabled and self.plateau_streak >= self.budget.plateau_iterations:
-            self.stop_reason = "plateau"
+        if (
+            self.stop.plateau_enabled
+            and self.stop.plateau_streak >= self.budget.plateau_iterations
+        ):
+            self.stop.stop_reason = "plateau"
             return True
         if self.budget.wall_clock_seconds is not None:
             elapsed = time.monotonic() - self.start_time
             if elapsed > self.budget.wall_clock_seconds:
-                self.stop_reason = "budget"
+                self.stop.stop_reason = "budget"
                 return True
         return False
 
