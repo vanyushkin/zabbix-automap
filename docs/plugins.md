@@ -558,6 +558,103 @@ Mirror `tests/unit/renderers/`. Build a small `RenderPlan` fixture, call
 API calls, etc.). Test `cleanup(marker)` with both matching and non-matching
 items present to verify the audit-safety guarantee.
 
+## 6. `LayoutSearchStrategy`
+
+### What it does
+
+A `LayoutSearchStrategy` explores the layout-parameter space
+(`max_columns`, `lane_strategy`, …) and routing-strategy choices for one
+(scope, variant) pair, scoring each candidate via `GeometryScorer` and
+returning the lowest-scoring `SearchResult`. The pipeline calls one
+strategy per (scope, variant), so different scopes can run different
+strategies and the same topology can be rendered to multiple canvases
+with `variants:` in `per_scope_layout_search`.
+
+### Built-in strategies
+
+- `off` — `NoSearchStrategy`. Single-shot, picks the legacy default
+  layout/routing combo. Fastest. Recommended production default until
+  per-scope canvas defaults are revisited (see
+  `docs/superpowers/notes/iterative-layout-findings.md`).
+- `staged` — `StagedSearchStrategy`. 2-stage deterministic search:
+  enumerate layout candidates with a cheap routing strategy, then
+  escalate routing on the top-K. Same input always yields the same
+  output.
+- `smart` — `SmartSearchStrategy`. Warm-starts from `staged`, then runs
+  a simulated-annealing-lite perturbation pass. Spends more time, may
+  find harder cases. Non-deterministic unless the caller passes a seeded
+  `random.Random`.
+
+### Protocol
+
+```python
+from typing import Literal, Protocol, runtime_checkable
+
+from zabbix_automap.contracts import (
+    RendererCapabilities,
+    SearchBudget,
+    SearchResult,
+    TopologyTree,
+)
+from zabbix_automap.contracts.scoring import CanvasTarget
+from zabbix_automap.layout.scoring import GeometryScorer
+
+Scope = Literal["client", "admin", "unscoped"]
+
+
+@runtime_checkable
+class LayoutSearchStrategy(Protocol):
+    name: str
+
+    def search(
+        self,
+        tree: TopologyTree,
+        *,
+        scope: Scope,
+        capabilities: RendererCapabilities,
+        canvas: CanvasTarget,
+        scorer: GeometryScorer,
+        budget: SearchBudget,
+    ) -> SearchResult: ...
+```
+
+### Where to register
+
+`src/zabbix_automap/layout/search/__init__.py`:
+
+```python
+from zabbix_automap.layout.search.my_strategy import MyStrategy
+
+SEARCHES["my_strategy"] = MyStrategy
+```
+
+Then reference by name from YAML:
+
+```yaml
+output:
+  layout_search:
+    strategy: my_strategy
+```
+
+### How to test
+
+Mirror `tests/unit/layout/search/`. Build a small `TopologyTree`
+fixture, instantiate your strategy, call `strategy.search(tree, ...)`,
+and assert on the returned `SearchResult` (`score`, `layout`,
+`iterations`, `plateau_reached`).
+
+Two general invariants are already covered by the suite:
+
+- `tests/unit/layout/search/test_search_invariants.py` — Hypothesis
+  property test: `smart.score <= staged.score` whenever a strategy
+  warm-starts from staged. If your strategy warm-starts from staged it
+  will be picked up automatically.
+- `tests/unit/layout/search/test_staged_determinism.py` — calling the
+  same strategy twice on the same tree must return byte-identical
+  `SearchResult`s. Required for any deterministic strategy.
+
+See `staged.py` and `smart.py` for reference implementations.
+
 ## Appendix: registry summary
 
 | Plugin | Registry | File |
@@ -567,6 +664,7 @@ items present to verify the audit-safety guarantee.
 | `TopologyRule` | `RULES: dict[str, RuleSpec]` (`RuleSpec` carries both `rule_cls` and `params_cls`) | `src/zabbix_automap/topology/rules/__init__.py` |
 | `MapRenderer` | `RENDERERS` | `src/zabbix_automap/renderers/__init__.py` |
 | `PrimitiveFactory` | `FACTORIES` | `src/zabbix_automap/generator/factories/__init__.py` |
+| `LayoutSearchStrategy` | `SEARCHES` | `src/zabbix_automap/layout/search/__init__.py` |
 
 A `LayoutAlgorithm` Protocol exists at `src/zabbix_automap/layout/base.py` but
 has no central registry yet — `AdaptiveLayoutAlgorithm` is the only built-in.

@@ -62,6 +62,81 @@ Side note: the `gap_fill` per-client fixture shows zero canvas delta because tha
 
 Note on absolute crossing numbers: the experiment runs hermetically (`FakeMonitoringSource` + `CapturingMapRenderer`, no Zabbix backend), so item-prefetch-driven link stamping (e.g. `metric_stamping`) is skipped and a few extras-dependent links don't materialise. Absolute counts therefore differ from `baseline.json`'s SVG-derived numbers (which include those links), but every multiplier comparison holds the inputs constant — the +0 deltas are valid for the F-4 question (does the multiplier change crossings on the same topology?), even though they don't match the production SVG totals one-for-one.
 
+## F-5 — `AdaptiveLayoutAlgorithm.compute()` mutates the input tree
+
+**Hypothesis:** `compute()` writes geometry directly onto the
+`HierarchyNode`s of the tree it receives, so calling it twice on the
+same tree carries state from the first call into the second. Iterative
+search calls `compute()` repeatedly per candidate; without a defensive
+copy the second iteration starts from a polluted tree and produces
+inconsistent scores.
+**Confidence:** Confirmed (Task 27a — adding deepcopy resolved
+intermittent score drift in `_SearchContext.evaluate()`).
+**Reproducer:** Compare `compute(tree)` then `compute(tree)` — second
+result inherits sizes/positions from the first. Covered by the existing
+search-determinism tests once the deepcopy was in place; remove the
+deepcopy locally and the property test fails.
+**Priority:** P1 followup
+**Status:** mitigated — staged/smart `_SearchContext.evaluate()` calls
+`copy.deepcopy(self.tree)` before each `compute()` invocation.
+**Resolution:** TBD — `compute()` should either return a fresh tree or
+reset its mutated state internally so callers don't have to defend.
+Once that lands the deepcopy guard in `_SearchContext.evaluate()` can
+be removed.
+
+## F-6 — `SmartSearchStrategy` uses time-seeded RNG by default
+
+**Hypothesis:** `SmartSearchStrategy` constructs its own
+`random.Random()` if the caller does not pass one, which seeds from the
+clock and breaks reproducibility across runs. Two pipelines built from
+the same config produce different `SearchResult`s.
+**Confidence:** High (code-reading + Task 27a behavior).
+**Reproducer:** Run `Pipeline(cfg).run()` twice with `strategy: smart`;
+compare `RenderPlan.descriptor` element coordinates — they differ.
+**Priority:** P2 followup
+**Status:** documented — caller can pass `rng=random.Random(seed)` to
+`SmartSearchStrategy(...)` for deterministic runs.
+**Resolution:** TBD — derive a default seed from
+`(canvas.width, canvas.height, topology_hash)` so repeated runs of the
+same config produce identical maps without forcing every caller to
+plumb a seed through.
+
+## F-7 — `Pipeline.use_routing_cache` parameter is now a no-op
+
+**Hypothesis:** With routing strategy choice moved into the search
+strategies, `Pipeline.use_routing_cache` (set on construction) no
+longer reaches the routing layer. Tests still pass because the cache is
+opt-in at the strategy layer and defaults to off.
+**Confidence:** Confirmed (Tasks 19+20 grep — flag is read on
+`Pipeline.__init__` and stored, never consulted afterwards).
+**Reproducer:** `tests/unit/test_main_no_cache.py` still exercises the
+`--no-cache` CLI flag → `Pipeline(use_routing_cache=False)` path; the
+flag is plumbed but has no observable effect on routing.
+**Priority:** P2 followup
+**Status:** kept for backward compat — main.py and the no-cache test
+both still set the flag.
+**Resolution:** TBD — either plumb the flag through `_search_for` into
+the routing strategies (each strategy reads `use_cache: bool` from the
+pipeline), or drop the parameter once the CLI catches up. Pick whichever
+matches the policy decision on per-scope cache control.
+
+## F-8 — `adaptive.py:259` `too-many-locals` (R0914)
+
+**Hypothesis:** `_compute_size` accumulated enough local variables
+during the F-1 container-label work that pylint's R0914 threshold
+trips. The method is correct; it's just doing too many independent
+sub-computations in one frame.
+**Confidence:** Confirmed (pylint output post-Task 3).
+**Reproducer:** `.venv/bin/pylint src/zabbix_automap/layout/adaptive.py`
+— flags R0914 at line 259.
+**Priority:** P2 followup
+**Status:** suppressed via global `pyproject.toml` rule (no inline
+suppressions allowed per CLAUDE.md), or pending refactor.
+**Resolution:** TBD — split `_compute_size` into helpers:
+`_leaf_size`, `_container_header_size`, `_packed_children_size`. Each
+helper owns a small subset of the locals; the parent method becomes a
+thin orchestrator.
+
 ## Summary
 
 | Finding | Final Status |
@@ -71,6 +146,10 @@ Note on absolute crossing numbers: the experiment runs hermetically (`FakeMonito
 | F-2 (waypoint metric label bbox) | done — closed by `ScoringGeometryBuilder` |
 | F-3 (routing-cache strategy params) | done |
 | F-4 (`outer_lane_width_px` effect) | rejected — hypothesis disproved on rebaselined data |
+| F-5 (`compute()` tree mutation) | mitigated — P1 followup to remove caller-side deepcopy |
+| F-6 (smart strategy time-seeded RNG) | documented — P2 followup for default seed derivation |
+| F-7 (`use_routing_cache` no-op) | kept for backward compat — P2 followup to plumb or drop |
+| F-8 (`_compute_size` R0914) | pending — P2 refactor into helpers |
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined
