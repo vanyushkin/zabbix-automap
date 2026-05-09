@@ -55,16 +55,26 @@ def _vpn_ip(host: EnrichedHost, tag_key: str = "automap.vpn_ip") -> str:
 
 
 def _vpn_traffic_refs(host: EnrichedHost) -> tuple[ItemRef, ItemRef] | None:
-    field = host.extras.get("vpn_traffic_items")
-    if field is None:
-        return None
-    value = field.value
-    if not isinstance(value, tuple) or len(value) < 2:
-        return None
-    in_ref, out_ref = value[0], value[1]
-    if not isinstance(in_ref, ItemRef) or not isinstance(out_ref, ItemRef):
-        return None
-    return in_ref, out_ref
+    """VPN-iface refs (tun0). Fall back to ``host_traffic_items`` (eth0)
+    when the VPN-specific items aren't resolved (F-20).
+
+    Rationale: F-20 made ``host_metric_stamping`` skip VPN-tagged hosts so
+    the host icon stays clean. If we then leave the VPN link without a
+    metric source, the user loses the throughput entirely. The eth0
+    fallback is meaningful for VPN endpoints because the VPN traffic flows
+    through eth0 anyway — the number is correct, just one layer down.
+    """
+    for key in ("vpn_traffic_items", "host_traffic_items"):
+        field = host.extras.get(key)
+        if field is None:
+            continue
+        value = field.value
+        if not isinstance(value, tuple) or len(value) < 2:
+            continue
+        in_ref, out_ref = value[0], value[1]
+        if isinstance(in_ref, ItemRef) and isinstance(out_ref, ItemRef):
+            return in_ref, out_ref
+    return None
 
 
 class VpnLocalnetLinksRule:

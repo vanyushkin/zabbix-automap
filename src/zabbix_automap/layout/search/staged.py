@@ -35,6 +35,7 @@ from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
 from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
 from zabbix_automap.layout.search.base import Scope
+from zabbix_automap.routing._label_relocate import relocate_overlapping_labels
 from zabbix_automap.routing.astar import AStarRoutingStrategy
 from zabbix_automap.routing.base import EdgeRouter
 from zabbix_automap.routing.gap_fill import GapFillStrategy
@@ -442,6 +443,11 @@ class _SearchContext:
         result: LayoutResult = layout_algo.compute(self.tree, capabilities=self.capabilities)
         router = _make_router(routing_name, params=params, use_cache=self.use_cache)
         result = router.route(result)
+        # F-21: post-routing label-relocation pass — if two routed
+        # waypoints' labels overlap, insert a 3-waypoint shelf to move
+        # one of them perpendicular to the trajectory. No-op if every
+        # label is already clear.
+        result = relocate_overlapping_labels(result, self.capabilities)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
         score, metrics = self.scorer.score(sg, baseline=self.baseline)
         if self.baseline is None:

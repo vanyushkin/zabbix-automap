@@ -34,7 +34,9 @@ class ScoringGeometry:
 
     `canvas_width` / `canvas_height` are the LayoutResult.canvas dimensions
     (post-routing). `polylines` are the routed link paths in absolute
-    coordinates.
+    coordinates. ``container_rects`` (F-19) are the full rectangles of
+    every non-root container — used to penalise links that cross
+    unrelated containers' borders or pass through their title bands.
     """
 
     icon_rects: tuple[Geometry, ...]
@@ -42,6 +44,7 @@ class ScoringGeometry:
     polylines: tuple[tuple[tuple[int, int], ...], ...]
     canvas_width: int
     canvas_height: int
+    container_rects: tuple[Geometry, ...] = ()
 
     @property
     def area(self) -> int:
@@ -90,6 +93,18 @@ class ScoreWeights:
     # adjacent-cell parallel runs still register as overlap).
     edge_overlap_angle_tol_deg: float = 5.0
     edge_overlap_dist_tol_px: float = 4.0
+    # F-19: per-pixel cost of a link crossing a container's title-band
+    # rectangle. Container titles are short text rendered in the band at
+    # the top of every container; lines crossing the title obscure it.
+    # Mirror of ``label_overlap`` with kind="container_label" enabled
+    # (those labels were previously excluded from the link×label test).
+    container_label_overlap: float = 4.0
+    # F-19: penalty per link segment that crosses a container's border
+    # rectangle (entry or exit side). Segments going from a parent
+    # container to one of its own children are exempt — they legitimately
+    # need to enter the child container. Counts unrelated containers'
+    # borders only, which is the visual noise the user wants to reduce.
+    container_border_cross: float = 600.0
 
 
 @dataclass(frozen=True)
@@ -115,4 +130,6 @@ class Metrics:
     aspect_deviation: float
     canvas_growth_ratio: float
     edge_overlap_px: int = 0
+    container_label_overlap_px: int = 0
+    container_border_crossings: int = 0
     over_hard_cap: bool = False

@@ -127,8 +127,24 @@ class RenderPolicy:
     ) -> LinkVisual:
         rule = self._find_link_rule(link, source, target)
         ctx = self._link_context(link, source, target)
+        # F-20 dedup: routed segments inherit the parent link's
+        # ``applied_rules`` (so the matcher still fires on the parent rule
+        # and we get the right line style), but the label and metric must
+        # render only on the label-bearing waypoint element. Otherwise
+        # ``vpn_localnet_dashed`` paints "VPN" on every segment of a
+        # routed chain (2 for lane_track, N+1 for astar) — visible to
+        # the user as duplicated VPN labels along a single dashed link.
+        is_routed_segment = "edge_router" in link.applied_rules
 
         if rule is not None:
+            if is_routed_segment:
+                return LinkVisual(
+                    label_text="",
+                    style=rule.visual.style,
+                    in_metric=None,
+                    out_metric=None,
+                    metric_template="",
+                )
             label_text = link.label_override or render_label(rule.visual.label_template, ctx)
             return LinkVisual(
                 label_text=label_text,

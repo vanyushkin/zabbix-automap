@@ -57,6 +57,14 @@ class GeometryScorer:
             angle_tol_deg=self.weights.edge_overlap_angle_tol_deg,
             dist_tol_px=self.weights.edge_overlap_dist_tol_px,
         )
+        # F-19: container-label-on-polyline overlap (lines crossing the
+        # title-band rectangle of any non-root container).
+        container_lbl_ov = _container_label_polyline_overlap(sg.label_rects, sg.polylines)
+        # F-19: count link segments that traverse an unrelated container's
+        # body. "Unrelated" = neither segment endpoint is inside the
+        # container, so the segment passes straight through visually
+        # without legitimate purpose.
+        container_borders = _container_border_crossings(sg.polylines, sg.container_rects)
         target = self.canvas.aspect_ratio
         ratio = sg.aspect
         deviation = max(0.0, abs(ratio - target) - self.canvas.aspect_tolerance)
@@ -76,6 +84,8 @@ class GeometryScorer:
                 aspect_deviation=deviation,
                 canvas_growth_ratio=growth,
                 edge_overlap_px=edge_ov,
+                container_label_overlap_px=container_lbl_ov,
+                container_border_crossings=container_borders,
                 over_hard_cap=True,
             )
             return math.inf, metrics
@@ -86,6 +96,8 @@ class GeometryScorer:
             + self.weights.aspect_penalty * deviation
             + self.weights.canvas_growth * growth_over_budget
             + self.weights.edge_overlap * edge_ov
+            + self.weights.container_label_overlap * container_lbl_ov
+            + self.weights.container_border_cross * container_borders
         )
         metrics = Metrics(
             crossings=crossings,
@@ -94,6 +106,8 @@ class GeometryScorer:
             aspect_deviation=deviation,
             canvas_growth_ratio=growth,
             edge_overlap_px=edge_ov,
+            container_label_overlap_px=container_lbl_ov,
+            container_border_crossings=container_borders,
             over_hard_cap=False,
         )
         return score, metrics
@@ -264,6 +278,58 @@ def _segment_intersects_rect(
     if max(s[0], t[0]) < x_min or min(s[0], t[0]) > x_max:
         return False
     return not (max(s[1], t[1]) < y_min or min(s[1], t[1]) > y_max)
+
+
+def _container_label_polyline_overlap(
+    labels: tuple[LabelBox, ...],
+    polys: tuple[tuple[tuple[int, int], ...], ...],
+) -> int:
+    """F-19: pixel² overlap of routed segments crossing container titles.
+
+    Mirrors the existing host_label/link_label × polyline test in
+    ``_label_overlap`` but specifically targets ``container_label`` boxes
+    (which the legacy code excludes). Lines crossing a container's title
+    band visually obscure the title, hurting readability.
+    """
+    total = 0
+    for label in labels:
+        if label.kind != "container_label":
+            continue
+        for poly in polys:
+            for s, t in zip(poly, poly[1:], strict=False):
+                if _segment_intersects_rect(s, t, label.rect):
+                    total += _segment_in_rect_pixels(s, t, label.rect)
+    return total
+
+
+def _container_border_crossings(
+    polys: tuple[tuple[tuple[int, int], ...], ...],
+    container_rects: tuple[Geometry, ...],
+) -> int:
+    """F-19: count segments that pass straight through an unrelated container.
+
+    A segment "crosses" a container when it intersects the container's
+    rectangle but neither of its endpoints is inside that rectangle —
+    i.e. the segment enters one side and exits the other. Segments that
+    end inside the container (host inside the container talking outwards,
+    or vice versa) are exempt: they have a legitimate reason to touch
+    the border.
+    """
+    if not container_rects:
+        return 0
+    count = 0
+    for poly in polys:
+        for s, t in zip(poly, poly[1:], strict=False):
+            for rect in container_rects:
+                if _point_in_rect(s, rect) or _point_in_rect(t, rect):
+                    continue
+                if _segment_intersects_rect(s, t, rect):
+                    count += 1
+    return count
+
+
+def _point_in_rect(p: tuple[int, int], rect: Geometry) -> bool:
+    return rect.x <= p[0] <= rect.x + rect.width and rect.y <= p[1] <= rect.y + rect.height
 
 
 def _segment_in_rect_pixels(

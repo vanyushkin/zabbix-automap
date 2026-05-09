@@ -28,6 +28,11 @@ class HostMetricStampingParams(BaseModel):
     """YAML-configurable knobs."""
 
     extras_key: str = "host_traffic_items"
+    # F-20: hosts whose traffic is already represented on a VPN link should
+    # NOT have the same metric duplicated onto the host icon. When this tag
+    # is present on the host, host_metric_stamping skips the host so the
+    # VPN link is the single source of truth for that host's throughput.
+    skip_when_tag_present: str = "automap.vpn_localnet"
 
 
 def _refs_pair(host: EnrichedHost, extras_key: str) -> tuple[ItemRef, ItemRef] | None:
@@ -74,6 +79,14 @@ class HostMetricStampingRule:
                 continue
             host = host_by_id.get(link.source_id)
             if host is None:
+                continue
+            # F-20: VPN-tagged hosts have their throughput represented on the
+            # ``vpn_localnet_links``-created VPN link. Stamping host_traffic_items
+            # onto the same host's icon would duplicate the speed (host icon +
+            # VPN waypoint), and visually crowd dedicated_server clusters where
+            # adjacent host icons end up with overlapping metric labels. Skip
+            # the host here so the VPN link is the only place the speed shows.
+            if cfg.skip_when_tag_present and cfg.skip_when_tag_present in host.raw.tags:
                 continue
             pair = _refs_pair(host, cfg.extras_key)
             if pair is None:
