@@ -6,6 +6,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from zabbix_automap.contracts import (
+    GeometryHint,
     HierarchyNode,
     NodeMetadata,
     NodeType,
@@ -30,7 +31,7 @@ def _node(
     nid: str,
     *,
     kind: str | None = None,
-    hint: str | None = None,
+    hint: GeometryHint | None = None,
     node_type: NodeType = NodeType.HOST,
 ) -> HierarchyNode:
     return HierarchyNode(

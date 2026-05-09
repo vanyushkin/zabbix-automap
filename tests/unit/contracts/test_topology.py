@@ -134,7 +134,8 @@ class TestGeometryHint:
         assert meta.geometry_hint is None
 
     def test_geometry_hint_accepts_documented_values(self) -> None:
-        for value in ("bottom", "edge", "center"):
+        """Verify that each of the four documented GeometryHint values can be set."""
+        for value in ("bottom", "left-edge", "right-edge", "right"):
             meta = NodeMetadata(geometry_hint=value)
             assert meta.geometry_hint == value
 
