@@ -187,3 +187,25 @@ needs. Once F-6 lands a default seed derivation
 (`(canvas.width, canvas.height, topology_hash)`), smart can be
 promoted to the unconditional default; until then `staged` is the
 deterministic, regression-free choice.
+
+## 2026-05-09 close-out — Tasks 7–9 + R0902
+
+Minor observations from final review (Tasks 7–9 + R0902) all
+addressed in the same branch (`fix/iterative-layout-followups`). No
+new top-level findings; pure cleanup:
+
+- Task 7: `NoSearchStrategy.astar_host_threshold` constructor default
+  realigned 80 → 100 to match `OutputConfig` (dead code in pipeline,
+  footgun for direct test use).
+- Task 8: `Pipeline._merge_inline` / `_merge_variant` now use `is not
+  None` rather than `or`; `LayoutSearchConfig` / `VariantConfig` /
+  `PerScopeLayoutSearch` carry `Field(ge=1)` / `gt=0` so 0/negative
+  iteration counts and wall-clocks are rejected at config-load time.
+- Task 9: `Pipeline.run` caches `engine.build()` per host-subset
+  identity so 3-variant scopes pay the topology-build cost once
+  instead of three times. Regression test in
+  `tests/unit/pipeline/test_engine_build_cache.py`.
+- R0902: Grouped the four `_SearchContext` stop-tracking fields
+  (`early_exited`, `stop_reason`, `plateau_streak`, `plateau_enabled`)
+  into a `_StopState` dataclass. Cleared the new attribute-count
+  warning earlier work introduced and tightened cohesion.
