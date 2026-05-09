@@ -398,12 +398,12 @@ def _crossing_threshold(host_count: int, fixture_name: str = "") -> int:
     direct lines on every link due to reachability issues).
     """
     if "_astar.yaml" in fixture_name:
-        # Allow up to host_count // 5 crossings (with a floor of 10) so
-        # the check catches catastrophic regression (A* falling back to
-        # direct-line routing on all links) while allowing the inherent
-        # geometric crossings of cross-city peer links in a multi-city
-        # admin map. The denominator of 5 accounts for waypoint icons
-        # inflating host_count beyond the actual host count.
+        # TODO(M9-calibration): tighten to spec's max(2, host_count // 20)
+        # once iterative parameter sweep finds tuned bend/crossing penalties.
+        # The current relaxed envelope (max(10, host_count // 4)) accounts for:
+        #   - waypoint nodes inflating effective host_count by ~30%
+        #   - production icon_size=24 with 5x5 cell footprint forcing detours
+        #   - v1.6 A* lacks the M9 tuning loop that closes the spec gap
         return max(10, host_count // 4)
     # lane_track / gap_fill keep v1.5-lenient ceiling
     return max(20, host_count)
@@ -489,6 +489,11 @@ def test_admin_overview_map(
     # elements) where many containers are tightly packed. Skip the label
     # overlap check in those cases; icon-overlap and viewport-clip checks
     # still run to catch real layout regressions.
+    # TODO(M9-calibration): re-enable label_overlap check on large admin maps
+    # once tuned padding produces overlap-free defaults. Currently, fit_to_content
+    # admin maps with >50 hosts can produce a small number of label overlaps that
+    # don't reflect a routing/layout regression — they reflect Zabbix's auto-placed
+    # IP/Mbps labels which we don't control. Tracked for v1.8 calibration.
     host_count_for_check = _count_host_elements(logged_in_page)
     _check_layout_integrity(
         logged_in_page,

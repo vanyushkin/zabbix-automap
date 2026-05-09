@@ -434,6 +434,68 @@ def test_layout_no_overlap_among_leaves(root: HierarchyNode) -> None:
             assert not _rects_overlap(a.geometry, b.geometry), (a.id, b.id)
 
 
+def test_spread_for_lanes_uses_all_descendants_for_canvas_extent() -> None:
+    """When _spread_for_lanes shifts container descendants rightward, the
+    canvas width should reflect the rightmost descendant, not just direct
+    children of root.
+
+    Regression: previously _spread_for_lanes computed extent from
+    root.children only, understating the rightmost cell when nested
+    container layouts had been spread.
+    """
+    hosts = [
+        HierarchyNode(
+            id=f"h{i}",
+            label=f"H{i}",
+            node_type=NodeType.HOST,
+            metadata=NodeMetadata(kind="host", applied_rules=[]),
+        )
+        for i in range(5)
+    ]
+    container = HierarchyNode(
+        id="c1",
+        label="Cluster",
+        node_type=NodeType.CONTAINER,
+        children=hosts,
+        metadata=NodeMetadata(kind="container", applied_rules=[]),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[container],
+        metadata=NodeMetadata(kind="container", applied_rules=[]),
+    )
+    tree = TopologyTree(root=root, links=[])
+    caps = RendererCapabilities(
+        supports_nested_maps=False,
+        supports_link_labels=True,
+        supports_macros_in_labels=True,
+        max_elements_per_map=None,
+        supports_dynamic_metrics=False,
+        supports_explicit_layout=True,
+    )
+
+    layout = AdaptiveLayoutAlgorithm(
+        lane_strategy="reserved",
+        canvas_strategy="fit_to_content",
+    )
+    result = layout.compute(tree, caps)
+
+    def rightmost(n: HierarchyNode) -> int:
+        if n.geometry is None:
+            return 0
+        own = n.geometry.x + n.geometry.width
+        child_max = max((rightmost(c) for c in n.children), default=0)
+        return max(own, child_max)
+
+    expected_min_width = rightmost(root)
+    assert result.canvas.width >= expected_min_width, (
+        f"canvas width {result.canvas.width} < rightmost descendant {expected_min_width}; "
+        "spread_for_lanes lost a descendant"
+    )
+
+
 @settings(max_examples=15, deadline=None)
 @given(_container_strategy(depth=3))
 def test_layout_children_inside_parent(root: HierarchyNode) -> None:

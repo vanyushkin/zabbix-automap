@@ -568,3 +568,70 @@ def test_astar_route_no_links_passthrough() -> None:
     result = s.route(layout)
     assert result.tree is layout.tree
     assert result.tree.links == []
+
+
+# ---------------------------------------------------------------------------
+# _icon_edge_cell — boundary-cell selection (Task 11 / v1.6 coverage gap)
+# ---------------------------------------------------------------------------
+
+from zabbix_automap.routing.astar import _icon_edge_cell  # noqa: E402
+
+
+def test_icon_edge_cell_horizontal_right() -> None:
+    """When target is to the right of source, edge picks right side of source icon."""
+    # src icon at (40, 80) size 24×24; target center at cell (41, 13) — far right
+    src_g = Geometry(x=40, y=80, width=24, height=24)
+    # target center cell: (240+12)//6 = 42, (80+12)//6 = 15
+    tgt_cx = (240 + 12) // 6  # 42 — to the right of src center (52//6 = 8)
+    tgt_cy = (80 + 12) // 6  # 15
+    edge = _icon_edge_cell(src_g, tgt_cx, tgt_cy, cs=6)
+    # Right edge of source icon: (40+24)//6 = 10
+    assert edge[0] >= (40 + 24) // 6, f"expected right-side cell, got col={edge[0]}"
+    # Vertical centre of source: (80+12)//6 = 15
+    assert 13 <= edge[1] <= 16, f"expected centre row near 15, got row={edge[1]}"
+
+
+def test_icon_edge_cell_horizontal_left() -> None:
+    """When target is to the left, edge picks left side of source icon."""
+    # src icon at (240, 80); target is far left at (40, 80)
+    src_g = Geometry(x=240, y=80, width=24, height=24)
+    tgt_cx = (40 + 12) // 6  # 8 — left of src center (252//6 = 42)
+    tgt_cy = (80 + 12) // 6  # 15
+    edge = _icon_edge_cell(src_g, tgt_cx, tgt_cy, cs=6)
+    # Left edge of source icon: 240//6 = 40 (or max(0, 40-1) = 39)
+    assert edge[0] <= 240 // 6, f"expected left-side cell, got col={edge[0]}"
+
+
+def test_icon_edge_cell_vertical_down() -> None:
+    """When target is below, edge picks bottom side of source."""
+    src_g = Geometry(x=40, y=80, width=24, height=24)
+    tgt_cx = (40 + 12) // 6  # same column
+    tgt_cy = (200 + 12) // 6  # 35 — well below src center (92//6 = 15)
+    edge = _icon_edge_cell(src_g, tgt_cx, tgt_cy, cs=6)
+    # Bottom edge: (80+24)//6 = 17
+    assert edge[1] >= (80 + 24) // 6, f"expected bottom-side cell, got row={edge[1]}"
+
+
+def test_icon_edge_cell_vertical_up() -> None:
+    """When target is above, edge picks top side of source."""
+    src_g = Geometry(x=40, y=200, width=24, height=24)
+    tgt_cx = (40 + 12) // 6  # same column
+    tgt_cy = (80 + 12) // 6  # 15 — above src center (212//6 = 35)
+    edge = _icon_edge_cell(src_g, tgt_cx, tgt_cy, cs=6)
+    # Top edge: max(0, 200//6 - 1) = max(0, 33 - 1) = 32
+    assert edge[1] <= 200 // 6, f"expected top-side cell, got row={edge[1]}"
+
+
+def test_icon_edge_cell_diagonal_uses_dominant_axis() -> None:
+    """For diagonal target, the edge is on the side of the larger axis component."""
+    src_g = Geometry(x=40, y=80, width=24, height=24)
+    # Target far right (dx large) but only slightly down (dy small) — horizontal dominates
+    # src center cell: (40+12)//6=8, (80+12)//6=15
+    # tgt center: (240+12)//6=42, (120+12)//6=22 → dx=34 > dy=7 → horizontal dominant
+    tgt_cx = (240 + 12) // 6  # 42
+    tgt_cy = (120 + 12) // 6  # 22
+    edge = _icon_edge_cell(src_g, tgt_cx, tgt_cy, cs=6)
+    # Right edge expected: (40+24)//6 = 10
+    assert edge[0] >= (40 + 24) // 6, (
+        f"expected right-side (horizontal dominant) cell, got col={edge[0]}"
+    )
