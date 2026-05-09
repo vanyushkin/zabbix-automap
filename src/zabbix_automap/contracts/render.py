@@ -92,6 +92,11 @@ class RendererCapabilities:
     label_below_icon_px: int = 64
     # Px reserved at the top of a container shape for its title label.
     container_label_px: int = 20
+    # Header band height per container — Zabbix sysmap renders the container
+    # title in a fixed band above the inner content. Folded into ``inner_h``
+    # so the rectangle is tall enough to host the label without overlapping
+    # children.
+    container_label_height_px: int = 24
 
 
 @dataclass(frozen=True)

@@ -1,5 +1,6 @@
 # tests/unit/layout/test_container_label_sizing.py
 """F-1 reproducer: container header label must factor into container width."""
+
 from __future__ import annotations
 
 from zabbix_automap.contracts import (
@@ -37,24 +38,24 @@ def test_long_container_label_widens_container() -> None:
         id="host-1",
         label="h1",
         node_type=NodeType.HOST,
-        children=(),
+        children=[],
         metadata=NodeMetadata(),
     )
     container = HierarchyNode(
         id="city-1",
         label=long_label,
         node_type=NodeType.CONTAINER,
-        children=(host,),
+        children=[host],
         metadata=NodeMetadata(),
     )
     root = HierarchyNode(
         id="root",
         label="root",
         node_type=NodeType.CONTAINER,
-        children=(container,),
+        children=[container],
         metadata=NodeMetadata(),
     )
-    tree = TopologyTree(root=root, links=())
+    tree = TopologyTree(root=root, links=[])
     caps = _caps()
 
     layout = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content")

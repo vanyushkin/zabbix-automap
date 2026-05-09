@@ -17,8 +17,8 @@ Living log; updated as the implementation surfaces issues. Each entry: ID, hypot
 **Confidence:** Low (code-reading)
 **Reproducer:** `tests/unit/layout/test_container_label_sizing.py::test_long_container_label_widens_container`
 **Priority:** P0
-**Status:** pending
-**Resolution:** TBD
+**Status:** done
+**Resolution:** container_label_w/h folded into _compute_size; new RendererCapabilities.container_label_height_px=24.
 
 ## F-2 — Waypoint metric labels lack bbox in LayoutResult
 

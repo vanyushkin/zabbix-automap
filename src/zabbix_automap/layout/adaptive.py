@@ -336,12 +336,18 @@ class AdaptiveLayoutAlgorithm:
         offset_for_left_edge = left_w + padding if left_edge else 0
         offset_for_right_edge = right_edge_w + padding if right_edge else 0
         offset_for_right = right_w + padding if right else 0
+        # F-1: container header label sizing — the title band sits on top of
+        # the inner content, so the rectangle must be at least as wide as the
+        # rendered label text and tall enough to host the band itself.
+        container_label_w = len(node.label) * self._caps.font_char_px
+        container_label_h = self._caps.container_label_height_px
         inner_w = max(
             reg_w + offset_for_left_edge + offset_for_right + offset_for_right_edge,
             gw_w,
+            container_label_w,
             self._min_container_width - 2 * padding,
         )
-        inner_h = max(reg_h, left_h, right_h, right_edge_h)
+        inner_h = max(reg_h, left_h, right_h, right_edge_h, container_label_h)
         if gateways:
             inner_h += padding + gw_h + self._caps.label_below_icon_px
         inner_h = max(inner_h, self._min_container_height - 2 * padding)
