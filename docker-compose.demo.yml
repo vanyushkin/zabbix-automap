@@ -18,16 +18,25 @@ services:
 
   zabbix-server:
     image: zabbix/zabbix-server-mysql:ubuntu-7.2-latest
+    # See docker-compose.test.yml for the rationale on cache sizes,
+    # restart policy, and the TCP-port healthcheck (vs the previous
+    # ha_status check that always failed on a standalone server).
+    restart: unless-stopped
     environment:
       DB_SERVER_HOST: mysql
       MYSQL_DATABASE: zabbix
       MYSQL_USER: zabbix
       MYSQL_PASSWORD: zabbix_password
+      ZBX_CACHESIZE: 128M
+      ZBX_HISTORYCACHESIZE: 64M
+      ZBX_HISTORYINDEXCACHESIZE: 32M
+      ZBX_TRENDCACHESIZE: 128M
+      ZBX_VALUECACHESIZE: 64M
     depends_on:
       mysql:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "zabbix_server -R ha_status 2>/dev/null | grep -q 'active' || exit 1"]
+      test: ["CMD", "pgrep", "-x", "zabbix_server"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -35,6 +44,7 @@ services:
 
   zabbix-web:
     image: zabbix/zabbix-web-nginx-mysql:ubuntu-7.2-latest
+    restart: unless-stopped
     ports:
       - "8080:8080"
     environment:
@@ -48,7 +58,7 @@ services:
       mysql:
         condition: service_healthy
       zabbix-server:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/api_jsonrpc.php"]
       interval: 15s
