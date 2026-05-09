@@ -68,9 +68,9 @@ def test_fit_to_content_canvas_equals_root_geometry() -> None:
     result = layout.compute(tree, _capabilities())
     # fit_to_content sets canvas = content dimensions, scale = 1.0
     assert result.scale == 1.0
-    assert tree.root.geometry is not None
-    assert result.canvas.width == tree.root.geometry.width
-    assert result.canvas.height == tree.root.geometry.height
+    assert result.tree.root.geometry is not None
+    assert result.canvas.width == result.tree.root.geometry.width
+    assert result.canvas.height == result.tree.root.geometry.height
 
 
 def test_fit_to_content_grows_canvas_with_content() -> None:
@@ -104,13 +104,15 @@ def test_fit_to_content_and_fit_to_screen_both_populate_geometry() -> None:
 
         return _walk(tree.root)
 
-    tree_content = _two_node_tree()
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree_content, caps)
-    assert _all_have_geometry(tree_content)
+    result_content = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
+        _two_node_tree(), caps
+    )
+    assert _all_have_geometry(result_content.tree)
 
-    tree_screen = _two_node_tree()
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_screen").compute(tree_screen, caps)
-    assert _all_have_geometry(tree_screen)
+    result_screen = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_screen").compute(
+        _two_node_tree(), caps
+    )
+    assert _all_have_geometry(result_screen.tree)
 
 
 def test_fit_to_content_with_reserved_lanes_grows_to_include_outer_band() -> None:

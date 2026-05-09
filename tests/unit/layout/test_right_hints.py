@@ -27,6 +27,18 @@ def _city_with_children(*children: HierarchyNode) -> TopologyTree:
     return TopologyTree(root=root)
 
 
+def _find(root: HierarchyNode, nid: str) -> HierarchyNode:
+    """Find a node by id in the result tree (compute() returns a fresh clone)."""
+    if root.id == nid:
+        return root
+    for c in root.children:
+        try:
+            return _find(c, nid)
+        except KeyError:
+            continue
+    raise KeyError(nid)
+
+
 def test_right_edge_node_lays_at_right_of_parent() -> None:
     wan = HierarchyNode(
         id="internet:Moscow:wan",
@@ -36,14 +48,16 @@ def test_right_edge_node_lays_at_right_of_parent() -> None:
     )
     middle = HierarchyNode(id="hyp", label="hyp", node_type=NodeType.HOST)
     tree = _city_with_children(middle, wan)
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
+    result = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
 
-    city = tree.root.children[0]
-    assert wan.geometry is not None
-    assert middle.geometry is not None
-    assert city.geometry is not None
-    assert wan.geometry.x + wan.geometry.width > middle.geometry.x + middle.geometry.width
-    assert wan.geometry.x + wan.geometry.width <= city.geometry.x + city.geometry.width
+    out_city = result.tree.root.children[0]
+    out_wan = _find(result.tree.root, "internet:Moscow:wan")
+    out_middle = _find(result.tree.root, "hyp")
+    assert out_wan.geometry is not None
+    assert out_middle.geometry is not None
+    assert out_city.geometry is not None
+    assert out_wan.geometry.x + out_wan.geometry.width > out_middle.geometry.x + out_middle.geometry.width
+    assert out_wan.geometry.x + out_wan.geometry.width <= out_city.geometry.x + out_city.geometry.width
 
 
 def test_right_node_sits_to_the_left_of_right_edge_node() -> None:
@@ -61,13 +75,16 @@ def test_right_node_sits_to_the_left_of_right_edge_node() -> None:
     )
     middle = HierarchyNode(id="hyp", label="hyp", node_type=NodeType.HOST)
     tree = _city_with_children(middle, router, wan)
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
+    result = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
 
-    assert router.geometry is not None
-    assert wan.geometry is not None
-    assert middle.geometry is not None
-    assert middle.geometry.x + middle.geometry.width <= router.geometry.x
-    assert router.geometry.x + router.geometry.width <= wan.geometry.x
+    out_router = _find(result.tree.root, "host:1")
+    out_wan = _find(result.tree.root, "internet:Moscow:wan")
+    out_middle = _find(result.tree.root, "hyp")
+    assert out_router.geometry is not None
+    assert out_wan.geometry is not None
+    assert out_middle.geometry is not None
+    assert out_middle.geometry.x + out_middle.geometry.width <= out_router.geometry.x
+    assert out_router.geometry.x + out_router.geometry.width <= out_wan.geometry.x
 
 
 def test_right_hint_alone_uses_rightmost_column() -> None:
@@ -79,8 +96,10 @@ def test_right_hint_alone_uses_rightmost_column() -> None:
     )
     middle = HierarchyNode(id="hyp", label="hyp", node_type=NodeType.HOST)
     tree = _city_with_children(middle, router)
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
+    result = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
 
-    assert router.geometry is not None
-    assert middle.geometry is not None
-    assert router.geometry.x > middle.geometry.x
+    out_router = _find(result.tree.root, "host:1")
+    out_middle = _find(result.tree.root, "hyp")
+    assert out_router.geometry is not None
+    assert out_middle.geometry is not None
+    assert out_router.geometry.x > out_middle.geometry.x

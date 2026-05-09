@@ -37,15 +37,15 @@ def test_dense_strategy_does_not_write_lanes() -> None:
 def test_reserved_strategy_writes_lanes_present_marker() -> None:
     algo = AdaptiveLayoutAlgorithm(lane_strategy="reserved")
     tree = _simple_tree()
-    algo.compute(tree, _CAPS)
-    assert tree.root.metadata.extra.get("lanes_present") == "true"
+    result = algo.compute(tree, _CAPS)
+    assert result.tree.root.metadata.extra.get("lanes_present") == "true"
 
 
 def test_reserved_strategy_lane_grid_attribute_is_lanegrid_instance() -> None:
     algo = AdaptiveLayoutAlgorithm(lane_strategy="reserved")
     tree = _simple_tree()
-    algo.compute(tree, _CAPS)
-    assert isinstance(tree.root.metadata.lane_grid, LaneGrid)
+    result = algo.compute(tree, _CAPS)
+    assert isinstance(result.tree.root.metadata.lane_grid, LaneGrid)
 
 
 def test_reserved_strategy_widens_canvas_vs_dense() -> None:
@@ -62,7 +62,7 @@ def test_reserved_strategy_widens_canvas_vs_dense() -> None:
 def test_reserved_grid_has_at_least_one_col_lane_for_two_columns() -> None:
     algo = AdaptiveLayoutAlgorithm(lane_strategy="reserved")
     tree = _simple_tree()
-    algo.compute(tree, _CAPS)
-    grid = tree.root.metadata.lane_grid
+    result = algo.compute(tree, _CAPS)
+    grid = result.tree.root.metadata.lane_grid
     assert grid is not None
     assert len(grid.cols) >= 1

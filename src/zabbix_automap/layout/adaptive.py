@@ -7,6 +7,7 @@ canvas without overlap; falls back to 24 px and emits a warning on overflow.
 
 from __future__ import annotations
 
+import copy
 import logging
 import math
 from dataclasses import dataclass
@@ -148,6 +149,12 @@ class AdaptiveLayoutAlgorithm:
         return self._padding_by_depth[idx]
 
     def compute(self, tree: TopologyTree, capabilities: RendererCapabilities) -> LayoutResult:
+        # Iterative callers (StagedSearchStrategy, SmartSearchStrategy) re-use the
+        # same TopologyTree across many compute() invocations. Earlier in-place
+        # mutation accumulated stale geometry + lane reservations between calls.
+        # Deep-copying at entry guarantees compute() is referentially transparent
+        # over the input tree (F-5).
+        tree = copy.deepcopy(tree)
         self._caps = capabilities
         self._leaf_cell_cache.clear()
         if self._canvas_strategy == "fit_to_content":

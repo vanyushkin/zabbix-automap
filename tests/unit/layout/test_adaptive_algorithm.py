@@ -63,33 +63,41 @@ def test_name_attribute_is_adaptive() -> None:
     assert AdaptiveLayoutAlgorithm().name == "adaptive"
 
 
+def _by_id(root: HierarchyNode, node_id: str) -> HierarchyNode:
+    """Find a node by id in the result tree (compute() returns a fresh clone)."""
+    for n in _walk(root):
+        if n.id == node_id:
+            return n
+    raise AssertionError(f"node {node_id} not found in result tree")
+
+
 def test_empty_tree_returns_layout_result_with_geometry_on_root() -> None:
     tree = TopologyTree(root=HierarchyNode(id="root", label="root", node_type=NodeType.CONTAINER))
     result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
     assert isinstance(result, LayoutResult)
-    assert result.tree is tree
-    assert tree.root.geometry is not None
+    assert result.tree.root.geometry is not None
     # Empty container still has positive (min) dimensions.
-    assert tree.root.geometry.width > 0
-    assert tree.root.geometry.height > 0
+    assert result.tree.root.geometry.width > 0
+    assert result.tree.root.geometry.height > 0
 
 
 def test_single_host_gets_geometry() -> None:
     host = _host("h:1", "server-01")
     tree = TopologyTree(root=_container("root", "Root", [_container("c", "C", [host])]))
     result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
-    assert host.geometry is not None
+    out_host = _by_id(result.tree.root, "h:1")
+    assert out_host.geometry is not None
     assert result.icon_size > 0
-    assert host.geometry.width == result.icon_size
-    assert host.geometry.height == result.icon_size
+    assert out_host.geometry.width == result.icon_size
+    assert out_host.geometry.height == result.icon_size
 
 
 def test_every_node_gets_geometry_assigned() -> None:
     hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(5)]
     russia = _container("c:russia", "Russia", hosts)
     tree = TopologyTree(root=_container("root", "Root", [russia]))
-    AdaptiveLayoutAlgorithm().compute(tree, _caps())
-    for node in _walk(tree.root):
+    result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    for node in _walk(result.tree.root):
         assert node.geometry is not None, f"{node.id} missing geometry"
 
 
@@ -127,9 +135,10 @@ def test_no_overlap_among_sibling_host_geometries() -> None:
     hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(8)]
     russia = _container("c:russia", "Russia", hosts)
     tree = TopologyTree(root=_container("root", "Root", [russia]))
-    AdaptiveLayoutAlgorithm().compute(tree, _caps())
-    for i, a in enumerate(hosts):
-        for b in hosts[i + 1 :]:
+    result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    out_hosts = [_by_id(result.tree.root, h.id) for h in hosts]
+    for i, a in enumerate(out_hosts):
+        for b in out_hosts[i + 1 :]:
             assert a.geometry is not None
             assert b.geometry is not None
             overlap_x = (
@@ -149,14 +158,16 @@ def test_children_within_parent_bounds() -> None:
     hosts = [_host(f"h:{i}", f"server-{i:02d}") for i in range(6)]
     russia = _container("c:russia", "Russia", hosts)
     tree = TopologyTree(root=_container("root", "Root", [russia]))
-    AdaptiveLayoutAlgorithm().compute(tree, _caps())
-    assert russia.geometry is not None
+    result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    out_russia = _by_id(result.tree.root, "c:russia")
+    assert out_russia.geometry is not None
     for h in hosts:
-        assert h.geometry is not None
-        assert h.geometry.x >= russia.geometry.x
-        assert h.geometry.y >= russia.geometry.y
-        assert h.geometry.x + h.geometry.width <= russia.geometry.x + russia.geometry.width
-        assert h.geometry.y + h.geometry.height <= russia.geometry.y + russia.geometry.height
+        out_h = _by_id(result.tree.root, h.id)
+        assert out_h.geometry is not None
+        assert out_h.geometry.x >= out_russia.geometry.x
+        assert out_h.geometry.y >= out_russia.geometry.y
+        assert out_h.geometry.x + out_h.geometry.width <= out_russia.geometry.x + out_russia.geometry.width
+        assert out_h.geometry.y + out_h.geometry.height <= out_russia.geometry.y + out_russia.geometry.height
 
 
 def test_fit_to_content_canvas_matches_root_dimensions() -> None:
@@ -165,9 +176,9 @@ def test_fit_to_content_canvas_matches_root_dimensions() -> None:
     tree = TopologyTree(root=_container("root", "Root", [russia]))
     result = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _caps())
     assert result.scale == 1.0
-    assert tree.root.geometry is not None
-    assert result.canvas.width == tree.root.geometry.width
-    assert result.canvas.height == tree.root.geometry.height
+    assert result.tree.root.geometry is not None
+    assert result.canvas.width == result.tree.root.geometry.width
+    assert result.canvas.height == result.tree.root.geometry.height
 
 
 def test_gateway_placed_below_regular_siblings() -> None:
@@ -175,10 +186,12 @@ def test_gateway_placed_below_regular_siblings() -> None:
     gw = _gateway("h:gw", "router-01")
     russia = _container("c:russia", "Russia", [web, gw])
     tree = TopologyTree(root=_container("root", "Root", [russia]))
-    AdaptiveLayoutAlgorithm().compute(tree, _caps())
-    assert web.geometry is not None
-    assert gw.geometry is not None
-    assert gw.geometry.y > web.geometry.y
+    result = AdaptiveLayoutAlgorithm().compute(tree, _caps())
+    out_web = _by_id(result.tree.root, "h:web")
+    out_gw = _by_id(result.tree.root, "h:gw")
+    assert out_web.geometry is not None
+    assert out_gw.geometry is not None
+    assert out_gw.geometry.y > out_web.geometry.y
 
 
 def test_reference_node_sized_as_leaf() -> None:
@@ -191,11 +204,13 @@ def test_reference_node_sized_as_leaf() -> None:
     host = HierarchyNode(id="host:1", label="h1", node_type=NodeType.HOST)
     root = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[host, ref])
     tree = TopologyTree(root=root)
-    AdaptiveLayoutAlgorithm(host_size=48).compute(tree, _caps())
-    assert host.geometry is not None and ref.geometry is not None
+    result = AdaptiveLayoutAlgorithm(host_size=48).compute(tree, _caps())
+    out_host = _by_id(result.tree.root, "host:1")
+    out_ref = _by_id(result.tree.root, "ref:host:1@root")
+    assert out_host.geometry is not None and out_ref.geometry is not None
     # Both leaves end up at the same height — reference is no longer puffed
     # up to min_container_height.
-    assert host.geometry.height == ref.geometry.height
+    assert out_host.geometry.height == out_ref.geometry.height
 
 
 def test_short_row_does_not_inherit_tall_row_height() -> None:
@@ -217,11 +232,13 @@ def test_short_row_does_not_inherit_tall_row_height() -> None:
     layout = AdaptiveLayoutAlgorithm(
         host_size=48, padding=20, max_columns=2, canvas_strategy="fit_to_content"
     )
-    layout.compute(tree, _caps())
-    assert deep.geometry is not None and root.geometry is not None
+    result = layout.compute(tree, _caps())
+    out_deep = _by_id(result.tree.root, "deep")
+    out_root = result.tree.root
+    assert out_deep.geometry is not None and out_root.geometry is not None
     # Worst-case (global-max) envelope: 2 rows, both inflated to deep.height.
-    worst_case = 2 * deep.geometry.height + 3 * 20
-    assert root.geometry.height < worst_case
+    worst_case = 2 * out_deep.geometry.height + 3 * 20
+    assert out_root.geometry.height < worst_case
 
 
 def test_leaf_cell_width_called_once_per_icon_size_in_fixed_canvas() -> None:
@@ -266,12 +283,15 @@ def test_padding_by_depth_outer_padding_larger_than_inner() -> None:
     layout = AdaptiveLayoutAlgorithm(
         padding_by_depth=[40, 16], host_size=24, canvas_strategy="fit_to_content"
     )
-    layout.compute(tree, _caps())
-    assert block_a.geometry is not None and root.geometry is not None
-    assert inner1.geometry is not None
+    result = layout.compute(tree, _caps())
+    out_block_a = _by_id(result.tree.root, "a")
+    out_root = result.tree.root
+    out_inner1 = _by_id(result.tree.root, "i1")
+    assert out_block_a.geometry is not None and out_root.geometry is not None
+    assert out_inner1.geometry is not None
     # Root (depth 0) uses padding 40; block_a (depth 1) uses padding 16.
-    gap_root_to_block = block_a.geometry.x - root.geometry.x
-    gap_block_to_inner = inner1.geometry.x - block_a.geometry.x
+    gap_root_to_block = out_block_a.geometry.x - out_root.geometry.x
+    gap_block_to_inner = out_inner1.geometry.x - out_block_a.geometry.x
     assert gap_root_to_block > gap_block_to_inner
 
 
@@ -286,8 +306,9 @@ def test_padding_by_depth_clamps_for_deeper_levels() -> None:
     layout = AdaptiveLayoutAlgorithm(
         padding_by_depth=[40, 30], host_size=24, canvas_strategy="fit_to_content"
     )
-    layout.compute(tree, _caps())
-    assert leaf.geometry is not None
+    result = layout.compute(tree, _caps())
+    out_leaf = _by_id(result.tree.root, "l")
+    assert out_leaf.geometry is not None
 
 
 def test_doubling_font_char_px_doubles_label_width() -> None:
@@ -309,9 +330,9 @@ def test_doubling_font_char_px_doubles_label_width() -> None:
         supports_explicit_layout=True,
         font_char_px=5,
     )
-    layout.compute(TopologyTree(root=root), capabilities=caps_5)
-    assert root.geometry is not None
-    w_5 = root.geometry.width
+    result_5 = layout.compute(TopologyTree(root=root), capabilities=caps_5)
+    assert result_5.tree.root.geometry is not None
+    w_5 = result_5.tree.root.geometry.width
 
     leaf2 = HierarchyNode(id="l", label=long_label, node_type=NodeType.HOST)
     root2 = HierarchyNode(id="root", label="r", node_type=NodeType.CONTAINER, children=[leaf2])
@@ -324,9 +345,9 @@ def test_doubling_font_char_px_doubles_label_width() -> None:
         supports_explicit_layout=True,
         font_char_px=10,
     )
-    layout.compute(TopologyTree(root=root2), capabilities=caps_10)
-    assert root2.geometry is not None
-    w_10 = root2.geometry.width
+    result_10 = layout.compute(TopologyTree(root=root2), capabilities=caps_10)
+    assert result_10.tree.root.geometry is not None
+    w_10 = result_10.tree.root.geometry.width
 
     assert w_10 > w_5
 
@@ -348,9 +369,13 @@ def test_node_with_hint_bottom_placed_below_regular_children() -> None:
         children=[regular, edge],
     )
     tree = TopologyTree(root=root)
-    AdaptiveLayoutAlgorithm(host_size=48, canvas_strategy="fit_to_content").compute(tree, _caps())
-    assert regular.geometry is not None and edge.geometry is not None
-    assert edge.geometry.y > regular.geometry.y
+    result = AdaptiveLayoutAlgorithm(host_size=48, canvas_strategy="fit_to_content").compute(
+        tree, _caps()
+    )
+    out_regular = _by_id(result.tree.root, "r1")
+    out_edge = _by_id(result.tree.root, "e1")
+    assert out_regular.geometry is not None and out_edge.geometry is not None
+    assert out_edge.geometry.y > out_regular.geometry.y
 
 
 # --- Hypothesis property tests for nested-container layout ----------------
@@ -426,8 +451,11 @@ def test_layout_no_overlap_among_leaves(root: HierarchyNode) -> None:
     """No two leaf geometries overlap, regardless of nesting structure."""
     _renumber_ids(root)
     layout = AdaptiveLayoutAlgorithm(host_size=24, canvas_strategy="fit_to_content")
-    layout.compute(TopologyTree(root=root), _caps())
-    leaves = [n for n in _walk_all(root) if n.node_type == NodeType.HOST and n.geometry is not None]
+    result = layout.compute(TopologyTree(root=root), _caps())
+    leaves = [
+        n for n in _walk_all(result.tree.root)
+        if n.node_type == NodeType.HOST and n.geometry is not None
+    ]
     for i, a in enumerate(leaves):
         for b in leaves[i + 1 :]:
             assert a.geometry is not None and b.geometry is not None
@@ -489,7 +517,7 @@ def test_spread_for_lanes_uses_all_descendants_for_canvas_extent() -> None:
         child_max = max((rightmost(c) for c in n.children), default=0)
         return max(own, child_max)
 
-    expected_min_width = rightmost(root)
+    expected_min_width = rightmost(result.tree.root)
     assert result.canvas.width >= expected_min_width, (
         f"canvas width {result.canvas.width} < rightmost descendant {expected_min_width}; "
         "spread_for_lanes lost a descendant"
@@ -502,7 +530,7 @@ def test_layout_children_inside_parent(root: HierarchyNode) -> None:
     """Every child's geometry rectangle fits inside its parent's geometry."""
     _renumber_ids(root)
     layout = AdaptiveLayoutAlgorithm(host_size=24, canvas_strategy="fit_to_content")
-    layout.compute(TopologyTree(root=root), _caps())
+    result = layout.compute(TopologyTree(root=root), _caps())
 
     def _check(parent: HierarchyNode) -> None:
         if parent.geometry is None:
@@ -521,4 +549,4 @@ def test_layout_children_inside_parent(root: HierarchyNode) -> None:
             )
             _check(child)
 
-    _check(root)
+    _check(result.tree.root)

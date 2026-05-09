@@ -41,6 +41,18 @@ def _node(
     )
 
 
+def _find(root: HierarchyNode, nid: str) -> HierarchyNode:
+    """Find a node by id in the result tree (compute() returns a fresh clone)."""
+    if root.id == nid:
+        return root
+    for c in root.children:
+        try:
+            return _find(c, nid)
+        except KeyError:
+            continue
+    raise KeyError(nid)
+
+
 def test_left_edge_child_sits_left_of_other_children() -> None:
     edge = _node("edge", hint="left-edge", node_type=NodeType.INTERNET)
     h1 = _node("h1")
@@ -58,14 +70,17 @@ def test_left_edge_child_sits_left_of_other_children() -> None:
         node_type=NodeType.CONTAINER,
         children=[parent],
     )
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
+    result = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
         TopologyTree(root=root, links=[]), capabilities=_caps()
     )
-    assert edge.geometry is not None
-    assert h1.geometry is not None
-    assert h2.geometry is not None
-    assert edge.geometry.x < h1.geometry.x
-    assert edge.geometry.x < h2.geometry.x
+    out_edge = _find(result.tree.root, "edge")
+    out_h1 = _find(result.tree.root, "h1")
+    out_h2 = _find(result.tree.root, "h2")
+    assert out_edge.geometry is not None
+    assert out_h1.geometry is not None
+    assert out_h2.geometry is not None
+    assert out_edge.geometry.x < out_h1.geometry.x
+    assert out_edge.geometry.x < out_h2.geometry.x
 
 
 def test_left_edge_child_with_no_other_regular_children_lays_out() -> None:
@@ -83,10 +98,11 @@ def test_left_edge_child_with_no_other_regular_children_lays_out() -> None:
         node_type=NodeType.CONTAINER,
         children=[parent],
     )
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
+    result = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
         TopologyTree(root=root, links=[]), capabilities=_caps()
     )
-    assert edge.geometry is not None
+    out_edge = _find(result.tree.root, "edge")
+    assert out_edge.geometry is not None
 
 
 def test_no_overlap_between_left_edge_and_regular_children() -> None:
@@ -104,14 +120,16 @@ def test_no_overlap_between_left_edge_and_regular_children() -> None:
         node_type=NodeType.CONTAINER,
         children=[parent],
     )
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
+    result = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
         TopologyTree(root=root, links=[]), capabilities=_caps()
     )
-    assert edge.geometry is not None
-    assert h1.geometry is not None
+    out_edge = _find(result.tree.root, "edge")
+    out_h1 = _find(result.tree.root, "h1")
+    assert out_edge.geometry is not None
+    assert out_h1.geometry is not None
     # No overlap — edge ends before h1 starts (or vice versa).
-    edge_right = edge.geometry.x + edge.geometry.width
-    h1_left = h1.geometry.x
+    edge_right = out_edge.geometry.x + out_edge.geometry.width
+    h1_left = out_h1.geometry.x
     assert edge_right <= h1_left
 
 
@@ -135,9 +153,11 @@ def test_property_left_edge_x_strictly_less_than_regular_x(n_left: int, n_regula
         node_type=NodeType.CONTAINER,
         children=[parent],
     )
-    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
+    result = AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
         TopologyTree(root=root, links=[]), capabilities=_caps()
     )
-    edge_max_x = max(e.geometry.x for e in edges if e.geometry is not None)
-    reg_min_x = min(r.geometry.x for r in regs if r.geometry is not None)
+    out_edges = [_find(result.tree.root, e.id) for e in edges]
+    out_regs = [_find(result.tree.root, r.id) for r in regs]
+    edge_max_x = max(e.geometry.x for e in out_edges if e.geometry is not None)
+    reg_min_x = min(r.geometry.x for r in out_regs if r.geometry is not None)
     assert edge_max_x < reg_min_x
