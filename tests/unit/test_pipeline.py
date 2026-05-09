@@ -14,15 +14,18 @@ import pytest
 from zabbix_utils.exceptions import APIRequestError
 
 from tests.fixtures.monitoring import build_facts
+from tests.unit._pipeline_helpers import (
+    build_app_config as _build_app_config,
+)
+from tests.unit._pipeline_helpers import (
+    server as _server,
+)
 from zabbix_automap.config.app import (
     AppConfig,
     OutputConfig,
-    RendererConfig,
     RulesConfig,
-    SourceConfig,
     TopologyRuleConfig,
 )
-from zabbix_automap.config.enrichment import EnrichmentConfig
 from zabbix_automap.contracts import (
     EnrichedHost,
     HierarchyNode,
@@ -38,90 +41,6 @@ from zabbix_automap.routing.astar import AStarRoutingStrategy
 from zabbix_automap.routing.gap_fill import GapFillStrategy
 from zabbix_automap.routing.lane_track import LaneTrackStrategy
 from zabbix_automap.sources._testing import FakeMonitoringSource
-
-# ── helpers ───────────────────────────────────────────────────────────────
-
-
-def _all_rules_config() -> RulesConfig:
-    """Return RulesConfig with every registered rule enabled at default params."""
-    return RulesConfig(
-        rules=[
-            TopologyRuleConfig(rule="initial_placement"),
-            TopologyRuleConfig(rule="hypervisor.subnet_subblocks"),
-            TopologyRuleConfig(rule="router.inner_placement"),
-            TopologyRuleConfig(rule="internet.clouds"),
-            TopologyRuleConfig(rule="internet.peer_links"),
-            TopologyRuleConfig(rule="router.outer_connectivity"),
-            TopologyRuleConfig(rule="localnet.placement"),
-            TopologyRuleConfig(rule="router.subnet_references"),
-        ]
-    )
-
-
-def _enrichment_config_via_inventory() -> EnrichmentConfig:
-    """Resolve location/city/role/segment/clients/networks from inventory fields.
-
-    Hosts in tests carry inventory keys: ``site_country`` (location),
-    ``site_city`` (city), ``site_rack`` (role), ``segment``, ``clients``
-    (CSV multi), ``networks`` (CSV list).
-    """
-    return EnrichmentConfig.model_validate(
-        {
-            "resolvers": {
-                "location": {
-                    "sources": [{"type": "inventory_field", "field": "site_country"}],
-                },
-                "city": {
-                    "sources": [{"type": "inventory_field", "field": "site_city"}],
-                },
-                "role": {
-                    "sources": [{"type": "inventory_field", "field": "site_rack"}],
-                },
-                "segment": {
-                    "sources": [{"type": "inventory_field", "field": "segment"}],
-                },
-                "clients": {
-                    "sources": [{"type": "inventory_field", "field": "clients", "format": "csv"}],
-                    "multi": True,
-                },
-                "networks": {
-                    "sources": [{"type": "inventory_field", "field": "networks", "format": "csv"}],
-                },
-            },
-        }
-    )
-
-
-def _build_app_config(
-    *,
-    output: OutputConfig | None = None,
-    rules: RulesConfig | None = None,
-    enrichment: EnrichmentConfig | None = None,
-) -> AppConfig:
-    from zabbix_automap.config.app import ZabbixSourceConfig
-
-    return AppConfig(
-        source=SourceConfig(
-            type="zabbix",
-            zabbix=ZabbixSourceConfig(url="http://fake/api"),
-        ),
-        renderer=RendererConfig(type="zabbix_sysmap"),
-        enrichment=enrichment or _enrichment_config_via_inventory(),
-        topology=rules or _all_rules_config(),
-        output=output or OutputConfig(),
-    )
-
-
-def _server(host_id: str, *, city: str, clients: str = "") -> RawHostFacts:
-    inv = {
-        "site_country": "Russia",
-        "site_city": city,
-        "site_rack": "server",
-    }
-    if clients:
-        inv["clients"] = clients
-    return build_facts(host_id=host_id, technical_name=f"srv-{host_id}", inventory=inv)
-
 
 # ── tests ─────────────────────────────────────────────────────────────────
 

@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+from unittest.mock import patch
+
 import pytest
 
+from tests.unit.routing.conftest import make_empty_bitmap, make_walled_bitmap
 from zabbix_automap.contracts import (
     Geometry,
     HierarchyNode,
@@ -15,7 +19,7 @@ from zabbix_automap.contracts import (
     TopologyTree,
 )
 from zabbix_automap.routing import ROUTERS
-from zabbix_automap.routing.astar import AStarRoutingStrategy
+from zabbix_automap.routing.astar import AStarRoutingStrategy, _icon_edge_cell
 from zabbix_automap.routing.base import EdgeRouter
 
 
@@ -80,8 +84,6 @@ def test_astar_constructor_overrides() -> None:
 # ---------------------------------------------------------------------------
 # _astar_path — shortest-path tests (Task 3)
 # ---------------------------------------------------------------------------
-
-from tests.unit.routing.conftest import make_empty_bitmap, make_walled_bitmap  # noqa: E402
 
 
 def test_astar_shortest_path_no_obstacles_horizontal() -> None:
@@ -183,7 +185,7 @@ def test_astar_routes_around_icon_obstacle() -> None:
     polyline = s._astar_path(bm, (1, 6), (10, 6))
     assert polyline is not None
     obstacle_cells = {(cx, cy) for cx in range(5, 8) for cy in range(5, 8)}
-    assert not (set(polyline) & obstacle_cells)
+    assert not set(polyline) & obstacle_cells
 
 
 def test_astar_routes_around_dead_zone() -> None:
@@ -195,7 +197,7 @@ def test_astar_routes_around_dead_zone() -> None:
     polyline = s._astar_path(bm, (1, 10), (10, 10))
     assert polyline is not None
     dead_zone_cells = {(cx, cy) for cx in range(5, 8) for cy in range(8, 12)}
-    assert not (set(polyline) & dead_zone_cells)
+    assert not set(polyline) & dead_zone_cells
 
 
 def test_astar_avoids_soft_obstacle_when_penalty_high() -> None:
@@ -576,8 +578,6 @@ def test_astar_route_no_links_passthrough() -> None:
 # _icon_edge_cell — boundary-cell selection (Task 11 / v1.6 coverage gap)
 # ---------------------------------------------------------------------------
 
-from zabbix_automap.routing.astar import _icon_edge_cell  # noqa: E402
-
 
 def test_icon_edge_cell_horizontal_right() -> None:
     """When target is to the right of source, edge picks right side of source icon."""
@@ -642,9 +642,6 @@ def test_icon_edge_cell_diagonal_uses_dominant_axis() -> None:
 # ---------------------------------------------------------------------------
 # route() — polyline cache (Task 10)
 # ---------------------------------------------------------------------------
-
-from pathlib import Path  # noqa: E402
-from unittest.mock import patch  # noqa: E402
 
 
 def _bend_layout() -> LayoutResult:
