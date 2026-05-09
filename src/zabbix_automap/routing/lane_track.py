@@ -35,7 +35,12 @@ class LaneTrackStrategy:
     name: str = "lane_track"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
-        """Replace each labeled link with two waypoints aligned to the nearest reserved row lane."""
+        """Replace each labeled link with two waypoints aligned to the nearest reserved row lane.
+
+        Unlabeled links pass through untouched. If no free label slot is found
+        on the row lane between source and target, the link also passes through
+        with a warning — per the Protocol fallback contract.
+        """
         tree = layout.tree
         root_grid = tree.root.metadata.lane_grid
         if root_grid is None:
@@ -79,16 +84,15 @@ class LaneTrackStrategy:
                 label_h=label_h,
             )
             if wp_a_x is None:
-                # Fallback: original behavior (waypoint at src_cx)
-                wp_a_x = src_cx
                 logger.warning(
-                    "lane_track: no free label slot for %s→%s on row y=%d; "
-                    "falling back to lane line at x=%d",
+                    "lane_track: no free label slot for %s->%s on row y=%d; "
+                    "skipping link (downstream renderer draws straight line)",
                     link.source_id,
                     link.target_id,
                     row_lane_y,
-                    wp_a_x,
                 )
+                new_links.append(link)
+                continue
 
             wp_a = make_waypoint(
                 wp_id=f"wp:{link.source_id}:{link.target_id}:a",
