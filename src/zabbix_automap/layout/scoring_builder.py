@@ -1,0 +1,113 @@
+"""Materialise scoring geometry from LayoutResult.
+
+Walks the tree, computes label bounding rects from RendererCapabilities
+font metrics, and emits a ScoringGeometry the GeometryScorer can read.
+Closes finding F-2 by giving the scorer access to label rects that are
+not part of LayoutResult.
+"""
+
+from __future__ import annotations
+
+from zabbix_automap.contracts import (
+    Geometry,
+    HierarchyNode,
+    LayoutResult,
+    NodeType,
+    RendererCapabilities,
+)
+from zabbix_automap.contracts.scoring import LabelBox, ScoringGeometry
+
+_LEAF_TYPES = frozenset(
+    {
+        NodeType.HOST,
+        NodeType.GATEWAY,
+        NodeType.INTERNET,
+        NodeType.LOCALNET,
+        NodeType.REFERENCE,
+    }
+)
+
+
+class ScoringGeometryBuilder:
+    def __init__(self, caps: RendererCapabilities) -> None:
+        self._caps = caps
+
+    def build(self, layout: LayoutResult) -> ScoringGeometry:
+        icons: list[Geometry] = []
+        labels: list[LabelBox] = []
+        self._walk(layout.tree.root, icons, labels)
+        polylines = self._extract_polylines(layout)
+        return ScoringGeometry(
+            icon_rects=tuple(icons),
+            label_rects=tuple(labels),
+            polylines=polylines,
+            canvas_width=layout.canvas.width,
+            canvas_height=layout.canvas.height,
+        )
+
+    def _walk(
+        self,
+        node: HierarchyNode,
+        icons: list[Geometry],
+        labels: list[LabelBox],
+    ) -> None:
+        if node.geometry is None:
+            return
+        if node.node_type in _LEAF_TYPES:
+            icons.append(node.geometry)
+            labels.append(self._host_label(node))
+        elif node.node_type == NodeType.CONTAINER and node.id != "root":
+            labels.append(self._container_label(node))
+        for child in node.children:
+            self._walk(child, icons, labels)
+
+    def _host_label(self, node: HierarchyNode) -> LabelBox:
+        assert node.geometry is not None
+        lines = node.label.split("\n")
+        w = max(len(line) * self._caps.font_char_px for line in lines)
+        # Label sits below the icon; height = full label band.
+        rect = Geometry(
+            x=node.geometry.x + (node.geometry.width - w) // 2,
+            y=node.geometry.y + node.geometry.height,
+            width=w,
+            height=self._caps.label_below_icon_px,
+        )
+        return LabelBox(rect=rect, kind="host_label", owner_id=node.id)
+
+    def _container_label(self, node: HierarchyNode) -> LabelBox:
+        assert node.geometry is not None
+        w = len(node.label) * self._caps.font_char_px
+        rect = Geometry(
+            x=node.geometry.x,
+            y=node.geometry.y,
+            width=w,
+            height=self._caps.container_label_px,
+        )
+        return LabelBox(rect=rect, kind="container_label", owner_id=node.id)
+
+    def _extract_polylines(
+        self,
+        layout: LayoutResult,
+    ) -> tuple[tuple[tuple[int, int], ...], ...]:
+        polys: list[tuple[tuple[int, int], ...]] = []
+        # Look up node geometry by id once
+        coords: dict[str, tuple[int, int]] = {}
+
+        def _collect(n: HierarchyNode) -> None:
+            if n.geometry is not None:
+                coords[n.id] = (
+                    n.geometry.x + n.geometry.width // 2,
+                    n.geometry.y + n.geometry.height // 2,
+                )
+            for c in n.children:
+                _collect(c)
+
+        _collect(layout.tree.root)
+
+        for link in layout.tree.links:
+            src = coords.get(link.source_id)
+            tgt = coords.get(link.target_id)
+            if src is None or tgt is None:
+                continue
+            polys.append((src, tgt))
+        return tuple(polys)
