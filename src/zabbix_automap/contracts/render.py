@@ -87,9 +87,20 @@ class RendererCapabilities:
     # by ~20%, causing horizontal label overlap once 4-line metric labels
     # widened typical hostnames (vm-mos-00-00 + IP) past the 60 px estimate.
     font_char_px: int = 6
-    # Px reserved below a leaf icon for its label text. 64 covers the new
+    # Px reserved below a HOST icon for its label text. 64 covers the new
     # 4-line host labels (name, IP, ↑Mbps, ↓Mbps) without crowding siblings.
     label_below_icon_px: int = 64
+    # F-22: per-type dead zone below non-host leaf icons. Gateways carry
+    # 2-line labels (name + IP), clouds typically have a single-line
+    # label ("Internet" or subnet name), reference nodes match gateway
+    # density. Smaller margin avoids unnecessary whitespace in the layout
+    # while keeping enough breathing room for the actual rendered text.
+    # Per-type lookup keyed by NodeType.value; defaults applied when a
+    # type is missing. Mirrors ``label_below_icon_px`` semantically but
+    # gives non-host leaves a more proportional padding.
+    label_below_gateway_px: int = 40
+    label_below_cloud_px: int = 24
+    label_below_reference_px: int = 24
     # Header band height per container — Zabbix sysmap renders the container
     # title in a fixed band above the inner content. Folded into ``inner_h``
     # by the layout so the rectangle is tall enough to host the label without

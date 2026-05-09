@@ -538,6 +538,11 @@ class Pipeline:
             canvas_growth=search_cfg.weights.canvas_growth,
             canvas_growth_budget=search_cfg.weights.canvas_growth_budget,
             canvas_hard_cap=search_cfg.weights.canvas_hard_cap,
+            edge_overlap=search_cfg.weights.edge_overlap,
+            edge_overlap_angle_tol_deg=search_cfg.weights.edge_overlap_angle_tol_deg,
+            edge_overlap_dist_tol_px=search_cfg.weights.edge_overlap_dist_tol_px,
+            container_label_overlap=search_cfg.weights.container_label_overlap,
+            container_border_cross=search_cfg.weights.container_border_cross,
         )
         growth_ref: GrowthReference = "target" if scope == "client" else "iteration_baseline"
         scorer = GeometryScorer(

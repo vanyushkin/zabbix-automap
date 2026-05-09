@@ -40,14 +40,26 @@ class WeightsConfig(BaseModel):
     All terms feed into a single scalar score; tune relative magnitudes
     to bias the search toward fewer crossings, tighter labels, or a
     closer aspect-ratio match.
+
+    **Defaults must match** :class:`zabbix_automap.contracts.scoring.ScoreWeights`
+    field-by-field. Two parallel definitions (config dataclass vs runtime
+    dataclass) mean a single drift produces a "the YAML default did
+    nothing" footgun — F-24 caught exactly this on the F-16 ``edge_overlap``
+    rebalance. ``Pipeline._build_search_args`` constructs ``ScoreWeights``
+    from this config, so every field must round-trip.
     """
 
-    crossings: float = 1000.0
+    crossings: float = 200.0
     label_overlap: float = 1.0
     aspect_penalty: float = 4000.0
     canvas_growth: float = 5000.0
     canvas_growth_budget: float = 0.30
     canvas_hard_cap: float = 0.60
+    edge_overlap: float = 50.0
+    edge_overlap_angle_tol_deg: float = 5.0
+    edge_overlap_dist_tol_px: float = 4.0
+    container_label_overlap: float = 4.0
+    container_border_cross: float = 600.0
 
 
 class LayoutSearchConfig(BaseModel):

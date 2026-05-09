@@ -28,6 +28,24 @@ _LEAF_TYPES = frozenset(
 )
 
 
+def _label_band_for(node_type: NodeType, caps: RendererCapabilities) -> int:
+    """F-22: pick the dead-zone height per leaf type.
+
+    HOST is the densest (4-line label band) so it gets the full
+    ``label_below_icon_px``. Gateways carry name + IP (2 lines) so 40 px
+    is enough. Cloud-style icons (INTERNET, LOCALNET) and reference
+    nodes carry a single-line label so 24 px clears the text without
+    inflating the surrounding cell.
+    """
+    if node_type == NodeType.HOST:
+        return caps.label_below_icon_px
+    if node_type == NodeType.GATEWAY:
+        return caps.label_below_gateway_px
+    if node_type in (NodeType.INTERNET, NodeType.LOCALNET):
+        return caps.label_below_cloud_px
+    return caps.label_below_reference_px
+
+
 class ScoringGeometryBuilder:
     def __init__(self, caps: RendererCapabilities) -> None:
         self._caps = caps
@@ -73,12 +91,14 @@ class ScoringGeometryBuilder:
         assert node.geometry is not None
         lines = node.label.split("\n")
         w = max(len(line) * self._caps.font_char_px for line in lines)
-        # Label sits below the icon; height = full label band.
+        # F-22: per-leaf-type dead-zone height. Hosts get the full
+        # ``label_below_icon_px`` (4-line host labels); gateways /
+        # clouds / references get progressively less.
         rect = Geometry(
             x=node.geometry.x + (node.geometry.width - w) // 2,
             y=node.geometry.y + node.geometry.height,
             width=w,
-            height=self._caps.label_below_icon_px,
+            height=_label_band_for(node.node_type, self._caps),
         )
         return LabelBox(rect=rect, kind="host_label", owner_id=node.id)
 
