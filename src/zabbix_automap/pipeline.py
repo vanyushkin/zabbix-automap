@@ -102,7 +102,7 @@ from zabbix_automap.sources.vpn_traffic_items import resolve_vpn_traffic_item_ke
 from zabbix_automap.sources.wan_items import resolve_wan_item_keys
 from zabbix_automap.sources.zabbix import ZabbixMonitoringSource
 from zabbix_automap.topology.declarative import DeclarativeRule, DeclarativeRuleSpec
-from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
+from zabbix_automap.topology.engine import BuildReport, RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
 
 logger = logging.getLogger(__name__)
@@ -580,6 +580,12 @@ class Pipeline:
         errors: list[str] = []
         search_history: list[tuple[str, SearchResult]] = []
 
+        # Cache TopologyEngine.build() results per host-subset identity so
+        # multi-variant scopes (which share host_subset across variants) only
+        # pay the build cost once. Keyed by ``id(host_subset)`` because each
+        # render target carries the same list reference for every variant.
+        build_cache: dict[int, BuildReport] = {}
+
         for label, host_subset, map_name, scope, search_cfg in self._render_targets(enriched):
             compaction = _compaction_for(scope)
             caps = dataclasses.replace(
@@ -590,11 +596,15 @@ class Pipeline:
                 {**self._config.render_policy.model_dump(), "label_compaction": compaction}
             )
             policy = RenderPolicy(scoped_cfg, capabilities=caps)
+            cache_key = id(host_subset)
+            build_report = build_cache.get(cache_key)
+            if build_report is None:
+                build_report = engine.build(host_subset)
+                build_cache[cache_key] = build_report
             self._safe_render(
                 label=label,
-                hosts=host_subset,
+                build_report=build_report,
                 map_name=map_name,
-                engine=engine,
                 scope=scope,
                 search_cfg=search_cfg,
                 capabilities=caps,
@@ -892,9 +902,8 @@ class Pipeline:
         self,
         *,
         label: str,
-        hosts: list[EnrichedHost],
+        build_report: BuildReport,
         map_name: str,
-        engine: TopologyEngine,
         scope: str,
         search_cfg: LayoutSearchConfig,
         capabilities: RendererCapabilities,
@@ -906,8 +915,7 @@ class Pipeline:
     ) -> None:
         try:
             mapped, rule_errors, search_result = self._render_for_subset(
-                hosts,
-                engine=engine,
+                build_report=build_report,
                 scope=scope,
                 search_cfg=search_cfg,
                 capabilities=capabilities,
@@ -926,9 +934,8 @@ class Pipeline:
 
     def _render_for_subset(
         self,
-        hosts: list[EnrichedHost],
         *,
-        engine: TopologyEngine,
+        build_report: BuildReport,
         scope: str,
         search_cfg: LayoutSearchConfig,
         capabilities: RendererCapabilities,
@@ -936,11 +943,10 @@ class Pipeline:
         renderer: MapRenderer,
         map_name: str,
     ) -> tuple[RenderedMap, list[str], SearchResult]:
-        report = engine.build(hosts)
         strategy, scorer, canvas, budget = self._search_for(scope, search_cfg)
         typed_scope = _typed_scope(scope)
         search_result = strategy.search(
-            report.tree,
+            build_report.tree,
             scope=typed_scope,
             capabilities=capabilities,
             canvas=canvas,
@@ -949,5 +955,7 @@ class Pipeline:
         )
         plan = policy.build_plan(search_result.winner.layout, map_name=map_name)
         rendered_map = renderer.render(plan)
-        rule_errors = [f"rule {f.rule_name}: {f.message}" for f in report.rule_failures]
+        rule_errors = [
+            f"rule {f.rule_name}: {f.message}" for f in build_report.rule_failures
+        ]
         return rendered_map, rule_errors, search_result
