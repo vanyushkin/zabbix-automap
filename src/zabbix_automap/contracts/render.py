@@ -97,6 +97,14 @@ class RendererCapabilities:
     # because Zabbix sysmap actually reserves ~24 px for the title band, and
     # 20 left children clipping into the label region on dense maps.
     container_label_px: int = 24
+    # Extra horizontal padding reserved on each side of a host label inside
+    # its grid cell (F-12). The leaf-cell width becomes
+    # ``max(host_size, label_w + 2 * label_horizontal_margin_px)`` so adjacent
+    # labels in the same row never share a hard edge. Necessary because
+    # Zabbix renders glyphs slightly wider than ``len * font_char_px``
+    # predicts (proportional font), and a 0-px theoretical gap can become a
+    # real visual overlap (vm-mos-00-00 vs router-mos-00 in per-client maps).
+    label_horizontal_margin_px: int = 8
 
 
 @dataclass(frozen=True)

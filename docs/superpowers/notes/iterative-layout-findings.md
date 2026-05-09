@@ -274,6 +274,52 @@ horizontal stretching" complaint directly via the aspect-deviation
 gradient. Calibration parity (9/2/0/0) restored under F-13's
 scope-aware growth reference.
 
+## F-12 — `_compute_size` cell packing under-allocates for label-overlap prevention
+
+**Hypothesis:** Per-client maps had `vm-mos-00-00` overlapping
+`router-mos-00` labels by ~16 px horizontally
+(`vm-mos-00-00` x=82.5 w=62.9, `router-mos-00` x=129.2 w=63.6, both at
+y≈173) despite the default 56 px padding between cells. Root cause:
+`_leaf_cell_width = max(host_size, label_w)` left zero theoretical
+breathing room around each label, and Zabbix renders glyphs slightly
+wider than `len * font_char_px` predicts (proportional font), so the
+0-px gap became a real visual overlap. Even when the layout/scorer
+agree on a no-overlap geometry (per F-11/F-13 weight tuning), the
+*rendered* SVG still overlapped because cell packing did not account
+for the rendered-vs-predicted text-width discrepancy.
+**Confidence:** High — symptomatic in
+`test_per_client_maps[chromium-90-baseline]` visual integration.
+Reproduced as a unit-level *strict* test
+(`tests/unit/layout/test_label_packing.py::test_adjacent_host_labels_do_not_overlap_horizontally`)
+asserting a *minimum* horizontal gap of `2 * label_horizontal_margin_px`
+between adjacent same-row labels — fails on pre-F-12 code (with the
+new `label_horizontal_margin_px` capability missing entirely).
+
+Note: the relaxed predicate "gap >= 0" using only `font_char_px` does
+NOT reproduce — the layout and scorer share the same width-prediction
+formula and are internally consistent. The bug surfaces only at the
+Zabbix DOM layer where actual rendered glyph widths exceed the
+prediction by a few pixels. F-12's fix builds in slack at the layout
+layer so the rendered SVG stays clean regardless of the prediction
+error.
+**Reproducer:**
+`tests/unit/layout/test_label_packing.py::test_adjacent_host_labels_do_not_overlap_horizontally`.
+**Priority:** P0 (user-flagged blocker for shipping)
+**Status:** done
+**Resolution:** Added
+`RendererCapabilities.label_horizontal_margin_px: int = 8`.
+`AdaptiveLayoutAlgorithm._leaf_cell_width` now returns
+`max(host_size, label_w + 2 * label_horizontal_margin_px)`. This adds
+16 px of effective horizontal breathing room around each label (8 px
+on each side compounding into a full inter-label gap on top of normal
+inter-cell padding), eliminating edge-overlap regardless of the
+font-width prediction error. Calibration parity confirmed:
+**9 / 2 / 0 / 0** crossings (canvas grows ~3 % to absorb wider cells:
+visual_topology 11283424 → 11586272 px²,
+visual_topology_lane 22052160 → 23125440 px²,
+visual_topology_gap unchanged at 2073600 px² (at the cap),
+visual_topology_astar 29276208 → 31190640 px²).
+
 ## Summary
 
 | Finding | Final Status |
@@ -291,6 +337,7 @@ scope-aware growth reference.
 | F-10 (canvas_growth anchored to first iteration) | done — target-anchored for `fit_to_screen` per F-13; `baseline` parameter reinstated and used for `fit_to_content` scopes |
 | F-11 (scorer weights too lenient) | partially reverted by F-13 — `aspect_penalty=4000.0` kept; `label_overlap` 1.0 retained; `canvas_growth_budget` / `canvas_hard_cap` restored to 0.30 / 0.60 |
 | F-13 (scope-aware `canvas_growth` reference) | done — `GeometryScorer.growth_reference` literal; per-client `'target'`, admin/unscoped `'iteration_baseline'`; calibration parity (9/2/0/0) restored |
+| F-12 (`_compute_size` label-edge overlap) | done — `RendererCapabilities.label_horizontal_margin_px=8`; `_leaf_cell_width = max(host_size, label_w + 2 * margin)`; calibration parity (9/2/0/0) preserved |
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined

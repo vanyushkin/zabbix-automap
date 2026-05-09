@@ -431,7 +431,13 @@ class AdaptiveLayoutAlgorithm:
             return cached
         lines = node.label.split("\n")
         label_w = max(len(line) * self._caps.font_char_px for line in lines)
-        result = max(host_size, label_w)
+        # F-12: pad the label by 2 * label_horizontal_margin_px so adjacent
+        # cells in the same row keep a real inter-label gap. Zabbix's actual
+        # rendered text is slightly wider than `len * font_char_px` predicts
+        # (proportional font), so a 0-px theoretical gap can become a visual
+        # overlap (vm-mos-00-00 vs router-mos-00 in per-client maps).
+        margin = 2 * self._caps.label_horizontal_margin_px
+        result = max(host_size, label_w + margin)
         self._leaf_cell_cache[cache_key] = result
         return result
 

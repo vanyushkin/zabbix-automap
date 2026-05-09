@@ -81,14 +81,10 @@ def test_adjacent_host_labels_do_not_overlap_horizontally() -> None:
     if abs(a.rect.y - b.rect.y) < a.rect.height:
         a_right = a.rect.x + a.rect.width
         b_right = b.rect.x + b.rect.width
-        if a.rect.x < b.rect.x:
-            gap = b.rect.x - a_right
-        else:
-            gap = a.rect.x - b_right
+        gap = b.rect.x - a_right if a.rect.x < b.rect.x else a.rect.x - b_right
         # Require at least 2 * label_horizontal_margin_px between adjacent
         # labels (margin on each side compounds to a full inter-label gap).
         min_gap = 2 * _caps().label_horizontal_margin_px
         assert gap >= min_gap, (
-            f"Labels too close horizontally (gap={gap} < {min_gap}): "
-            f"a={a.rect}, b={b.rect}"
+            f"Labels too close horizontally (gap={gap} < {min_gap}): a={a.rect}, b={b.rect}"
         )
