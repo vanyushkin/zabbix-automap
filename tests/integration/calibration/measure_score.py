@@ -114,9 +114,9 @@ def _label_rects(svg: str) -> list[tuple[int, int, int, int]]:
 
 def _sum_pairwise_overlap(rects: list[tuple[int, int, int, int]]) -> int:
     total = 0
-    for i in range(len(rects)):
-        for j in range(i + 1, len(rects)):
-            total += _rect_overlap(rects[i], rects[j])
+    for i, a in enumerate(rects):
+        for b in rects[i + 1 :]:
+            total += _rect_overlap(a, b)
     return total
 
 
@@ -173,14 +173,14 @@ def _count_pairwise_crossings(polys: list[list[tuple[int, int]]]) -> int:
     """
     segs: list[tuple[int, tuple[int, int], tuple[int, int]]] = []
     for poly_idx, poly in enumerate(polys):
-        for i in range(len(poly) - 1):
-            segs.append((poly_idx, poly[i], poly[i + 1]))
+        for a, b in zip(poly, poly[1:], strict=False):
+            segs.append((poly_idx, a, b))
     count = 0
-    for i in range(len(segs)):
-        for j in range(i + 1, len(segs)):
-            if segs[i][0] == segs[j][0]:
+    for i, seg_a in enumerate(segs):
+        for seg_b in segs[i + 1 :]:
+            if seg_a[0] == seg_b[0]:
                 continue
-            if _segments_cross(segs[i][1], segs[i][2], segs[j][1], segs[j][2]):
+            if _segments_cross(seg_a[1], seg_a[2], seg_b[1], seg_b[2]):
                 count += 1
     return count
 
@@ -204,6 +204,4 @@ def _segments_cross(
     d2 = ccw(b1, b2, a2)
     d3 = ccw(a1, a2, b1)
     d4 = ccw(a1, a2, b2)
-    return ((d1 > 0 and d2 < 0) or (d1 < 0 and d2 > 0)) and (
-        (d3 > 0 and d4 < 0) or (d3 < 0 and d4 > 0)
-    )
+    return ((d2 < 0 < d1) or (d1 < 0 < d2)) and ((d4 < 0 < d3) or (d3 < 0 < d4))
