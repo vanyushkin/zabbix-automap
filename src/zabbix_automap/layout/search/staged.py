@@ -300,10 +300,7 @@ class _SearchContext:
         if len(self.history) >= self.budget.max_iterations:
             self.stop.stop_reason = "budget"
             return True
-        if (
-            self.stop.plateau_enabled
-            and self.stop.plateau_streak >= self.budget.plateau_iterations
-        ):
+        if self.stop.plateau_enabled and self.stop.plateau_streak >= self.budget.plateau_iterations:
             self.stop.stop_reason = "plateau"
             return True
         if self.budget.wall_clock_seconds is not None:

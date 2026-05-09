@@ -488,9 +488,7 @@ class Pipeline:
         """
         return LayoutSearchConfig.model_validate(
             {
-                "strategy": (
-                    variant.strategy if variant.strategy is not None else base.strategy
-                ),
+                "strategy": (variant.strategy if variant.strategy is not None else base.strategy),
                 "max_iterations": (
                     variant.max_iterations
                     if variant.max_iterations is not None
@@ -955,7 +953,5 @@ class Pipeline:
         )
         plan = policy.build_plan(search_result.winner.layout, map_name=map_name)
         rendered_map = renderer.render(plan)
-        rule_errors = [
-            f"rule {f.rule_name}: {f.message}" for f in build_report.rule_failures
-        ]
+        rule_errors = [f"rule {f.rule_name}: {f.message}" for f in build_report.rule_failures]
         return rendered_map, rule_errors, search_result
