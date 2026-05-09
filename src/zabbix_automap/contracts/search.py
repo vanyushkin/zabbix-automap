@@ -8,7 +8,13 @@ from typing import Literal
 from zabbix_automap.contracts.layout import LayoutResult
 from zabbix_automap.contracts.scoring import Metrics
 
-StoppedReason = Literal["early_exit", "plateau", "budget", "exhausted"]
+StoppedReason = Literal[
+    "early_exit",
+    "plateau",
+    "wall_clock",
+    "exhausted",
+    "no_search",
+]
 
 
 @dataclass(frozen=True)
@@ -16,8 +22,8 @@ class SearchBudget:
     """Stopping conditions for a layout search (iterations, plateau, wall clock)."""
 
     max_iterations: int = 16
-    early_exit_score: float = 0.0
-    plateau_iterations: int = 3
+    early_exit_score: float = float("inf")
+    plateau_iterations: int = 5
     wall_clock_seconds: float | None = None
 
 
