@@ -18,7 +18,7 @@ from __future__ import annotations
 import base64
 import logging
 import string
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from typing import Any
 
 from zabbix_utils import ZabbixAPI
@@ -36,8 +36,15 @@ from zabbix_automap.contracts import (
     RenderPlan,
 )
 from zabbix_automap.renderers._assets import (
+    BASTION_IMAGE_NAME,
+    PROXY_IMAGE_NAME,
+    RDP_IMAGE_NAME,
+    ROLE_ICON_SIZES,
     WAYPOINT_IMAGE_NAME,
     WAYPOINT_SIZES,
+    bastion_png_bytes,
+    proxy_png_bytes,
+    rdp_png_bytes,
     waypoint_png_bytes,
 )
 
@@ -58,6 +65,14 @@ _ICON_FALLBACK_IMAGEID = "149"
 _DEFAULT_CONTAINER_BG = "EAF4FF"
 _DEFAULT_CONTAINER_BORDER = "5A8AC6"
 
+# Generators for the three role icons (parallel arrays so the upload loop
+# is straightforward).
+_ROLE_ICON_GENERATORS: tuple[tuple[str, Callable[[int], bytes]], ...] = (
+    (PROXY_IMAGE_NAME, proxy_png_bytes),
+    (RDP_IMAGE_NAME, rdp_png_bytes),
+    (BASTION_IMAGE_NAME, bastion_png_bytes),
+)
+
 
 class RenderError(RuntimeError):
     """Raised when a RenderPlan cannot be applied to the target."""
@@ -77,6 +92,7 @@ class ZabbixSysmapRenderer:
         self._marker = automap_description_marker
         self._image_index: dict[str, list[tuple[int, str]]] = self._prefetch_images()
         self._waypoint_image_ensured: bool = False
+        self._role_icons_ensured: bool = False
 
     def _prefetch_images(self) -> dict[str, list[tuple[int, str]]]:
         """Fetch every icon image once. Index by base name -> sorted [(size, imageid)].
@@ -132,8 +148,45 @@ class ZabbixSysmapRenderer:
             )
         self._waypoint_image_ensured = True
 
+    def _ensure_role_icons(self) -> None:
+        """Idempotently upload the proxy/rdp/bastion role icon PNGs.
+
+        Cached on the instance via ``_role_icons_ensured``: only runs once
+        per renderer life. Existing names are skipped via a single bulk
+        ``image.get`` call (more efficient than 15 individual lookups).
+        Called at the start of :meth:`render`.
+        """
+        if self._role_icons_ensured:
+            return
+        expected_names = [
+            f"{base_name}_({size})"
+            for base_name, _ in _ROLE_ICON_GENERATORS
+            for size in ROLE_ICON_SIZES
+        ]
+        existing_names: set[str] = {
+            img["name"]
+            for img in self._zapi.image.get(
+                filter={"name": expected_names},
+                output=["name"],
+            )
+        }
+        for base_name, gen in _ROLE_ICON_GENERATORS:
+            for size in ROLE_ICON_SIZES:
+                name = f"{base_name}_({size})"
+                if name in existing_names:
+                    continue
+                self._zapi.image.create(
+                    {
+                        "name": name,
+                        "imagetype": 1,
+                        "image": base64.b64encode(gen(size)).decode("ascii"),
+                    }
+                )
+        self._role_icons_ensured = True
+
     def render(self, plan: RenderPlan) -> RenderedMap:
         self._ensure_waypoint_image()
+        self._ensure_role_icons()
         if not plan.descriptor.name.startswith(self._name_prefix):
             raise RenderError(
                 f"Map name {plan.descriptor.name!r} must start with prefix "

@@ -621,14 +621,16 @@ def test_icon_resolution_caches_repeat_lookups() -> None:
 
     # Prefetch happens once at construction; icon resolution during render
     # does not re-hit the API. The waypoint-image ensure step issues one
-    # image.get per WAYPOINT_SIZES variant, but this is independent of the
-    # icon-resolution cache being asserted here.
+    # image.get per WAYPOINT_SIZES variant; the role-icons ensure step issues
+    # one bulk image.get — but both are independent of the icon-resolution
+    # cache being asserted here.
     from zabbix_automap.renderers._assets import WAYPOINT_SIZES
 
-    assert zapi.image.get.call_count == initial_calls + len(WAYPOINT_SIZES)
-    # Re-rendering does not re-issue the waypoint ensure calls.
+    # +len(WAYPOINT_SIZES) for waypoint per-size checks, +1 for role-icons bulk check.
+    assert zapi.image.get.call_count == initial_calls + len(WAYPOINT_SIZES) + 1
+    # Re-rendering does not re-issue either ensure call.
     renderer.render(plan)
-    assert zapi.image.get.call_count == initial_calls + len(WAYPOINT_SIZES)
+    assert zapi.image.get.call_count == initial_calls + len(WAYPOINT_SIZES) + 1
 
 
 def test_dimensions_propagated_to_payload() -> None:
@@ -1030,6 +1032,65 @@ def test_label_location_propagates_to_selement() -> None:
         icon_size=24,
     )
     assert sel["label_location"] == 0
+
+
+# ─── Task 4 (v1.7): _ensure_role_icons ───────────────────────────────────────
+
+
+def test_ensure_role_icons_uploads_all_three_at_all_sizes() -> None:
+    """Empty image.get → 3 icons × 5 sizes = 15 image.create calls."""
+    zapi = MagicMock()
+    zapi.image.get.return_value = []
+    renderer = ZabbixSysmapRenderer(
+        zapi=zapi,
+        automap_name_prefix="x",
+        automap_description_marker="m",
+    )
+    renderer._ensure_role_icons()
+    assert zapi.image.create.call_count == 15
+
+
+def test_ensure_role_icons_idempotent_on_second_call() -> None:
+    """Calling _ensure_role_icons a second time on the same renderer is a no-op."""
+    zapi = MagicMock()
+    zapi.image.get.return_value = []
+    renderer = ZabbixSysmapRenderer(
+        zapi=zapi,
+        automap_name_prefix="x",
+        automap_description_marker="m",
+    )
+    renderer._ensure_role_icons()
+    zapi.image.create.reset_mock()
+    renderer._ensure_role_icons()  # second call — must not issue any creates
+    zapi.image.create.assert_not_called()
+
+
+def test_ensure_role_icons_skips_existing_names() -> None:
+    """When some names already exist in Zabbix, only the missing ones are uploaded."""
+    zapi = MagicMock()
+
+    # _prefetch_images (called at construction) uses filter={"imagetype": 1};
+    # _ensure_role_icons uses filter={"name": [...]} with output=["name"].
+    # We differentiate via the kwargs so the prefetch gets valid dicts and the
+    # role-icons check gets the two pre-existing names.
+    def _image_get_side_effect(**kwargs: Any) -> list[dict[str, str]]:
+        if kwargs.get("filter", {}).get("imagetype") == 1:
+            return []  # clean prefetch index
+        # role-icons bulk lookup: two names already exist
+        return [
+            {"name": "Automap_Proxy_(24)"},
+            {"name": "Automap_Proxy_(48)"},
+        ]
+
+    zapi.image.get.side_effect = _image_get_side_effect
+    renderer = ZabbixSysmapRenderer(
+        zapi=zapi,
+        automap_name_prefix="x",
+        automap_description_marker="m",
+    )
+    renderer._ensure_role_icons()
+    # 15 total - 2 already present = 13 creates
+    assert zapi.image.create.call_count == 13
 
 
 def test_multi_segment_polyline_yields_separate_link_records() -> None:
