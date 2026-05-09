@@ -241,6 +241,20 @@ A future spec may introduce `NodeType.UPLINK_PROBE` to formalise this
 pattern. Until then, operators handle it via the standard
 `role: probe` + `extras.uplink_for: <cloud-id>` convention.
 
+### Geometry hints
+
+`NodeMetadata.geometry_hint` is a typed `Literal` with four values that
+let topology rules direct layout placement:
+
+| Hint | Producer | Meaning |
+|---|---|---|
+| `"bottom"` | (legacy gateway path) | Place at the bottom edge of the parent |
+| `"left-edge"` | `internet_clouds` rule (city-edge cloud) | Anchor at the city's left edge |
+| `"right-edge"` | `internet_clouds` rule (WAN cloud) | Anchor at the city's right edge |
+| `"right"` | `initial_placement` rule (gateway role) | Place at the right of its parent |
+
+Producers are type-checked; mypy strict catches typos at the rule level.
+
 ## Internet cloud model (post 2026-05)
 
 The first iteration of `internet.clouds` produced one cloud per
@@ -305,6 +319,57 @@ renderer (`renderers/zabbix_sysmap.py`) handles waypoint elements by
 uploading a transparent `Automap_Waypoint` PNG once per session and using
 Zabbix's `label_location` field to anchor the migrated label, keeping the
 sysmap valid against the existing API contract.
+
+### Lane strategies
+
+`AdaptiveLayoutAlgorithm` supports two complementary strategies for placing
+elements within container regions:
+
+- **`dense`** — packs elements as tightly as possible, leaving no reserved
+  gaps between rows or columns. Preferred for admin/unscoped maps where
+  visual density and overall aesthetic dominate over per-link clarity.
+- **`reserved`** — leaves row and column gaps wide enough for orthogonal
+  routing waypoints to thread through. Required for the `lane_track` routing
+  strategy; preferred for per-client maps where label clarity dominates.
+
+Both strategies are first-class — the layout-search loop (Staged, Smart)
+iterates over both as part of the candidate space.
+
+**Routing-strategy compatibility:**
+
+| Routing | `lane_strategy="dense"` | `lane_strategy="reserved"` |
+|---|---|---|
+| `astar` | ✓ | ✓ |
+| `gap_fill` | ✓ | ✓ |
+| `lane_track` | ✗ (raises `RoutingPreconditionError`) | ✓ |
+
+The search loop filters out `(dense, lane_track)` so this combination
+never appears in candidate enumeration. A power-user constructing
+`LaneTrackStrategy().route(layout)` directly on a dense layout receives
+`RoutingPreconditionError`.
+
+The reserved-lane infrastructure lives in `src/zabbix_automap/layout/lanes.py`
+as standalone functions; `AdaptiveLayoutAlgorithm.compute()` delegates to it
+when `lane_strategy='reserved'`.
+
+### Routing fallback contract
+
+All three routing strategies (AStar, LaneTrack, GapFill) implement a
+single fallback semantics:
+
+- If a link cannot be routed (no path, no free label slot), the strategy
+  leaves the link unchanged in the output and emits `logger.warning`.
+- Downstream the Zabbix sysmap renderer draws a plain straight line for
+  unmodified links, surfacing the failure mode visually.
+- If a hard precondition is violated (e.g. LaneTrack on a layout without
+  a `lane_grid`), the strategy raises `RoutingPreconditionError`. The
+  production search loop never invokes a strategy with an unsupported
+  layout.
+
+Earlier versions had three different fallback behaviours (skip vs.
+degraded waypoint at midpoint vs. degraded waypoint at src). Foundation
+cleanup unified them on the skip-and-warn path because degraded waypoints
+visually masked the underlying density problem.
 
 ## Metric stamping (pre-fetch pattern)
 
