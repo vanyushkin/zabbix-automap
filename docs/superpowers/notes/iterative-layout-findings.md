@@ -320,6 +320,85 @@ visual_topology_lane 22052160 → 23125440 px²,
 visual_topology_gap unchanged at 2073600 px² (at the cap),
 visual_topology_astar 29276208 → 31190640 px²).
 
+## F-14 — expand search dimensions: cell_size_ratio + padding_multiplier + canvas_strategy
+
+**Hypothesis:** User-suggested experiment. The pre-F-14 Stage 1
+enumeration varied only ``max_columns × lane_strategy``; three other
+dimensions were hidden as fixed defaults inside the routing strategies
+and the layout algo (A* ``cell_size_ratio=8``, layout ``padding=56``,
+scope-locked ``canvas_strategy``). Adding more search dimensions might
+give the iterative search room to find better layouts on dense
+topologies (finer A* grid = more diverse paths) and reduce label
+overlap on per-client maps where ``fit_to_screen`` scaling compresses
+breathing room (larger padding + optional ``fit_to_content``).
+**Confidence:** Medium — the internal production scorer prefers
+F-14's expanded grid uniformly across all four fixtures, but the
+external calibration's canvas hard-cap (60 % growth over historic
+baseline) is breached on two admin/unscoped fixtures.
+**Reproducer:** Calibration A/B comparison
+(``run_sweep_inmem --strategy staged``).
+**Priority:** P2 (experiment).
+**Status:** done — kept.
+**Resolution:** Added three new fields to ``_LayoutParams``:
+``padding_multiplier`` (1.0 / 1.5), ``astar_cell_size_ratio`` (8 / 16),
+and made ``canvas_strategy`` searchable on client scope (``fit_to_screen``
++ ``fit_to_content``). Stage 1 enumeration was extended with one
+heuristic-anchored probe per non-default value of each new dimension —
+NOT a full cross-product (would be 5 × 2 × 2 × 2 = 40 candidates and
+blow the default 16-iteration budget). Stage 2 escalation now tries
+both ``cell_size_ratio`` values when escalating to A*. Plateau
+detection was suppressed for the entire staged search (was previously
+suppressed only in Stage 1) — both stages are bounded and the budget
+ceiling caps total work; plateau only matters for ``SmartSearchStrategy``'s
+annealing loop. Plumbing: ``_SearchContext.evaluate`` passes the new
+fields into ``AdaptiveLayoutAlgorithm(padding=…)`` and
+``AStarRoutingStrategy(cell_size_ratio=…)``; ``_make_router`` was
+refactored to take ``params``. ``SmartSearchStrategy._perturb`` gained
+``padding_mult`` / ``astar_cell`` / ``canvas_strat`` perturbation
+choices.
+
+**Calibration A/B (post-F-13 vs post-F-14, in-memory sweep):**
+
+| fixture | crossings pre | crossings post | canvas pre (px²) | canvas post (px²) | internal score pre | internal score post |
+|---|---|---|---|---|---|---|
+| visual_topology | 9 | 9 | 12,040,544 | 12,040,544 | 73,420 | **57,084** (-22.2 %) |
+| visual_topology_lane | 46 | 46 | 24,847,680 | 38,966,400 (+57 %) | 144,779 | **125,146** (-13.6 %) |
+| visual_topology_gap | 0 | 0 | 2,073,600 | 2,073,600 | 960 | 960 (parity) |
+| visual_topology_astar | 0 | 0 | 34,110,960 | 53,961,336 (+58 %) | 79,824 | **71,449** (-10.5 %) |
+
+Crossings: parity on every fixture (no regression). Internal
+production scorer: improvement on three fixtures, parity on one.
+External calibration's hard-cap heuristic (canvas growth > 60 % over
+historic ``baseline.json``) is breached on
+``visual_topology_lane`` and ``visual_topology_astar`` because the
+extra ``padding_multiplier=1.5`` candidate genuinely produces a
+larger canvas — but the production scorer (``GeometryScorer`` with
+``growth_reference='iteration_baseline'`` for those scopes, F-13)
+correctly trades that off and prefers the larger-canvas / lower-score
+candidate.
+
+The two failures and one near-failure during initial implementation
+were all bounded by the search budget rather than by the dimensions
+themselves:
+
+1. First post-F-14 sweep regressed ``visual_topology`` admin map
+   (9 → 12 crossings) because Stage 2 plateau detection truncated
+   escalation after only the top-1 layout. Fix: suppress plateau
+   detection for the whole staged search (Stage 2 is bounded by
+   ``_TOP_K * |_ROUTING_ESCALATION| * |_ASTAR_CELL_SIZE_CHOICES|``,
+   plateau only applies to ``SmartSearchStrategy``'s annealing loop).
+2. Hypothesis property ``smart.score ≤ staged.score`` still holds —
+   the smart strategy warm-starts from staged so the worst-case
+   final winner is whatever staged produced.
+
+The canvas growth on lane / astar is a genuine cost the user should
+know about — the iterative search prefers wider-padded layouts that
+the production scorer scores better, but those layouts require the
+viewer to scroll more. If the user wants to revert this trade-off,
+restrict ``_PADDING_MULTIPLIER_CHOICES`` to ``(1.0,)`` and the rest of
+F-14 (``astar_cell_size_ratio`` probes, ``canvas_strategy`` on client
+scope) provides smaller wins on its own.
+
 ## Summary
 
 | Finding | Final Status |
@@ -338,6 +417,7 @@ visual_topology_astar 29276208 → 31190640 px²).
 | F-11 (scorer weights too lenient) | partially reverted by F-13 — `aspect_penalty=4000.0` kept; `label_overlap` 1.0 retained; `canvas_growth_budget` / `canvas_hard_cap` restored to 0.30 / 0.60 |
 | F-13 (scope-aware `canvas_growth` reference) | done — `GeometryScorer.growth_reference` literal; per-client `'target'`, admin/unscoped `'iteration_baseline'`; calibration parity (9/2/0/0) restored |
 | F-12 (`_compute_size` label-edge overlap) | done — `RendererCapabilities.label_horizontal_margin_px=8`; `_leaf_cell_width = max(host_size, label_w + 2 * margin)`; calibration parity (9/2/0/0) preserved |
+| F-14 (expand search dimensions) | done — `padding_multiplier`, `astar_cell_size_ratio`, scope-aware `canvas_strategy` added to `_LayoutParams`; staged plateau detection suppressed (bounded stages); internal-scorer improvement on 3 of 4 fixtures, crossings parity on all 4; canvas grows on lane/astar (+57/58 %) — documented trade-off |
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined

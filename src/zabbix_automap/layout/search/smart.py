@@ -1,5 +1,6 @@
 """SmartSearchStrategy -- warm-started simulated-annealing-lite over the
-discrete (max_columns, lane_strategy, routing) parameter space.
+discrete (max_columns, lane_strategy, canvas_strategy, padding_multiplier,
+astar_cell_size_ratio, routing) parameter space.
 
 Guarantees: warm-start from StagedSearchStrategy means smart.score <=
 staged.score for the same input. Perturbation moves one parameter by +/-1
@@ -14,6 +15,7 @@ import random
 import struct
 import time
 from dataclasses import dataclass
+from typing import TypeVar
 
 from zabbix_automap.contracts import (
     HierarchyNode,
@@ -28,16 +30,22 @@ from zabbix_automap.contracts.scoring import CanvasTarget
 from zabbix_automap.layout.scoring import GeometryScorer
 from zabbix_automap.layout.search.base import Scope
 from zabbix_automap.layout.search.staged import (
+    _ASTAR_CELL_SIZE_CHOICES,
+    _PADDING_MULTIPLIER_CHOICES,
+    CanvasStrategy,
     LaneStrategy,
     StagedSearchStrategy,
     _build_result,
     _LayoutParams,
     _params_from_tuple,
+    _scope_canvas_choices,
     _SearchContext,
 )
 
 _ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar")
 _PLATEAU_LIMIT = 5
+
+_CycleT = TypeVar("_CycleT")
 
 
 def _topology_signature(tree: TopologyTree) -> str:
@@ -131,7 +139,7 @@ class SmartSearchStrategy:
             if ctx.should_stop():
                 stop_reason = ctx.stop.stop_reason
                 break
-            params, routing_name = self._perturb(best, rng)
+            params, routing_name = self._perturb(best, rng, scope=scope)
             cand = ctx.evaluate(params=params, routing_name=routing_name)
             delta = cand.score - best.score
             accept = delta < 0 or rng.random() < math.exp(-delta / max(temperature, 1.0))
@@ -151,16 +159,28 @@ class SmartSearchStrategy:
         self,
         current: IterationCandidate,
         rng: random.Random,
+        *,
+        scope: Scope,
     ) -> tuple[_LayoutParams, str]:
         params = _params_from_tuple(current.layout_params)
         routing = current.routing_strategy
-        choice = rng.choice(("max_cols", "lane", "routing"))
+        canvas_choices = _scope_canvas_choices(scope)
+        # F-14: include the new dimensions in the perturbation menu. We
+        # exclude "canvas_strat" entirely when the scope has only one
+        # admissible value (admin/unscoped), otherwise the perturbation
+        # is a no-op and effectively wastes an iteration.
+        choices: list[str] = ["max_cols", "lane", "padding_mult", "astar_cell", "routing"]
+        if len(canvas_choices) > 1:
+            choices.append("canvas_strat")
+        choice = rng.choice(choices)
         if choice == "max_cols":
             new_cols = max(1, params.max_columns + rng.choice((-1, 1)))
             params = _LayoutParams(
                 max_columns=new_cols,
                 lane_strategy=params.lane_strategy,
                 canvas_strategy=params.canvas_strategy,
+                padding_multiplier=params.padding_multiplier,
+                astar_cell_size_ratio=params.astar_cell_size_ratio,
             )
         elif choice == "lane":
             new_lane: LaneStrategy = "reserved" if params.lane_strategy == "dense" else "dense"
@@ -168,6 +188,35 @@ class SmartSearchStrategy:
                 max_columns=params.max_columns,
                 lane_strategy=new_lane,
                 canvas_strategy=params.canvas_strategy,
+                padding_multiplier=params.padding_multiplier,
+                astar_cell_size_ratio=params.astar_cell_size_ratio,
+            )
+        elif choice == "padding_mult":
+            new_padding = _next_in_cycle(_PADDING_MULTIPLIER_CHOICES, params.padding_multiplier)
+            params = _LayoutParams(
+                max_columns=params.max_columns,
+                lane_strategy=params.lane_strategy,
+                canvas_strategy=params.canvas_strategy,
+                padding_multiplier=new_padding,
+                astar_cell_size_ratio=params.astar_cell_size_ratio,
+            )
+        elif choice == "astar_cell":
+            new_cell = _next_in_cycle(_ASTAR_CELL_SIZE_CHOICES, params.astar_cell_size_ratio)
+            params = _LayoutParams(
+                max_columns=params.max_columns,
+                lane_strategy=params.lane_strategy,
+                canvas_strategy=params.canvas_strategy,
+                padding_multiplier=params.padding_multiplier,
+                astar_cell_size_ratio=new_cell,
+            )
+        elif choice == "canvas_strat":
+            new_canvas: CanvasStrategy = _next_in_cycle(canvas_choices, params.canvas_strategy)
+            params = _LayoutParams(
+                max_columns=params.max_columns,
+                lane_strategy=params.lane_strategy,
+                canvas_strategy=new_canvas,
+                padding_multiplier=params.padding_multiplier,
+                astar_cell_size_ratio=params.astar_cell_size_ratio,
             )
         else:
             idx = _ROUTING_NAMES.index(routing) if routing in _ROUTING_NAMES else 0
@@ -177,3 +226,11 @@ class SmartSearchStrategy:
             )
             routing = _ROUTING_NAMES[new_idx]
         return params, routing
+
+
+def _next_in_cycle(choices: tuple[_CycleT, ...], current: _CycleT) -> _CycleT:
+    """Return the next element in ``choices`` after ``current`` (wrapping)."""
+    if current in choices:
+        idx = choices.index(current)
+        return choices[(idx + 1) % len(choices)]
+    return choices[0]

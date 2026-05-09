@@ -1,10 +1,16 @@
 """StagedSearchStrategy -- default 2-stage iterative layout search.
 
-Stage 1: enumerate layout candidates (max_columns x lane_strategy) with
-gap_fill routing; keep top-K=3 by score.
+Stage 1: enumerate layout candidates with gap_fill routing.
+  - Anchor + (max_columns × lane_strategy) base grid (10 candidates).
+  - F-14: heuristic-anchored extra-dimension probes
+    (padding_multiplier=1.5, plus alt canvas_strategy on client scope).
+  Keep top-K=3 by score.
 Stage 2: for each top-K, escalate routing (gap_fill -> lane_track -> astar).
-Early-exit on score <= budget.early_exit_score; plateau-exit on
-budget.plateau_iterations consecutive non-improving candidates.
+  - F-14: when escalating to astar, try both ``cell_size_ratio`` values.
+Early-exit on score <= budget.early_exit_score. Plateau detection is
+intentionally suppressed here — both stages are bounded and the budget
+ceiling already caps total work; plateau only matters for the
+``SmartSearchStrategy`` annealing loop.
 """
 
 from __future__ import annotations
@@ -40,6 +46,18 @@ CanvasStrategy = Literal["fit_to_content", "fit_to_screen"]
 _TOP_K = 3
 _LANE_STRATEGIES: tuple[LaneStrategy, ...] = ("dense", "reserved")
 
+# F-14: expanded search dimensions. Two values each so the combinatorial
+# blow-up stays bounded; the heuristic-anchored Stage 1 enumeration trims
+# the grid further (see :func:`StagedSearchStrategy._stage1`).
+_PADDING_MULTIPLIER_CHOICES: tuple[float, ...] = (1.0, 1.5)
+_ASTAR_CELL_SIZE_CHOICES: tuple[int, ...] = (8, 16)
+
+# AdaptiveLayoutAlgorithm's default ``padding`` (kept in sync with
+# ``adaptive.AdaptiveLayoutAlgorithm.__init__``). Multiplied by
+# ``_LayoutParams.padding_multiplier`` to derive the actual padding for a
+# candidate (F-14).
+_BASE_PADDING_PX = 56
+
 
 @dataclass(frozen=True)
 class _LayoutParams:
@@ -48,22 +66,40 @@ class _LayoutParams:
     max_columns: int
     lane_strategy: LaneStrategy
     canvas_strategy: CanvasStrategy = "fit_to_screen"
+    # F-14: scales the layout's base padding (default 56 px). Larger
+    # multiplier = more breathing room between labels. Helps when
+    # fit_to_screen scaling compresses a topology with long labels into
+    # a too-tight grid.
+    padding_multiplier: float = 1.0
+    # F-14: A* grid cell-size ratio. Smaller ratio = finer grid = more
+    # waypoints and more diverse paths (at higher search cost).
+    astar_cell_size_ratio: int = 8
 
     def as_tuple(self) -> tuple[tuple[str, object], ...]:
         return (
             ("max_columns", self.max_columns),
             ("lane_strategy", self.lane_strategy),
             ("canvas_strategy", self.canvas_strategy),
+            ("padding_multiplier", self.padding_multiplier),
+            ("astar_cell_size_ratio", self.astar_cell_size_ratio),
         )
 
 
-def _make_router(name: str, *, use_cache: bool = True) -> EdgeRouter:
+def _make_router(
+    name: str,
+    *,
+    params: _LayoutParams,
+    use_cache: bool = True,
+) -> EdgeRouter:
     if name == "gap_fill":
         return GapFillStrategy()
     if name == "lane_track":
         return LaneTrackStrategy()
     if name == "astar":
-        return AStarRoutingStrategy(use_cache=use_cache)
+        return AStarRoutingStrategy(
+            cell_size_ratio=params.astar_cell_size_ratio,
+            use_cache=use_cache,
+        )
     raise ValueError(f"unknown routing strategy: {name}")
 
 
@@ -83,6 +119,22 @@ def _scope_canvas_strategy(scope: Scope) -> CanvasStrategy:
     if scope == "client":
         return "fit_to_screen"
     return "fit_to_content"
+
+
+def _scope_canvas_choices(scope: Scope) -> tuple[CanvasStrategy, ...]:
+    """F-14: which canvas strategies Stage 1 may probe for each scope.
+
+    For ``client`` we now allow ``fit_to_content`` as an experimental
+    extra: when per-client topologies have long labels, ``fit_to_screen``
+    may compress them into a too-small canvas with high label overlap.
+    Letting the canvas grow can preserve readability without sacrificing
+    crossings. Admin/unscoped already use ``fit_to_content`` exclusively
+    — there is no point adding ``fit_to_screen`` for those scopes since
+    overview maps must grow with the topology.
+    """
+    if scope == "client":
+        return ("fit_to_screen", "fit_to_content")
+    return ("fit_to_content",)
 
 
 # AdaptiveLayoutAlgorithm's default ``max_columns`` (kept in sync with
@@ -133,18 +185,20 @@ class StagedSearchStrategy:
             start_time=time.monotonic(),
             use_cache=self.use_cache,
         )
-        # Stage 1: enumerate layout candidates with gap_fill routing. Plateau
-        # detection is suppressed during Stage 1 — its purpose is to populate
-        # the layout-space sample so Stage 2 has something to escalate.
-        # Without this guard, a strong anchor candidate followed by a few
-        # naturally worse parameter-grid corners would trip the 3-iteration
-        # plateau threshold and skip Stage 2 entirely (the escalation pass
-        # is where most crossings improvements happen on lane_track / astar
-        # fixtures). Plateau and early_exit semantics still apply to Stage 2.
+        # Plateau detection is suppressed for the entire staged search.
+        # Rationale: both Stage 1 (parameter-grid enumeration) and Stage 2
+        # (routing escalation per top-K) are *bounded* — Stage 1 produces
+        # at most ~13 candidates, Stage 2 at most ``_TOP_K * 3`` (with
+        # F-14's astar cell-size probe). The natural ceiling is the
+        # ``budget.max_iterations`` cap; plateau detection only serves to
+        # prematurely truncate Stage 2 escalation when a strong Stage 1
+        # candidate is followed by routing escalations that don't beat
+        # it (perfectly normal) — that used to skip lower-priority top-K
+        # layouts whose escalations were the actual winners. Plateau is
+        # still relevant for ``SmartSearchStrategy``'s annealing loop
+        # which can iterate indefinitely.
         ctx.stop.plateau_enabled = False
         stage1 = self._stage1(ctx)
-        ctx.stop.plateau_enabled = True
-        ctx.stop.plateau_streak = 0
         # Pick top-K layouts (best score first).
         top = sorted(stage1, key=lambda c: c.score)[:_TOP_K]
         # Stage 2: escalate routing for each top-K layout.
@@ -165,6 +219,7 @@ class StagedSearchStrategy:
         col_candidates = sorted({max(1, target_cols + delta) for delta in (-2, -1, 0, 1, 2)})
         canvas_strategy = _scope_canvas_strategy(ctx.scope)
         produced: list[IterationCandidate] = []
+        evaluated_keys: set[tuple[tuple[str, object], ...]] = set()
         # Anchor candidate: matches NoSearchStrategy's per-scope choice.
         # Kept first so the score history begins at a known-reasonable
         # historical layout — useful when reading iteration logs and as a
@@ -180,6 +235,10 @@ class StagedSearchStrategy:
             canvas_strategy=canvas_strategy,
         )
         produced.append(ctx.evaluate(params=anchor_params, routing_name="gap_fill"))
+        evaluated_keys.add(anchor_params.as_tuple())
+        # Base grid: vary (max_columns × lane_strategy) at default padding +
+        # default scope canvas. Mirrors the pre-F-14 behaviour exactly so
+        # any benefit from new dimensions is purely additive.
         for cols in col_candidates:
             for lane in _LANE_STRATEGIES:
                 if ctx.should_stop():
@@ -189,13 +248,54 @@ class StagedSearchStrategy:
                     lane_strategy=lane,
                     canvas_strategy=canvas_strategy,
                 )
-                if params == anchor_params:
-                    continue  # already evaluated as the baseline anchor
-                cand = ctx.evaluate(
-                    params=params,
-                    routing_name="gap_fill",
-                )
+                key = params.as_tuple()
+                if key in evaluated_keys:
+                    continue  # already evaluated (anchor or duplicate)
+                evaluated_keys.add(key)
+                cand = ctx.evaluate(params=params, routing_name="gap_fill")
                 produced.append(cand)
+        # F-14: targeted extra-dimension probes around the heuristic anchor.
+        # We deliberately do NOT cross-product these with the full base grid
+        # (would be 5 × 2 × 2 × 2 = 40 layout candidates and blow the
+        # default 16-iteration budget). Instead each non-default value of a
+        # new dimension is probed once, anchored on the heuristic best slice
+        # ``(target_cols, anchor_lane)`` so plateau detection is not tripped
+        # by far-corner samples. Ordering: padding_multiplier first
+        # (frequent winner on dense topologies), then alternate canvas
+        # strategy if the scope allows it.
+        anchor_cols = _anchor_max_columns(ctx.scope, n_root)
+        anchor_lane = _anchor_lane_strategy(ctx.scope)
+        for padding_mult in _PADDING_MULTIPLIER_CHOICES:
+            if padding_mult == 1.0:
+                continue  # already covered by base grid + anchor
+            if ctx.should_stop():
+                return produced
+            params = _LayoutParams(
+                max_columns=anchor_cols,
+                lane_strategy=anchor_lane,
+                canvas_strategy=canvas_strategy,
+                padding_multiplier=padding_mult,
+            )
+            key = params.as_tuple()
+            if key in evaluated_keys:
+                continue
+            evaluated_keys.add(key)
+            produced.append(ctx.evaluate(params=params, routing_name="gap_fill"))
+        for canvas_alt in _scope_canvas_choices(ctx.scope):
+            if canvas_alt == canvas_strategy:
+                continue  # already covered by base grid + anchor
+            if ctx.should_stop():
+                return produced
+            params = _LayoutParams(
+                max_columns=anchor_cols,
+                lane_strategy=anchor_lane,
+                canvas_strategy=canvas_alt,
+            )
+            key = params.as_tuple()
+            if key in evaluated_keys:
+                continue
+            evaluated_keys.add(key)
+            produced.append(ctx.evaluate(params=params, routing_name="gap_fill"))
         return produced
 
     def _stage2_escalate(self, ctx: _SearchContext, base: IterationCandidate) -> None:
@@ -203,11 +303,28 @@ class StagedSearchStrategy:
         for routing_name in _ROUTING_ESCALATION:
             if ctx.should_stop():
                 return
-            cand = ctx.evaluate(params=params, routing_name=routing_name)
-            if cand.score <= ctx.budget.early_exit_score:
-                ctx.stop.early_exited = True
-                ctx.stop.stop_reason = "early_exit"
-                return
+            # F-14: when escalating to A*, try the non-default cell-size-ratio
+            # too. lane_track has no equivalent dimension (fixed grid).
+            astar_cells = (
+                _ASTAR_CELL_SIZE_CHOICES
+                if routing_name == "astar"
+                else (params.astar_cell_size_ratio,)
+            )
+            for cell_ratio in astar_cells:
+                if ctx.should_stop():
+                    return
+                routed_params = _LayoutParams(
+                    max_columns=params.max_columns,
+                    lane_strategy=params.lane_strategy,
+                    canvas_strategy=params.canvas_strategy,
+                    padding_multiplier=params.padding_multiplier,
+                    astar_cell_size_ratio=cell_ratio,
+                )
+                cand = ctx.evaluate(params=routed_params, routing_name=routing_name)
+                if cand.score <= ctx.budget.early_exit_score:
+                    ctx.stop.early_exited = True
+                    ctx.stop.stop_reason = "early_exit"
+                    return
 
 
 def _params_from_tuple(
@@ -228,7 +345,21 @@ def _params_from_tuple(
         )
     lane: LaneStrategy = "dense" if lane_raw == "dense" else "reserved"
     canvas: CanvasStrategy = "fit_to_content" if canvas_raw == "fit_to_content" else "fit_to_screen"
-    return _LayoutParams(max_columns=max_cols_raw, lane_strategy=lane, canvas_strategy=canvas)
+    # F-14: padding_multiplier and astar_cell_size_ratio default if absent
+    # (backward-compat for tuples produced before F-14).
+    padding_mult_raw = items.get("padding_multiplier", 1.0)
+    if not isinstance(padding_mult_raw, int | float):
+        raise TypeError(f"padding_multiplier must be number, got {type(padding_mult_raw)}")
+    astar_cell_raw = items.get("astar_cell_size_ratio", 8)
+    if not isinstance(astar_cell_raw, int):
+        raise TypeError(f"astar_cell_size_ratio must be int, got {type(astar_cell_raw)}")
+    return _LayoutParams(
+        max_columns=max_cols_raw,
+        lane_strategy=lane,
+        canvas_strategy=canvas,
+        padding_multiplier=float(padding_mult_raw),
+        astar_cell_size_ratio=astar_cell_raw,
+    )
 
 
 @dataclass
@@ -280,9 +411,10 @@ class _SearchContext:
             max_columns=params.max_columns,
             map_width=self.canvas.width,
             map_height=self.canvas.height,
+            padding=int(round(_BASE_PADDING_PX * params.padding_multiplier)),
         )
         result: LayoutResult = layout_algo.compute(self.tree, capabilities=self.capabilities)
-        router = _make_router(routing_name, use_cache=self.use_cache)
+        router = _make_router(routing_name, params=params, use_cache=self.use_cache)
         result = router.route(result)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
         score, metrics = self.scorer.score(sg, baseline=self.baseline)
