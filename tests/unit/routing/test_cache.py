@@ -21,6 +21,7 @@ from zabbix_automap.routing._cache import (
     load_polylines,
     save_polylines,
 )
+from zabbix_automap.routing.astar import AStarRoutingStrategy
 
 
 def _layout(*, host_x: int = 40, link_label: str = "test") -> LayoutResult:
@@ -123,3 +124,30 @@ def test_save_creates_cache_dir(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("ZABBIX_AUTOMAP_CACHE_DIR", str(cache_path))
     save_polylines("h1", {"l": [(0, 0)]})
     assert (cache_path / "h1.json").exists()
+
+
+def test_cache_key_busts_on_param_change() -> None:
+    """F-3 reproducer: routing-cache key must include strategy params.
+
+    The current ``compute_routing_hash`` API takes only ``strategy_name``
+    (a string like ``"astar"``) and the layout. It ignores per-instance
+    tuning parameters such as ``cell_size_ratio``. As a result,
+    calibration sweeps and the iterative-layout-search rounds that vary
+    those knobs read each other's stale cached waypoints, silently
+    nullifying the experiment. Task 5 will widen the hash inputs to fix
+    it.
+    """
+    layout = _layout()
+    # Instances differ only in cell_size_ratio; the bug is that the diff
+    # is invisible to the hash because compute_routing_hash sees only
+    # the shared strategy name.
+    a = AStarRoutingStrategy(cell_size_ratio=4, use_cache=True)
+    b = AStarRoutingStrategy(cell_size_ratio=8, use_cache=True)
+
+    key_a = compute_routing_hash(layout, strategy_name=a.name)
+    key_b = compute_routing_hash(layout, strategy_name=b.name)
+
+    assert key_a != key_b, (
+        "Cache key collapsed across cell_size_ratio change; "
+        "tuning runs would read each other's stale waypoints."
+    )
