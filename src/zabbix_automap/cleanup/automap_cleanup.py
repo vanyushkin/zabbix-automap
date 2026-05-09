@@ -65,6 +65,43 @@ def cleanup_hosts_by_tag(
         return 0, len(candidate_ids), [str(exc)]
 
 
+def remove_orphan_assets(zapi: ZabbixAPI) -> int:
+    """Delete Automap_* images not referenced by any current map.
+
+    Returns the count of images deleted. Idempotent on empty / all-used
+    state. Use case: ``generate --cleanup --remove-assets`` clears
+    uploaded role/waypoint icon variants after the host & map cleanup.
+    """
+    images = zapi.image.get(output=["imageid", "name"])
+    automap_images = [img for img in images if str(img.get("name", "")).startswith("Automap_")]
+    if not automap_images:
+        return 0
+
+    maps = zapi.map.get(
+        selectSelements=["iconid_off", "iconid_on", "iconid_disabled", "iconid_maintenance"]
+    )
+    used_ids: set[str] = set()
+    for m in maps:
+        for sel in m.get("selements", []):
+            for key in ("iconid_off", "iconid_on", "iconid_disabled", "iconid_maintenance"):
+                iid = sel.get(key)
+                if iid:
+                    used_ids.add(str(iid))
+
+    orphans = [str(img["imageid"]) for img in automap_images if str(img["imageid"]) not in used_ids]
+    if not orphans:
+        return 0
+
+    try:
+        zapi.image.delete(*orphans)
+        return len(orphans)
+    except (APIRequestError, ProcessingError) as exc:
+        # Fail-soft: 0 deletions, no exception propagated.
+        # The CLI surface ('generate --remove-assets') logs the error to stderr.
+        logger.warning("remove_orphan_assets: delete failed: %s", exc)
+        return 0
+
+
 def run_cleanup(
     zapi: ZabbixAPI,
     renderer: MapRenderer,
