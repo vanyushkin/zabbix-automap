@@ -65,6 +65,8 @@ topology_spec:
             - {type: router, peer_cities: ["Tokyo"], networks: ["10.10.0.0/24"]}
             - {type: hypervisor_cluster, mode: shared, vms_per_subnet: 15, subnet_count: 1, hypervisor_count: 1}
             - {type: server_group, count: 2, role: proxy, addressing: public}
+            - {type: server_group, count: 2, role: rdp, addressing: public}
+            - {type: server_group, count: 1, role: bastion, addressing: public}
         - location: "Asia"
           city: "Tokyo"
           blocks:
