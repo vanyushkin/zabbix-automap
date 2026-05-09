@@ -185,8 +185,19 @@ class ZabbixSysmapRenderer:
         self._role_icons_ensured = True
 
     def render(self, plan: RenderPlan) -> RenderedMap:
+        # ``_image_index`` is built once in ``__init__`` from the pre-existing
+        # Zabbix image library. The ``_ensure_*`` calls below may upload
+        # missing waypoint / role icons via ``image.create``; refresh the
+        # index after to surface those fresh imageids — otherwise the very
+        # first ``render()`` after a stale-state cleanup would resolve every
+        # newly-uploaded icon to ``_ICON_FALLBACK_IMAGEID`` (the stock
+        # Server icon) and the rendered map would show visible Server icons
+        # where invisible waypoints belong.
+        ensured_any = not self._waypoint_image_ensured or not self._role_icons_ensured
         self._ensure_waypoint_image()
         self._ensure_role_icons()
+        if ensured_any:
+            self._image_index = self._prefetch_images()
         if not plan.descriptor.name.startswith(self._name_prefix):
             raise RenderError(
                 f"Map name {plan.descriptor.name!r} must start with prefix "

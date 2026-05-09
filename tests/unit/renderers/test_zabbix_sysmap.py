@@ -622,15 +622,16 @@ def test_icon_resolution_caches_repeat_lookups() -> None:
     # Prefetch happens once at construction; icon resolution during render
     # does not re-hit the API. The waypoint-image ensure step issues one
     # image.get per WAYPOINT_SIZES variant; the role-icons ensure step issues
-    # one bulk image.get — but both are independent of the icon-resolution
-    # cache being asserted here.
+    # one bulk image.get; an extra prefetch refreshes ``_image_index`` so
+    # newly-uploaded waypoint / role icons surface on the very first
+    # render() without falling back to the stock Server icon.
     from zabbix_automap.renderers._assets import WAYPOINT_SIZES
 
-    # +len(WAYPOINT_SIZES) for waypoint per-size checks, +1 for role-icons bulk check.
-    assert zapi.image.get.call_count == initial_calls + len(WAYPOINT_SIZES) + 1
-    # Re-rendering does not re-issue either ensure call.
+    first_render_extra = len(WAYPOINT_SIZES) + 1 + 1  # ensures + post-ensure refresh
+    assert zapi.image.get.call_count == initial_calls + first_render_extra
+    # Re-rendering does not re-issue any ensure-related calls (cached).
     renderer.render(plan)
-    assert zapi.image.get.call_count == initial_calls + len(WAYPOINT_SIZES) + 1
+    assert zapi.image.get.call_count == initial_calls + first_render_extra
 
 
 def test_dimensions_propagated_to_payload() -> None:
