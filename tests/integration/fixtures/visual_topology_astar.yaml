@@ -94,17 +94,17 @@ topology_spec:
     - name: "shared-host-1"
       cities:
         - {location: "Europe", city: "Frankfurt", blocks: [
-            {type: router, peer_cities: ["NYC"], networks: ["10.20.0.0/24"]},
+            {type: router, index: 1, peer_cities: ["NYC"], networks: ["10.20.0.0/24"]},
             {type: hypervisor_cluster, mode: shared, vms_per_subnet: 8, subnet_count: 1, hypervisor_count: 1}]}
     - name: "shared-host-2"
       cities:
         - {location: "Asia", city: "Tokyo", blocks: [
-            {type: router, peer_cities: ["Singapore"], networks: ["10.21.0.0/24"]},
+            {type: router, index: 1, peer_cities: ["Singapore"], networks: ["10.21.0.0/24"]},
             {type: hypervisor_cluster, mode: shared, vms_per_subnet: 4, subnet_count: 1, hypervisor_count: 1}]}
     - name: "shared-host-3"
       cities:
         - {location: "Americas", city: "NYC", blocks: [
-            {type: router, peer_cities: ["Frankfurt"], networks: ["10.22.0.0/24"]},
+            {type: router, index: 1, peer_cities: ["Frankfurt"], networks: ["10.22.0.0/24"]},
             {type: hypervisor_cluster, mode: shared, vms_per_subnet: 6, subnet_count: 1, hypervisor_count: 1}]}
     - name: "shared-host-4"
       cities:
@@ -115,29 +115,29 @@ topology_spec:
     - name: "vpn-mesh-1"
       cities:
         - {location: "Europe", city: "Frankfurt", blocks: [
-            {type: router, peer_cities: ["Tokyo", "NYC"], networks: ["10.30.0.0/24"]},
+            {type: router, index: 2, peer_cities: ["Tokyo", "NYC"], networks: ["10.30.0.0/24"]},
             {type: server_group, count: 2, addressing: public, vpn_localnet: "10.30.0.0/24"}]}
         - {location: "Asia", city: "Tokyo", blocks: [
-            {type: router, peer_cities: ["Frankfurt"], networks: ["10.31.0.0/24"]},
+            {type: router, index: 2, peer_cities: ["Frankfurt"], networks: ["10.31.0.0/24"]},
             {type: server_group, count: 2, addressing: public, vpn_localnet: "10.30.0.0/24"}]}
         - {location: "Americas", city: "NYC", blocks: [
-            {type: router, peer_cities: ["Frankfurt"], networks: ["10.32.0.0/24"]},
+            {type: router, index: 2, peer_cities: ["Frankfurt"], networks: ["10.32.0.0/24"]},
             {type: server_group, count: 2, addressing: public, vpn_localnet: "10.30.0.0/24"}]}
     - name: "vpn-mesh-2"
       cities:
         - {location: "Europe", city: "Paris", blocks: [
-            {type: router, peer_cities: ["Singapore", "Toronto"], networks: ["10.33.0.0/24"]},
+            {type: router, index: 1, peer_cities: ["Singapore", "Toronto"], networks: ["10.33.0.0/24"]},
             {type: server_group, count: 2, addressing: public, vpn_localnet: "10.33.0.0/24"}]}
         - {location: "Asia", city: "Singapore", blocks: [
-            {type: router, peer_cities: ["Paris"], networks: ["10.34.0.0/24"]},
+            {type: router, index: 1, peer_cities: ["Paris"], networks: ["10.34.0.0/24"]},
             {type: server_group, count: 2, addressing: public, vpn_localnet: "10.33.0.0/24"}]}
         - {location: "Americas", city: "Toronto", blocks: [
-            {type: router, peer_cities: ["Paris"], networks: ["10.35.0.0/24"]},
+            {type: router, index: 1, peer_cities: ["Paris"], networks: ["10.35.0.0/24"]},
             {type: server_group, count: 2, addressing: public, vpn_localnet: "10.33.0.0/24"}]}
     - name: "vpn-mesh-3"
       cities:
         - {location: "Europe", city: "Madrid", blocks: [
-            {type: router, peer_cities: ["HongKong", "São Paulo"], networks: ["10.36.0.0/24"]},
+            {type: router, index: 1, peer_cities: ["HongKong", "São Paulo"], networks: ["10.36.0.0/24"]},
             {type: server_group, count: 2, addressing: public, vpn_localnet: "10.36.0.0/24"}]}
         - {location: "Asia", city: "HongKong", blocks: [
             {type: router, peer_cities: ["Madrid"], networks: ["10.37.0.0/24"]},
@@ -173,20 +173,20 @@ topology_spec:
     - name: "multi-primitive-1"
       cities:
         - {location: "Europe", city: "Madrid", blocks: [
-            {type: router, peer_cities: [], networks: ["10.50.0.0/24"]},
+            {type: router, index: 2, peer_cities: [], networks: ["10.50.0.0/24"]},
             {type: server_group, count: 4, role: server, addressing: private},
             {type: hypervisor_cluster, mode: small, vms_per_subnet: 4, subnet_count: 1, hypervisor_count: 1}]}
     - name: "multi-primitive-2"
       cities:
         - {location: "Europe", city: "Paris", blocks: [
-            {type: router, peer_cities: [], networks: ["10.51.0.0/24"]},
+            {type: router, index: 2, peer_cities: [], networks: ["10.51.0.0/24"]},
             {type: server_group, count: 4, role: server, addressing: private},
             {type: hypervisor_cluster, mode: small, vms_per_subnet: 4, subnet_count: 1, hypervisor_count: 1}]}
 
     - name: "all-three-1"
       cities:
         - {location: "Asia", city: "HongKong", blocks: [
-            {type: router, peer_cities: [], networks: ["10.60.0.0/24"]},
+            {type: router, index: 1, peer_cities: [], networks: ["10.60.0.0/24"]},
             {type: server_group, count: 4, role: server, addressing: private},
             {type: hypervisor_cluster, mode: small, vms_per_subnet: 4, subnet_count: 1, hypervisor_count: 1},
             {type: server_group, count: 2, role: proxy, addressing: public}]}
