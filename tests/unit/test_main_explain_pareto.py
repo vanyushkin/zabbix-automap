@@ -78,7 +78,7 @@ def test_print_explain_includes_pareto_block_with_multiple_front_members() -> No
     assert "canvas_fit" in out
 
 
-def test_print_explain_single_front_candidate_shows_none() -> None:
+def test_print_explain_single_front_candidate_shows_winner_only() -> None:
     a = _cand(10.0, ObjectiveVector(1, 2, 3, 4))
     result = SearchResult(
         winner=a, history=(a,), stopped_reason="no_search", pareto_front=(a,)
@@ -87,8 +87,7 @@ def test_print_explain_single_front_candidate_shows_none() -> None:
     with redirect_stdout(buf):
         _print_explain([("test_map", result)])
     out = buf.getvalue()
-    # When only one eligible candidate, the multi-line block is suppressed.
-    assert "Pareto front: <none>" in out or "Pareto front: 1/1" in out
+    assert "Pareto front: 1/1 (winner only)" in out
 
 
 def test_print_explain_all_capped_shows_none() -> None:
