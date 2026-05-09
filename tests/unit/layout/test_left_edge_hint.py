@@ -58,7 +58,7 @@ def test_left_edge_child_sits_left_of_other_children() -> None:
         node_type=NodeType.CONTAINER,
         children=[parent],
     )
-    AdaptiveLayoutAlgorithm(auto_size=True).compute(
+    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
         TopologyTree(root=root, links=[]), capabilities=_caps()
     )
     assert edge.geometry is not None
@@ -83,7 +83,7 @@ def test_left_edge_child_with_no_other_regular_children_lays_out() -> None:
         node_type=NodeType.CONTAINER,
         children=[parent],
     )
-    AdaptiveLayoutAlgorithm(auto_size=True).compute(
+    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
         TopologyTree(root=root, links=[]), capabilities=_caps()
     )
     assert edge.geometry is not None
@@ -104,7 +104,7 @@ def test_no_overlap_between_left_edge_and_regular_children() -> None:
         node_type=NodeType.CONTAINER,
         children=[parent],
     )
-    AdaptiveLayoutAlgorithm(auto_size=True).compute(
+    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
         TopologyTree(root=root, links=[]), capabilities=_caps()
     )
     assert edge.geometry is not None
@@ -135,7 +135,7 @@ def test_property_left_edge_x_strictly_less_than_regular_x(n_left: int, n_regula
         node_type=NodeType.CONTAINER,
         children=[parent],
     )
-    AdaptiveLayoutAlgorithm(auto_size=True).compute(
+    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(
         TopologyTree(root=root, links=[]), capabilities=_caps()
     )
     edge_max_x = max(e.geometry.x for e in edges if e.geometry is not None)

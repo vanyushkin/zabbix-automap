@@ -91,11 +91,11 @@ class AdaptiveLayoutAlgorithm:
 
     Algorithm:
 
-    - **auto_size mode**: lay out at ``host_size``, canvas = content dimensions,
-      scale = 1.0.
-    - **fixed-canvas mode**: try icon sizes 128 -> 24, and within each icon size
-      reduce root-level columns until ``scale >= icon / (icon + padding)``. The
-      first fit wins.
+    - **fit_to_content mode** (``canvas_strategy="fit_to_content"``): lay out at
+      ``host_size``, canvas = content dimensions, scale = 1.0.
+    - **fit_to_screen mode** (``canvas_strategy="fit_to_screen"``): try icon sizes
+      128 -> 24, and within each icon size reduce root-level columns until
+      ``scale >= icon / (icon + padding)``. The first fit wins.
     - On overflow (no icon size fits) the algorithm settles at 24 px and emits
       a warning; geometry is still populated so the caller can render the
       degenerate layout.
@@ -114,7 +114,7 @@ class AdaptiveLayoutAlgorithm:
         max_columns: int = 6,
         map_width: int = 1920,
         map_height: int = 1080,
-        auto_size: bool = False,
+        canvas_strategy: Literal["fit_to_content", "fit_to_screen"] = "fit_to_screen",
         lane_strategy: Literal["dense", "reserved"] = "dense",
         lane_width_px: int | None = None,
         outer_lane_width_px: int | None = None,
@@ -127,7 +127,7 @@ class AdaptiveLayoutAlgorithm:
         self._max_columns = max_columns
         self._map_width = map_width
         self._map_height = map_height
-        self._auto_size = auto_size
+        self._canvas_strategy = canvas_strategy
         self._lane_strategy = lane_strategy
         self._lane_width_px = lane_width_px
         self._outer_lane_width_px = outer_lane_width_px
@@ -150,7 +150,7 @@ class AdaptiveLayoutAlgorithm:
     def compute(self, tree: TopologyTree, capabilities: RendererCapabilities) -> LayoutResult:
         self._caps = capabilities
         self._leaf_cell_cache.clear()
-        if self._auto_size:
+        if self._canvas_strategy == "fit_to_content":
             result = self._compute_auto_size(tree)
         else:
             result = self._compute_fixed_canvas(tree)
@@ -213,7 +213,7 @@ class AdaptiveLayoutAlgorithm:
         logger.warning(
             "Map overflow: scale=%.2f with 24px icons — icons will overlap. "
             "Min safe canvas: %dx%d. Increase map_width/map_height or use "
-            "auto_size mode.",
+            "canvas_strategy='fit_to_content'.",
             scale_at_24,
             root_rect.width,
             root_rect.height,

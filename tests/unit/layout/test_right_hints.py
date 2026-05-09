@@ -36,7 +36,7 @@ def test_right_edge_node_lays_at_right_of_parent() -> None:
     )
     middle = HierarchyNode(id="hyp", label="hyp", node_type=NodeType.HOST)
     tree = _city_with_children(middle, wan)
-    AdaptiveLayoutAlgorithm(auto_size=True).compute(tree, _CAPS)
+    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
 
     city = tree.root.children[0]
     assert wan.geometry is not None
@@ -61,7 +61,7 @@ def test_right_node_sits_to_the_left_of_right_edge_node() -> None:
     )
     middle = HierarchyNode(id="hyp", label="hyp", node_type=NodeType.HOST)
     tree = _city_with_children(middle, router, wan)
-    AdaptiveLayoutAlgorithm(auto_size=True).compute(tree, _CAPS)
+    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
 
     assert router.geometry is not None
     assert wan.geometry is not None
@@ -79,7 +79,7 @@ def test_right_hint_alone_uses_rightmost_column() -> None:
     )
     middle = HierarchyNode(id="hyp", label="hyp", node_type=NodeType.HOST)
     tree = _city_with_children(middle, router)
-    AdaptiveLayoutAlgorithm(auto_size=True).compute(tree, _CAPS)
+    AdaptiveLayoutAlgorithm(canvas_strategy="fit_to_content").compute(tree, _CAPS)
 
     assert router.geometry is not None
     assert middle.geometry is not None
