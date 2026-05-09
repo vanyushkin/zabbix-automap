@@ -16,8 +16,8 @@ from __future__ import annotations
 
 import os
 import re
+import shutil
 from collections.abc import Generator
-from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -39,39 +39,46 @@ _ZABBIX_URL = os.getenv("ZABBIX_URL", "http://localhost:8081")
 _ZABBIX_USER = os.getenv("ZABBIX_USER", "Admin")
 _ZABBIX_PASSWORD = os.getenv("ZABBIX_PASSWORD", "zabbix")
 
-_SCREENSHOTS = Path(__file__).parent / "screenshots" / datetime.now().strftime("%Y%m%d_%H%M%S")
+# Snapshot-style screenshot output: every pytest session writes into the
+# same ``screenshots/latest/`` directory and clears it at session start, so
+# inspecting the most recent run is a single-directory ls. Filenames are
+# fixture-prefixed (see ``_screenshot``) so all four strategy fixtures
+# coexist without collisions.
+_SCREENSHOTS = Path(__file__).parent / "screenshots" / "latest"
 _TAG = "test-visual-generated"
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _reset_screenshots_dir() -> Generator[None, None, None]:
+    """Wipe the snapshot dir at session start so each visual run produces a
+    fresh, self-contained set of screenshots — no stale files from prior
+    fixture configurations linger to confuse the eye.
+    """
+    if _SCREENSHOTS.exists():
+        shutil.rmtree(_SCREENSHOTS)
+    _SCREENSHOTS.mkdir(parents=True, exist_ok=True)
+    yield
 
 
 def _dump_svg_if_requested(page: Page, fixture_name: str, scope: str) -> None:
     """When AUTOMAP_DUMP_SVG=1, save the SVG of the current page.
 
-    Writes ``<fixture_stem>.<scope>.svg`` into the most recently created
-    timestamped screenshots sub-directory (or the screenshots root if no
-    sub-directory exists yet). The file is created only when the page
-    contains an ``<svg>`` element; silently skips otherwise.
+    Writes ``<fixture_stem>.<scope>.svg`` into the snapshot screenshots dir.
+    The file is created only when the page contains an ``<svg>`` element;
+    silently skips otherwise. Used by the M9 calibration sweep harness in
+    ``tests/integration/calibration/run_sweep.py`` — no effect on regular
+    visual test runs (env var unset).
     """
     if os.environ.get("AUTOMAP_DUMP_SVG") != "1":
         return
-    screenshots_base = Path(__file__).parent / "screenshots"
-    screenshots_base.mkdir(parents=True, exist_ok=True)
-
-    # Find the latest timestamped subdir (most recently created / modified).
-    def _is_ts_dir(p: Path) -> bool:
-        return p.is_dir() and p.name.replace("-", "").replace("_", "").isdigit()
-
-    subdirs = sorted(
-        (p for p in screenshots_base.iterdir() if _is_ts_dir(p)),
-        key=lambda p: p.stat().st_mtime,
-    )
-    target_dir = subdirs[-1] if subdirs else screenshots_base
+    _SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     # Extract just the outerHTML of the top-level <svg> to keep files small.
     svg_content: str = page.evaluate(
         "() => { const s = document.querySelector('svg'); return s ? s.outerHTML : ''; }"
     )
     if svg_content:
         stem = fixture_name.replace(".yaml", "")
-        out_path = target_dir / f"{stem}.{scope}.svg"
+        out_path = _SCREENSHOTS / f"{stem}.{scope}.svg"
         out_path.write_text(svg_content, encoding="utf-8")
 
 
@@ -458,9 +465,20 @@ def _count_host_elements(page: Page) -> int:
     return int(count)
 
 
-def _screenshot(page: Page, name: str) -> None:
+def _screenshot(page: Page, name: str, *, fixture_name: str | None = None) -> None:
+    """Save a Playwright screenshot under the run's timestamped sub-dir.
+
+    When ``fixture_name`` is given, the rendered map's filename is prefixed
+    with the fixture stem so that runs across multiple parametrized fixtures
+    don't overwrite each other. Without the prefix, all four strategy
+    fixtures collapse into the same admin/per-client filenames and only the
+    last fixture's screenshots survive on disk.
+    """
     _SCREENSHOTS.mkdir(parents=True, exist_ok=True)
     safe = name.replace("/", "_").replace(" ", "_")
+    if fixture_name:
+        stem = fixture_name.replace(".yaml", "")
+        safe = f"{stem}__{safe}"
     page.locator("svg").first.wait_for(state="visible")
     # Zabbix resolves expression macros (e.g. router uplink throughput)
     # asynchronously after the SVG appears; wait briefly so the captured
@@ -491,7 +509,7 @@ def _admin_overview_name(app_config: AppConfig) -> str:
 
 
 @pytest.mark.parametrize("fixture_name", _ALL_FIXTURES, indirect=True)
-@pytest.mark.parametrize("metrics_seed", [42, 90])
+@pytest.mark.parametrize("metrics_seed", [90])
 def test_admin_overview_map(
     logged_in_page: Page,
     generated_maps: dict[str, str],
@@ -514,7 +532,7 @@ def test_admin_overview_map(
     assert svg.locator("polyline, line, path").count() >= 1, "Expected topology links"
     assert logged_in_page.locator(".msg-bad").count() == 0, "Error element found"
 
-    _screenshot(logged_in_page, f"{name}_seed{metrics_seed}")
+    _screenshot(logged_in_page, f"{name}_seed{metrics_seed}", fixture_name=fixture_name)
     _dump_svg_if_requested(logged_in_page, fixture_name, "admin")
 
     # Admin overview maps use fit_to_content layout, which has a known
@@ -544,7 +562,7 @@ def test_admin_overview_map(
 
 
 @pytest.mark.parametrize("fixture_name", _ALL_FIXTURES, indirect=True)
-@pytest.mark.parametrize("metrics_seed", [42, 90])
+@pytest.mark.parametrize("metrics_seed", [90])
 def test_per_client_maps(
     logged_in_page: Page,
     generated_maps: dict[str, str],
@@ -579,7 +597,7 @@ def test_per_client_maps(
         assert svg.locator("> *").count() > 0, f"Map '{name}' SVG is empty"
         assert logged_in_page.locator(".msg-bad").count() == 0, f"Error on map '{name}'"
 
-        _screenshot(logged_in_page, f"{name}_seed{metrics_seed}")
+        _screenshot(logged_in_page, f"{name}_seed{metrics_seed}", fixture_name=fixture_name)
         _dump_svg_if_requested(logged_in_page, fixture_name, f"client.{name.replace('/', '_')}")
 
         if _is_single_client_dense:

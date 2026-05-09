@@ -70,9 +70,8 @@ case "$SUBCMD" in
         fi
         echo "==> pytest tests/integration/test_visual.py"
         .venv/bin/pytest tests/integration/test_visual.py "$@"
-        SCREENSHOTS_BASE="tests/integration/screenshots"
-        LATEST_DIR="$(ls -td "$SCREENSHOTS_BASE"/[0-9]* 2>/dev/null | head -1 || true)"
-        if [ -n "$LATEST_DIR" ] && ls "$LATEST_DIR"/*.png 2>/dev/null | head -1 > /dev/null; then
+        LATEST_DIR="tests/integration/screenshots/latest"
+        if [ -d "$LATEST_DIR" ] && ls "$LATEST_DIR"/*.png 2>/dev/null | head -1 > /dev/null; then
             echo ""
             echo "==> Opening screenshots from $LATEST_DIR/"
             open "$LATEST_DIR"/*.png 2>/dev/null || true

@@ -22,11 +22,12 @@ overlap-driven tuning is a follow-up that needs a JSON sidecar dump
 from the existing Playwright ``_JS_GEOMETRY`` extractor in
 ``test_visual.py``.
 
-Multi-fixture sequencing: each fixture's metrics are gathered by
-mtime-filtered glob (``base.glob('*/<stem>.*.svg')`` filtered to files
-written after the per-fixture pytest launch). This is robust to pytest
-producing more than one timestamped sub-dir per invocation and to stale
-dirs left behind by earlier runs.
+Multi-fixture sequencing: each pytest session writes into the snapshot
+directory ``tests/integration/screenshots/latest/`` (cleared at session
+start by an autouse fixture), so the harness simply runs each fixture
+in its own pytest session and reads ``latest/<stem>.*.svg`` immediately
+afterward. No mtime juggling; one fixture's run can't leak SVGs into
+the next.
 """
 
 from __future__ import annotations
@@ -37,7 +38,6 @@ import os
 import statistics
 import subprocess
 import sys
-import time
 from pathlib import Path
 
 from tests.integration.calibration.measure_score import (
@@ -59,20 +59,15 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 def _run_and_measure(name: str) -> Metrics | None:
     """Run scripts/test visual on the named fixture and aggregate metrics.
 
-    Captures a wall-clock snapshot before launching pytest, then collects
-    every ``<stem>.*.svg`` written into ``tests/integration/screenshots``
-    after that snapshot — across any number of timestamped sub-dirs the
-    pytest run may produce. This avoids the brittle "latest mtime dir"
-    heuristic that misses fixtures whose SVGs landed in an older dir.
+    The snapshot dir ``tests/integration/screenshots/latest/`` is cleared
+    by ``test_visual.py``'s session-scoped fixture, so after pytest exits
+    every ``<stem>.*.svg`` in that dir came from this run.
 
     Return code 1 may mean some tests were skipped but SVGs were still
     produced — treat it as partial success. Codes > 1 indicate a
     collection/import error and yield None.
     """
-    base = _PROJECT_ROOT / "tests/integration/screenshots"
-    base.mkdir(parents=True, exist_ok=True)
-    # 1s slack so subprocess clock skew never excludes a freshly-written file.
-    start_time = time.time() - 1.0
+    snapshot_dir = _PROJECT_ROOT / "tests/integration/screenshots/latest"
     env = os.environ.copy()
     env["AUTOMAP_DUMP_SVG"] = "1"
     result = subprocess.run(
@@ -84,7 +79,7 @@ def _run_and_measure(name: str) -> Metrics | None:
     if result.returncode not in (0, 1):
         return None
     stem = name.replace(".yaml", "")
-    fresh_svgs = [p for p in base.glob(f"*/{stem}.*.svg") if p.stat().st_mtime >= start_time]
+    fresh_svgs = list(snapshot_dir.glob(f"{stem}.*.svg"))
     if not fresh_svgs:
         return None
     total_canvas = 0
