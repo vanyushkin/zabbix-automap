@@ -169,11 +169,13 @@ class LaneTrackStrategy:
         routing AND label placement avoid it. ``label_band_px`` defaults
         to a heuristic ``icon_size * 2`` when not given (refined in
         later tasks via per-scope RendererCapabilities).
-        ``cell_size`` defaults to ``max(2, icon_size // 4)``.
+        ``cell_size`` defaults to ``max(2, icon_size // 8)`` — finer grid
+        gives LaneTrack more detour options at high density (matches the
+        tuned A* default; calibrated v1.8 M9).
         """
         icon_size = layout.icon_size
         band = label_band_px if label_band_px is not None else icon_size * 2
-        cs = cell_size if cell_size is not None else max(2, icon_size // 4)
+        cs = cell_size if cell_size is not None else max(2, icon_size // 8)
 
         bm = ObstacleBitmap(
             canvas_w=int(layout.canvas.width),
