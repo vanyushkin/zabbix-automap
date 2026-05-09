@@ -441,37 +441,75 @@ class Pipeline:
     def _merge_inline(
         base: LayoutSearchConfig, per_scope: PerScopeLayoutSearch
     ) -> LayoutSearchConfig:
-        """Single-variant override: per_scope inline fields override base."""
+        """Single-variant override: per_scope inline fields override base.
+
+        Uses ``is not None`` rather than ``or`` so explicit zero/empty values
+        from the per-scope override are honoured rather than silently falling
+        back to base. (Pydantic ``ge=1`` constraints in
+        :class:`LayoutSearchConfig` reject 0/negative at config-load time —
+        this is defence in depth.)
+        """
         return LayoutSearchConfig.model_validate(
             {
-                "strategy": per_scope.strategy or base.strategy,
-                "max_iterations": per_scope.max_iterations or base.max_iterations,
-                "plateau_iterations": (per_scope.plateau_iterations or base.plateau_iterations),
+                "strategy": (
+                    per_scope.strategy if per_scope.strategy is not None else base.strategy
+                ),
+                "max_iterations": (
+                    per_scope.max_iterations
+                    if per_scope.max_iterations is not None
+                    else base.max_iterations
+                ),
+                "plateau_iterations": (
+                    per_scope.plateau_iterations
+                    if per_scope.plateau_iterations is not None
+                    else base.plateau_iterations
+                ),
                 "wall_clock_seconds": (
                     per_scope.wall_clock_seconds
                     if per_scope.wall_clock_seconds is not None
                     else base.wall_clock_seconds
                 ),
-                "canvas": (per_scope.canvas or base.canvas).model_dump(),
-                "weights": (per_scope.weights or base.weights).model_dump(),
+                "canvas": (
+                    per_scope.canvas if per_scope.canvas is not None else base.canvas
+                ).model_dump(),
+                "weights": (
+                    per_scope.weights if per_scope.weights is not None else base.weights
+                ).model_dump(),
             }
         )
 
     @staticmethod
     def _merge_variant(base: LayoutSearchConfig, variant: VariantConfig) -> LayoutSearchConfig:
-        """Multi-variant: variant fields override base (per_scope inline ignored)."""
+        """Multi-variant: variant fields override base (per_scope inline ignored).
+
+        Uses ``is not None`` rather than ``or`` so explicit zero/empty values
+        from the variant override are honoured rather than silently falling
+        back to base.
+        """
         return LayoutSearchConfig.model_validate(
             {
-                "strategy": variant.strategy or base.strategy,
-                "max_iterations": variant.max_iterations or base.max_iterations,
-                "plateau_iterations": (variant.plateau_iterations or base.plateau_iterations),
+                "strategy": (
+                    variant.strategy if variant.strategy is not None else base.strategy
+                ),
+                "max_iterations": (
+                    variant.max_iterations
+                    if variant.max_iterations is not None
+                    else base.max_iterations
+                ),
+                "plateau_iterations": (
+                    variant.plateau_iterations
+                    if variant.plateau_iterations is not None
+                    else base.plateau_iterations
+                ),
                 "wall_clock_seconds": (
                     variant.wall_clock_seconds
                     if variant.wall_clock_seconds is not None
                     else base.wall_clock_seconds
                 ),
                 "canvas": variant.canvas.model_dump(),
-                "weights": (variant.weights or base.weights).model_dump(),
+                "weights": (
+                    variant.weights if variant.weights is not None else base.weights
+                ).model_dump(),
             }
         )
 

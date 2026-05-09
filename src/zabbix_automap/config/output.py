@@ -58,9 +58,9 @@ class LayoutSearchConfig(BaseModel):
     """
 
     strategy: Literal["staged", "smart", "off"] = "staged"
-    max_iterations: int = 16
-    plateau_iterations: int = 3
-    wall_clock_seconds: float | None = None
+    max_iterations: int = Field(default=16, ge=1)
+    plateau_iterations: int = Field(default=3, ge=1)
+    wall_clock_seconds: float | None = Field(default=None, gt=0)
     canvas: CanvasConfig = Field(default_factory=CanvasConfig)
     weights: WeightsConfig = Field(default_factory=WeightsConfig)
 
@@ -75,9 +75,9 @@ class VariantConfig(BaseModel):
     name: str
     canvas: CanvasConfig
     strategy: Literal["staged", "smart", "off"] | None = None
-    max_iterations: int | None = None
-    plateau_iterations: int | None = None
-    wall_clock_seconds: float | None = None
+    max_iterations: int | None = Field(default=None, ge=1)
+    plateau_iterations: int | None = Field(default=None, ge=1)
+    wall_clock_seconds: float | None = Field(default=None, gt=0)
     weights: WeightsConfig | None = None
 
 
@@ -100,9 +100,9 @@ class PerScopeLayoutSearch(BaseModel):
     """
 
     strategy: Literal["staged", "smart", "off"] | None = None
-    max_iterations: int | None = None
-    plateau_iterations: int | None = None
-    wall_clock_seconds: float | None = None
+    max_iterations: int | None = Field(default=None, ge=1)
+    plateau_iterations: int | None = Field(default=None, ge=1)
+    wall_clock_seconds: float | None = Field(default=None, gt=0)
     canvas: CanvasConfig | None = None
     weights: WeightsConfig | None = None
     variants: list[VariantConfig] = Field(default_factory=list)
