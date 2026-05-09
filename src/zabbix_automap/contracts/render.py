@@ -104,7 +104,11 @@ class RendererCapabilities:
     # Zabbix renders glyphs slightly wider than ``len * font_char_px``
     # predicts (proportional font), and a 0-px theoretical gap can become a
     # real visual overlap (vm-mos-00-00 vs router-mos-00 in per-client maps).
-    label_horizontal_margin_px: int = 8
+    # Bumped 8 → 20 in F-12 follow-up: 8 px each side closed only ~3 px of
+    # the original 16 px overlap; 20 px each side gives 40 px of slack which
+    # absorbs the worst proportional-font discrepancy (Zabbix renders ~5 px
+    # per char while we predict 6, so 12-char labels render ~12 px too wide).
+    label_horizontal_margin_px: int = 20
 
 
 @dataclass(frozen=True)
