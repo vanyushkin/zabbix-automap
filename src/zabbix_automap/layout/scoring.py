@@ -1,7 +1,8 @@
 """GeometryScorer — single-number quality oracle for LayoutResult.
 
 Reads ScoringGeometry (icons + label rects + polylines + canvas dims) and
-returns (score, Metrics) where score is lower-is-better. Used by every
+returns (score, Metrics, ObjectiveVector) where score is lower-is-better
+and objectives.total() == score by construction. Used by every
 LayoutSearchStrategy iteration.
 """
 
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from zabbix_automap.contracts.layout import Geometry
+from zabbix_automap.contracts.pareto import ObjectiveVector
 from zabbix_automap.contracts.scoring import (
     CanvasTarget,
     LabelBox,
@@ -35,8 +37,8 @@ class GeometryScorer:
         self,
         sg: ScoringGeometry,
         baseline: ScoringGeometry | None = None,
-    ) -> tuple[float, Metrics]:
-        """Compute score + metrics for a candidate ScoringGeometry.
+    ) -> tuple[float, Metrics, ObjectiveVector]:
+        """Compute score + metrics + objectives for a candidate ScoringGeometry.
 
         ``canvas_growth`` is measured against either the target canvas
         (``growth_reference='target'`` — default, suitable for
@@ -51,6 +53,11 @@ class GeometryScorer:
         is None (the very first iteration of a search), growth is
         computed against ``sg`` itself, yielding 1.0 — i.e. the first
         sample sets the reference and incurs no penalty.
+
+        Returns a triple ``(score, metrics, objectives)`` where
+        ``objectives.total() == score`` by construction. For over-cap
+        candidates (``score == math.inf``), ``objectives.canvas_fit ==
+        math.inf`` so the identity holds.
         """
         crossings = _count_crossings(sg.polylines)
         overlap = _label_overlap(sg.label_rects, sg.polylines)
@@ -77,6 +84,13 @@ class GeometryScorer:
             reference_area = max(1, self.canvas.width * self.canvas.height)
 
         growth = sg.area / reference_area
+        link_clarity = self.weights.crossings * crossings + self.weights.edge_overlap * edge_ov
+        label_clarity = (
+            self.weights.label_overlap * overlap
+            + self.weights.container_label_overlap * container_lbl_ov
+        )
+        container_respect = self.weights.container_border_cross * container_borders
+
         over_cap = (growth - 1.0) > self.weights.canvas_hard_cap
         if over_cap:
             metrics = Metrics(
@@ -90,17 +104,20 @@ class GeometryScorer:
                 container_border_crossings=container_borders,
                 over_hard_cap=True,
             )
-            return math.inf, metrics
+            objectives = ObjectiveVector(
+                link_clarity=link_clarity,
+                label_clarity=label_clarity,
+                container_respect=container_respect,
+                canvas_fit=math.inf,
+            )
+            return math.inf, metrics, objectives
+
         growth_over_budget = max(0.0, growth - 1.0 - self.weights.canvas_growth_budget)
-        score = (
-            self.weights.crossings * crossings
-            + self.weights.label_overlap * overlap
-            + self.weights.aspect_penalty * deviation
+        canvas_fit = (
+            self.weights.aspect_penalty * deviation
             + self.weights.canvas_growth * growth_over_budget
-            + self.weights.edge_overlap * edge_ov
-            + self.weights.container_label_overlap * container_lbl_ov
-            + self.weights.container_border_cross * container_borders
         )
+        score = link_clarity + label_clarity + container_respect + canvas_fit
         metrics = Metrics(
             crossings=crossings,
             label_overlap_px=overlap,
@@ -112,7 +129,13 @@ class GeometryScorer:
             container_border_crossings=container_borders,
             over_hard_cap=False,
         )
-        return score, metrics
+        objectives = ObjectiveVector(
+            link_clarity=link_clarity,
+            label_clarity=label_clarity,
+            container_respect=container_respect,
+            canvas_fit=canvas_fit,
+        )
+        return score, metrics, objectives
 
 
 # ── helpers ────────────────────────────────────────────────────────────

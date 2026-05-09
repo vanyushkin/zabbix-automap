@@ -60,6 +60,7 @@ from zabbix_automap.contracts import (
     SearchResult,
     TopologyTree,
 )
+from zabbix_automap.contracts.pareto import ObjectiveVector
 from zabbix_automap.contracts.scoring import CanvasTarget
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
@@ -205,18 +206,20 @@ class _F4OuterMultiplierStrategy:
         result = layout.compute(tree, capabilities=capabilities)
         result = router.route(result)
         sg = ScoringGeometryBuilder(capabilities).build(result)
-        score, metrics = scorer.score(sg)
+        score, metrics, _ = scorer.score(sg)
         candidate = IterationCandidate(
             layout=result,
             layout_params=(("strategy", self.name), ("outer_mult", str(self.multiplier))),
             routing_strategy=router_name,
             score=score,
             metrics=metrics,
+            objectives=ObjectiveVector(0.0, 0.0, 0.0, 0.0),
         )
         return SearchResult(
             winner=candidate,
             history=(candidate,),
             stopped_reason="exhausted",
+            pareto_front=(candidate,),
         )
 
     def _historical_choice(

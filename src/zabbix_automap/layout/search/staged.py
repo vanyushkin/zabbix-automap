@@ -29,6 +29,7 @@ from zabbix_automap.contracts import (
     StoppedReason,
     TopologyTree,
 )
+from zabbix_automap.contracts.pareto import pareto_front
 from zabbix_automap.contracts.scoring import CanvasTarget, ScoringGeometry
 from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
@@ -457,7 +458,7 @@ class _SearchContext:
         # label is already clear.
         result = relocate_overlapping_labels(result, self.capabilities)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
-        score, metrics = self.scorer.score(sg, baseline=self.baseline)
+        score, metrics, objectives = self.scorer.score(sg, baseline=self.baseline)
         if self.baseline is None:
             self.baseline = sg
         cand = IterationCandidate(
@@ -466,6 +467,7 @@ class _SearchContext:
             routing_strategy=routing_name,
             score=score,
             metrics=metrics,
+            objectives=objectives,
         )
         self.history.append(cand)
         if score < self.best_score:
@@ -497,4 +499,5 @@ def _build_result(history: list[IterationCandidate], *, stopped: StoppedReason) 
         winner=winner,
         history=tuple(history),
         stopped_reason=stopped,
+        pareto_front=pareto_front(history),
     )

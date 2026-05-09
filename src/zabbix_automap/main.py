@@ -130,6 +130,33 @@ def _print_explain(history: list[tuple[str, SearchResult]]) -> None:
                 f"  [{i}] {params} routing={candidate.routing_strategy} "
                 f"score={candidate.score:.0f} cross={candidate.metrics.crossings}"
             )
+        _print_pareto_block(result)
+
+
+_PARETO_AXES: tuple[str, ...] = (
+    "link_clarity",
+    "label_clarity",
+    "container_respect",
+    "canvas_fit",
+)
+
+
+def _print_pareto_block(result: SearchResult) -> None:
+    """Emit a Pareto-front summary or '<none>' line for a single SearchResult."""
+    front = result.pareto_front
+    total = len(result.history)
+    if len(front) == 0:
+        typer.echo("  Pareto front: <none>")
+        return
+    if len(front) == 1:
+        typer.echo(f"  Pareto front: 1/{total} (winner only)")
+        return
+    typer.echo(f"  Pareto front: {len(front)}/{total} candidates non-dominated")
+    typer.echo(f"    {'axis':<20} {'winner':>12} {'front-min':>12} {'front-max':>12}")
+    for name in _PARETO_AXES:
+        winner_v = getattr(result.winner.objectives, name)
+        values = [getattr(c.objectives, name) for c in front]
+        typer.echo(f"    {name:<20} {winner_v:>12.1f} {min(values):>12.1f} {max(values):>12.1f}")
 
 
 @app.command("map")

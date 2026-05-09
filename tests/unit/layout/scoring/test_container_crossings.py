@@ -31,7 +31,7 @@ def test_segment_passing_through_unrelated_container_counts_as_border_cross() ->
         canvas_height=500,
         container_rects=(container,),
     )
-    _, metrics = _scorer().score(sg)
+    _, metrics, _ = _scorer().score(sg)
     assert metrics.container_border_crossings >= 1
 
 
@@ -48,7 +48,7 @@ def test_segment_with_endpoint_inside_container_is_exempt() -> None:
         canvas_height=500,
         container_rects=(container,),
     )
-    _, metrics = _scorer().score(sg)
+    _, metrics, _ = _scorer().score(sg)
     assert metrics.container_border_crossings == 0
 
 
@@ -69,7 +69,7 @@ def test_polyline_through_container_label_band_increases_overlap() -> None:
         canvas_height=200,
         container_rects=(),
     )
-    _, metrics = _scorer().score(sg)
+    _, metrics, _ = _scorer().score(sg)
     assert metrics.container_label_overlap_px > 0
 
 
@@ -83,6 +83,6 @@ def test_no_containers_no_penalty() -> None:
         canvas_width=200,
         canvas_height=200,
     )
-    _, metrics = _scorer().score(sg)
+    _, metrics, _ = _scorer().score(sg)
     assert metrics.container_border_crossings == 0
     assert metrics.container_label_overlap_px == 0

@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from zabbix_automap.contracts.layout import LayoutResult
+from zabbix_automap.contracts.pareto import ObjectiveVector
 from zabbix_automap.contracts.scoring import Metrics
 
 StoppedReason = Literal[
@@ -43,6 +44,7 @@ class IterationCandidate:
     routing_strategy: str
     score: float
     metrics: Metrics
+    objectives: ObjectiveVector
 
 
 @dataclass(frozen=True)
@@ -52,3 +54,4 @@ class SearchResult:
     winner: IterationCandidate
     history: tuple[IterationCandidate, ...]
     stopped_reason: StoppedReason
+    pareto_front: tuple[IterationCandidate, ...]

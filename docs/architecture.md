@@ -424,3 +424,60 @@ Real-world MikroTik shops storing traffic under `ifHCInOctets[…]` need a
 calculated/aggregate item republished under the agent-style key. This is
 a one-line operator step rather than a divergent SNMP path the resolvers
 would have to maintain forever.
+
+## Pareto-aware scoring (observability layer)
+
+`GeometryScorer.score()` returns three values: the scalar `score: float`
+(unchanged contract), a `Metrics` dataclass (per-metric raw values), and
+an `ObjectiveVector` — a 4-axis decomposition of the same scalar:
+
+| Axis                | Components                                                               |
+|---------------------|--------------------------------------------------------------------------|
+| `link_clarity`      | `weights.crossings × crossings + weights.edge_overlap × edge_overlap_px` |
+| `label_clarity`     | `weights.label_overlap × label_overlap_px + weights.container_label_overlap × container_label_overlap_px` |
+| `container_respect` | `weights.container_border_cross × container_border_crossings`            |
+| `canvas_fit`        | `weights.aspect_penalty × aspect_deviation + weights.canvas_growth × canvas_growth_over_budget` |
+
+**Math identity:** `objectives.total() == score` for every candidate. The
+grouping is a structural rearrangement of the same weighted sum — no new
+weights, no behavioural change to the scalar.
+
+**Pareto front:** at end-of-search, every strategy's `_build_result`
+calls `pareto_front(history)` and stores the non-dominated subset on
+`SearchResult.pareto_front`. Domination is the standard relation: `a`
+dominates `b` iff `a` is no worse on every axis AND strictly better on
+at least one. Candidates with `metrics.over_hard_cap=True` are excluded
+from the front (their `canvas_fit` is `math.inf` by construction; they
+would never appear on the front anyway, but the explicit exclusion keeps
+the algorithm simple).
+
+**Why 4 axes, not 7 raw metrics:** Pareto fronts in 7D collapse to "every
+candidate is unique on at least one axis," yielding no diagnostic
+signal. 4D with semantic groupings gives fronts of 3-5 candidates per
+search of 16-50 iterations, exposing real trade-offs without combinatorial
+explosion.
+
+**Observability, not selection:** scalar score continues to drive every
+search decision — Boltzmann acceptance in Smart, top-K in Staged,
+plateau detection, winner selection. The Pareto front is read by the CLI
+`explain` output and (in a future sub-project) by the calibration loop;
+it does not change which candidate wins.
+
+### Future work — evolutionary path to dominance-driven search
+
+The current contracts (`ObjectiveVector`, `dominates`, `pareto_front`)
+are sufficient to evolve toward a Pareto-driven search loop in a later
+sub-project. Such a change would require:
+
+1. **Smart's Boltzmann acceptance** would be replaced with a multi-objective
+   scalarization (e.g. reference-point method or hypervolume contribution)
+   or with a dominance-only criterion plus a tie-breaker.
+2. **Plateau detection** would be redefined as "no new non-dominated
+   candidate for N iterations" rather than scalar improvement.
+3. **Winner selection from the final front** would use a scalarization
+   rule (knee-point, min-hypervolume, or user-elicited preference)
+   instead of `min(history, key=score)`.
+
+This is **deferred**. The current sub-project provides only the
+observability layer. The scalar continues to drive every search
+decision.

@@ -8,6 +8,11 @@ from zabbix_automap.contracts.enriched import EnrichedHost, ResolvedField
 from zabbix_automap.contracts.facts import HostInterface, HostItem, RawHostFacts
 from zabbix_automap.contracts.lanes import LaneGrid, LaneSegment
 from zabbix_automap.contracts.layout import Geometry, LayoutResult
+from zabbix_automap.contracts.pareto import (
+    ObjectiveVector,
+    dominates,
+    pareto_front,
+)
 from zabbix_automap.contracts.primitives import (
     ClientClaim,
     HypervisorClusterPrimitive,
@@ -93,6 +98,10 @@ __all__ = [
     "ScoringGeometry",
     "ScoreWeights",
     "Metrics",
+    # pareto
+    "ObjectiveVector",
+    "dominates",
+    "pareto_front",
     # search
     "SearchBudget",
     "IterationCandidate",

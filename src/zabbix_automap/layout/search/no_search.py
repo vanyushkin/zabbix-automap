@@ -11,6 +11,7 @@ from zabbix_automap.contracts import (
     SearchResult,
     TopologyTree,
 )
+from zabbix_automap.contracts.pareto import pareto_front
 from zabbix_automap.contracts.scoring import CanvasTarget
 from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
@@ -69,18 +70,20 @@ class NoSearchStrategy:
         sg = ScoringGeometryBuilder(capabilities).build(result)
         # Single-shot: pass ``baseline=sg`` so iteration_baseline mode
         # scores 1.0 growth (no penalty). target-mode ignores baseline.
-        score, metrics = scorer.score(sg, baseline=sg)
+        score, metrics, objectives = scorer.score(sg, baseline=sg)
         candidate = IterationCandidate(
             layout=result,
             layout_params=(("strategy", "off"),),
             routing_strategy=router_name,
             score=score,
             metrics=metrics,
+            objectives=objectives,
         )
         return SearchResult(
             winner=candidate,
             history=(candidate,),
             stopped_reason="no_search",
+            pareto_front=pareto_front((candidate,)),
         )
 
     def _historical_choice(
