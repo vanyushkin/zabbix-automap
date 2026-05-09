@@ -7,7 +7,16 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
+from zabbix_automap.contracts import IterationCandidate
+from zabbix_automap.contracts.layout import Geometry, LayoutResult
 from zabbix_automap.contracts.pareto import ObjectiveVector, dominates
+from zabbix_automap.contracts.scoring import Metrics
+from zabbix_automap.contracts.topology import (
+    HierarchyNode,
+    NodeMetadata,
+    NodeType,
+    TopologyTree,
+)
 
 
 def test_objective_vector_total_sums_axes() -> None:
@@ -71,38 +80,38 @@ def _vec(a: float = 0.0, b: float = 0.0, c: float = 0.0, d: float = 0.0) -> Obje
 
 
 def test_dominates_strict_better_all_axes() -> None:
-    a = _vec(1, 1, 1, 1)
-    b = _vec(2, 2, 2, 2)
-    assert dominates(a, b) is True
-    assert dominates(b, a) is False
+    lhs = _vec(1, 1, 1, 1)
+    rhs = _vec(2, 2, 2, 2)
+    assert dominates(lhs, rhs) is True
+    assert dominates(rhs, lhs) is False
 
 
 def test_dominates_equal_vectors_neither_dominates() -> None:
-    a = _vec(5, 5, 5, 5)
-    b = _vec(5, 5, 5, 5)
-    assert dominates(a, b) is False
-    assert dominates(b, a) is False
+    lhs = _vec(5, 5, 5, 5)
+    rhs = _vec(5, 5, 5, 5)
+    assert dominates(lhs, rhs) is False
+    assert dominates(rhs, lhs) is False
 
 
 def test_dominates_equal_on_three_strict_better_on_one() -> None:
-    a = _vec(0, 5, 5, 5)
-    b = _vec(1, 5, 5, 5)
-    assert dominates(a, b) is True
-    assert dominates(b, a) is False
+    lhs = _vec(0, 5, 5, 5)
+    rhs = _vec(1, 5, 5, 5)
+    assert dominates(lhs, rhs) is True
+    assert dominates(rhs, lhs) is False
 
 
 def test_dominates_equal_on_three_strict_worse_on_one() -> None:
-    a = _vec(2, 5, 5, 5)
-    b = _vec(1, 5, 5, 5)
-    assert dominates(a, b) is False
-    assert dominates(b, a) is True
+    lhs = _vec(2, 5, 5, 5)
+    rhs = _vec(1, 5, 5, 5)
+    assert dominates(lhs, rhs) is False
+    assert dominates(rhs, lhs) is True
 
 
 def test_dominates_better_on_one_worse_on_other_neither_dominates() -> None:
-    a = _vec(0, 10, 0, 0)
-    b = _vec(10, 0, 0, 0)
-    assert dominates(a, b) is False
-    assert dominates(b, a) is False
+    lhs = _vec(0, 10, 0, 0)
+    rhs = _vec(10, 0, 0, 0)
+    assert dominates(lhs, rhs) is False
+    assert dominates(rhs, lhs) is False
 
 
 def test_dominates_inf_axis_never_dominates_finite() -> None:
@@ -114,16 +123,6 @@ def test_dominates_inf_axis_never_dominates_finite() -> None:
 
 def test_iteration_candidate_carries_objective_vector() -> None:
     """IterationCandidate must accept an objectives field of type ObjectiveVector."""
-    from zabbix_automap.contracts import IterationCandidate
-    from zabbix_automap.contracts.layout import Geometry, LayoutResult
-    from zabbix_automap.contracts.scoring import Metrics
-    from zabbix_automap.contracts.topology import (
-        HierarchyNode,
-        NodeMetadata,
-        NodeType,
-        TopologyTree,
-    )
-
     root = HierarchyNode(
         id="root",
         label="",
