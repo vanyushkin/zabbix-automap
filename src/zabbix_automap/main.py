@@ -21,7 +21,7 @@ import typer
 import yaml
 from zabbix_utils import ZabbixAPI
 
-from zabbix_automap.cleanup.automap_cleanup import run_cleanup
+from zabbix_automap.cleanup.automap_cleanup import remove_orphan_assets, run_cleanup
 from zabbix_automap.cleanup.data import clean_test_data
 from zabbix_automap.config.app import AppConfig
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
@@ -121,6 +121,13 @@ def generate(
     config: Annotated[Path, typer.Option("--config", "-c")] = Path("config.yaml"),
     cleanup: Annotated[bool, typer.Option("--cleanup")] = False,
     yes: Annotated[bool, typer.Option("--yes", "-y", help="Confirm destructive cleanup")] = False,
+    remove_assets: Annotated[
+        bool,
+        typer.Option(
+            "--remove-assets",
+            help="When --cleanup is set, also delete orphan Automap_* images.",
+        ),
+    ] = False,
     seed: Annotated[int | None, typer.Option("--seed", "-s")] = None,
     tag_prefix: Annotated[
         str, typer.Option("--tag-prefix", help="Tag key used to mark generated hosts")
@@ -156,6 +163,9 @@ def generate(
                 f"Cleanup complete: removed {len(report.map_report.removed_maps)} maps, "
                 f"{report.hosts_removed} hosts."
             )
+            if remove_assets:
+                n_assets = remove_orphan_assets(zapi)
+                typer.echo(f"Orphan Automap_* images removed: {n_assets}")
             if report.errors:
                 for err in report.errors:
                     typer.echo(f"  ! {err}", err=True)
