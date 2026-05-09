@@ -96,7 +96,6 @@ python -m zabbix_automap generate [OPTIONS]
 | `--config`, `-c` | `config.yaml` | Path to the YAML config |
 | `--cleanup` | false | Remove generated hosts + maps |
 | `--yes`, `-y` | false | Confirm destructive cleanup |
-| `--seed`, `-s` | none | Legacy parameter (retained for parity; new generator is fully deterministic) |
 | `--tag-prefix` | `test-` | Tag key marking generated hosts |
 
 Walks `config.topology_spec` and dispatches each block to its registered

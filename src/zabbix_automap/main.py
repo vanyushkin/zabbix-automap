@@ -216,13 +216,11 @@ def generate(
             help="When --cleanup is set, also delete orphan Automap_* images.",
         ),
     ] = False,
-    seed: Annotated[int | None, typer.Option("--seed", "-s")] = None,
     tag_prefix: Annotated[
         str, typer.Option("--tag-prefix", help="Tag key used to mark generated hosts")
     ] = _DEFAULT_TAG_PREFIX,
 ) -> None:
     """Generate or remove test data per the declarative ``topology_spec``."""
-    del seed  # legacy parameter retained for CLI parity; new generator is fully deterministic
     cfg = _load_app_config(config)
     _setup_logging()
 
