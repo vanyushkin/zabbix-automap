@@ -19,14 +19,25 @@ import json
 import os
 from collections.abc import Iterator
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from zabbix_automap.contracts import HierarchyNode, LayoutResult
+
+if TYPE_CHECKING:
+    # TYPE_CHECKING-guarded to avoid a runtime import cycle if
+    # ``routing/base.py`` ever grows a dependency on this module.
+    # ``_strategy_signature`` only uses ``dataclasses`` reflection at
+    # runtime, so the Protocol is needed for type-checking only.
+    from zabbix_automap.routing.base import EdgeRouter
 
 # Strategy fields whose value must NOT influence the cache key.
 # ``use_cache`` is an opt-in flag for the cache itself; folding it into
 # the key would mean enabling/disabling the cache produces different
 # keys, which is bizarre and breaks cache reuse across runs that just
 # toggle the flag.
+#
+# Centralized opt-out: if more non-functional knobs accrue, consider
+# moving to per-field ``field(metadata={"non_functional": True})``.
 _NON_FUNCTIONAL_FIELDS: frozenset[str] = frozenset({"use_cache"})
 
 
@@ -43,27 +54,38 @@ def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
         yield from _walk(child)
 
 
-def _strategy_signature(strategy: object) -> tuple[tuple[str, object], ...]:
+def _strategy_signature(strategy: EdgeRouter) -> tuple[tuple[str, object], ...]:
     """Stable representation of a strategy's @dataclass fields for cache keying.
 
     Excludes ``_NON_FUNCTIONAL_FIELDS`` (e.g. ``use_cache``). For
     non-dataclass strategies, falls back to the class name only — there
     are no per-instance routing parameters to fold in.
+
+    Note: ``dataclasses.is_dataclass`` and ``dataclasses.fields`` work
+    on any object regardless of Protocol membership. The ``EdgeRouter``
+    annotation is purely for type-checking; runtime behavior is
+    unchanged.
     """
-    if not dataclasses.is_dataclass(strategy):
-        return (("__class__", type(strategy).__name__),)
     items: list[tuple[str, object]] = [("__class__", type(strategy).__name__)]
-    for f in dataclasses.fields(strategy):
-        if f.name in _NON_FUNCTIONAL_FIELDS:
-            continue
-        items.append((f.name, getattr(strategy, f.name)))
+    # ``obj: object = strategy`` widens the type so mypy doesn't
+    # consider ``EdgeRouter & DataclassInstance`` empty (``Never``)
+    # and mark the dataclass branch unreachable. ``EdgeRouter`` is a
+    # Protocol, ``DataclassInstance`` is structurally orthogonal —
+    # any concrete strategy can satisfy both, but mypy can't infer
+    # that intersection.
+    obj: object = strategy
+    if dataclasses.is_dataclass(obj):
+        for f in dataclasses.fields(obj):
+            if f.name in _NON_FUNCTIONAL_FIELDS:
+                continue
+            items.append((f.name, getattr(obj, f.name)))
     return tuple(items)
 
 
 def compute_routing_hash(
     layout: LayoutResult,
     *,
-    strategy: object,
+    strategy: EdgeRouter,
 ) -> str:
     """SHA256 of the inputs A* depends on: leaf geometries + link keys
     + strategy signature (class name + ``@dataclass`` fields except
@@ -75,6 +97,13 @@ def compute_routing_hash(
     # arbitrary primitives (int/float/str/bool/None) are stable and
     # exotic types fall back to a deterministic repr().
     sig = _strategy_signature(strategy)
+    # ``default=repr`` is safe today because all strategy fields are
+    # primitives. If a future strategy adds a field with a non-primitive
+    # default (e.g. a list, dict, or custom object), repr() may include
+    # memory addresses and produce non-deterministic cache keys.
+    # ``sort_keys=False`` is intentional: the signature is already an
+    # ordered tuple in dataclass declaration order; reordering fields
+    # invalidates caches by design.
     h.update(json.dumps(sig, sort_keys=False, default=repr).encode())
 
     # Leaf geometries, sorted by node id for stability across runs

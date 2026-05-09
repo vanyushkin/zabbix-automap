@@ -90,6 +90,9 @@ def test_compute_hash_changes_when_strategy_changes() -> None:
         use_cache: bool = True
         name: str = "other"
 
+        def route(self, layout: LayoutResult) -> LayoutResult:
+            return layout
+
     layout = _layout()
     h_astar = compute_routing_hash(layout, strategy=AStarRoutingStrategy())
     h_other = compute_routing_hash(layout, strategy=_OtherStrategy())
@@ -197,8 +200,14 @@ def test_cache_key_handles_non_dataclass_strategy() -> None:
     class _PlainStrategyA:
         name = "plain_a"
 
+        def route(self, layout: LayoutResult) -> LayoutResult:
+            return layout
+
     class _PlainStrategyB:
         name = "plain_b"
+
+        def route(self, layout: LayoutResult) -> LayoutResult:
+            return layout
 
     layout = _layout()
     h_a = compute_routing_hash(layout, strategy=_PlainStrategyA())
