@@ -38,7 +38,12 @@ class GapFillStrategy:
     name: str = "gap_fill"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
-        """Insert a label-host waypoint per labeled link near its midpoint; unlabeled links pass."""
+        """Insert a label-host waypoint per labeled link near its midpoint.
+
+        Unlabeled links pass through untouched. If the bitmap has no free
+        rectangle for the waypoint label, the link also passes through
+        with a warning — per the Protocol fallback contract.
+        """
         tree = layout.tree
         canvas = layout.canvas
         icon_size = layout.icon_size
@@ -92,11 +97,13 @@ class GapFillStrategy:
             )
             if placement is None:
                 logger.warning(
-                    "gap_fill could not find free area for %s->%s; placing at midpoint anyway",
+                    "gap_fill: no free area for %s->%s; skipping link "
+                    "(downstream renderer draws straight line)",
                     link.source_id,
                     link.target_id,
                 )
-                placement = (mid_x, mid_y)
+                new_links.append(link)
+                continue
             wx, wy = placement
 
             wp_id = f"wp:{link.source_id}:{link.target_id}"

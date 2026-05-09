@@ -108,8 +108,9 @@ def test_gapfill_unlabeled_link_is_left_alone() -> None:
     )
 
 
-def test_gapfill_logs_warning_when_canvas_is_full(caplog: pytest.LogCaptureFixture) -> None:
-    """When no free zone is found, the waypoint goes at midpoint anyway and we log."""
+def test_gap_fill_skips_link_when_no_free_slot(caplog: pytest.LogCaptureFixture) -> None:
+    """When the bitmap can't find a free area, GapFill must leave the link
+    unchanged and emit logger.warning — no degraded midpoint waypoint."""
     h1 = HierarchyNode(
         id="host:1",
         label="a",
@@ -153,6 +154,19 @@ def test_gapfill_logs_warning_when_canvas_is_full(caplog: pytest.LogCaptureFixtu
     layout = LayoutResult(
         tree=tree, canvas=Geometry(x=0, y=0, width=200, height=200), icon_size=24, scale=1.0
     )
-    with caplog.at_level(logging.WARNING):
-        GapFillStrategy().route(layout)
-    assert any("gap_fill could not find free area" in rec.message for rec in caplog.records)
+    with caplog.at_level(logging.WARNING, logger="zabbix_automap.routing.gap_fill"):
+        out = GapFillStrategy().route(layout)
+
+    # Link must be passed through unchanged (one link, original endpoints).
+    assert len(out.tree.links) == 1
+    assert out.tree.links[0].source_id == "host:1"
+    assert out.tree.links[0].target_id == "host:2"
+
+    # No degraded waypoint inserted.
+    waypoint_count = sum(1 for c in out.tree.root.children if c.node_type == NodeType.WAYPOINT)
+    assert waypoint_count == 0, "no degraded waypoint must be inserted on fallback"
+
+    # Warning must mention the link endpoints.
+    assert any(
+        "host:1" in rec.message and "host:2" in rec.message for rec in caplog.records
+    )
