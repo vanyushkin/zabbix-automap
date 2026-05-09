@@ -150,11 +150,9 @@ class AdaptiveLayoutAlgorithm:
 
     def compute(self, tree: TopologyTree, capabilities: RendererCapabilities) -> LayoutResult:
         """Assign geometry to every node in ``tree`` and return a ``LayoutResult``."""
-        # Iterative callers (StagedSearchStrategy, SmartSearchStrategy) re-use the
-        # same TopologyTree across many compute() invocations. Earlier in-place
-        # mutation accumulated stale geometry + lane reservations between calls.
-        # Deep-copying at entry guarantees compute() is referentially transparent
-        # over the input tree (F-5).
+        # Defensive copy: compute() mutates the tree it operates on (lane-grid
+        # population, geometry assignment). The input remains untouched —
+        # asserted by tests/unit/layout/test_compute_no_mutation.py.
         tree = copy.deepcopy(tree)
         self._caps = capabilities
         self._leaf_cell_cache.clear()
