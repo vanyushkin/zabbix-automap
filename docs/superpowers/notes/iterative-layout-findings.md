@@ -42,7 +42,22 @@ Living log; updated as the implementation surfaces issues. Each entry: ID, hypot
 
 **Hypothesis:** v1.8 iter 6 reported zero crossing change at 1.5 → 2.0; but that sweep ran under overwrite-bug conditions. Effect may have been hidden.
 **Confidence:** Low (suspect)
-**Reproducer:** Re-run iter 6 sweep on rebaselined fixtures.
+**Reproducer:** `tests/integration/calibration/run_f4_experiment.py` — re-runs the 1.5 vs 2.0 multiplier sweep on rebaselined fixtures using the geometry-scorer (Docker-free).
 **Priority:** P1
-**Status:** pending
-**Resolution:** TBD
+**Status:** rejected — hypothesis disproved on rebaselined data
+**Resolution:** Built a Docker-free experiment harness (`run_f4_experiment.py`) that drives the full pipeline through `FakeMonitoringSource` + `CapturingMapRenderer` and injects a custom `_F4OuterMultiplierStrategy` mirroring `NoSearchStrategy`'s layout selection but with an explicit `outer_lane_width_px` override. Runs both multipliers against the same 4 baseline fixtures and counts crossings via `GeometryScorer` on the post-routing layout, matching the in-pipeline scorer the iterative search would consume.
+
+```
+fixture                           cross@1.5  cross@2.0   delta     canvas@1.5     canvas@2.0
+--------------------------------------------------------------------------------------------
+visual_topology.yaml                     21         21      +0       11283424       12887776
+visual_topology_lane.yaml                 2          2      +0       22052160       25439040
+visual_topology_gap.yaml                  1          1      +0        2073600        2073600
+visual_topology_astar.yaml                0          0      +0       29276208       33730224
+```
+
+All four fixtures show identical crossing counts at both multipliers; canvas_area grows with the wider outer band (as expected from the math — `_compute_fixed_canvas` inflates the root rect by `2 * outer`), but crossings stay flat. The v1.8 conclusion held under per-fixture screenshot naming after F-0 rebaseline: the outer-lane band controls margin geometry, not the inter-link interaction the crossing-count metric scores. Effect is genuinely absent.
+
+Side note: the `gap_fill` per-client fixture shows zero canvas delta because that fixture's per-client maps use `lane_strategy="dense"`, which never invokes `_spread_for_lanes` — the only consumer of `_effective_outer_lane_width()`. The other three fixtures hit `lane_strategy="reserved"` (admin/unscoped) where the outer band IS used, and even there crossings are unchanged — strongest possible evidence that the multiplier doesn't move the metric.
+
+Note on absolute crossing numbers: the experiment runs hermetically (`FakeMonitoringSource` + `CapturingMapRenderer`, no Zabbix backend), so item-prefetch-driven link stamping (e.g. `metric_stamping`) is skipped and a few extras-dependent links don't materialise. Absolute counts therefore differ from `baseline.json`'s SVG-derived numbers (which include those links), but every multiplier comparison holds the inputs constant — the +0 deltas are valid for the F-4 question (does the multiplier change crossings on the same topology?), even though they don't match the production SVG totals one-for-one.
