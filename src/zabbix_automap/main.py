@@ -24,6 +24,8 @@ from zabbix_utils import ZabbixAPI
 from zabbix_automap.cleanup.automap_cleanup import remove_orphan_assets, run_cleanup
 from zabbix_automap.cleanup.data import clean_test_data
 from zabbix_automap.config.app import AppConfig
+from zabbix_automap.config.output import CanvasConfig
+from zabbix_automap.contracts import SearchResult
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.metrics.template_manager import TemplateManager
 from zabbix_automap.generator.orchestrator import TopologyGenerator
@@ -82,6 +84,54 @@ def _connect_app(cfg: AppConfig) -> ZabbixAPI:
     return zapi
 
 
+def _apply_cli_overrides(
+    cfg: AppConfig,
+    canvas_width: int | None,
+    canvas_height: int | None,
+    search_strategy: str | None,
+) -> AppConfig:
+    """Apply CLI flag overrides to the loaded ``AppConfig``.
+
+    Mutates only ``output.layout_search``: canvas width/height and the
+    search strategy. Returns the original config unchanged when no
+    overrides were supplied.
+    """
+    if canvas_width is None and canvas_height is None and search_strategy is None:
+        return cfg
+    base = cfg.output.layout_search
+    canvas_dump = base.canvas.model_dump()
+    if canvas_width is not None:
+        canvas_dump["width"] = canvas_width
+    if canvas_height is not None:
+        canvas_dump["height"] = canvas_height
+    new_canvas = CanvasConfig(**canvas_dump)
+    new_search = base.model_copy(
+        update={
+            "canvas": new_canvas,
+            "strategy": search_strategy or base.strategy,
+        }
+    )
+    new_output = cfg.output.model_copy(update={"layout_search": new_search})
+    return cfg.model_copy(update={"output": new_output})
+
+
+def _print_explain(history: list[tuple[str, SearchResult]]) -> None:
+    """Print the layout-search trace recorded in ``PipelineRunReport``."""
+    for map_name, result in history:
+        typer.echo(
+            f"{map_name}: {len(result.history)} iterations, "
+            f"winner={result.winner.routing_strategy} "
+            f"score={result.winner.score:.0f} "
+            f"({result.stopped_reason})"
+        )
+        for i, candidate in enumerate(result.history):
+            params = ", ".join(f"{k}={v}" for k, v in candidate.layout_params)
+            typer.echo(
+                f"  [{i}] {params} routing={candidate.routing_strategy} "
+                f"score={candidate.score:.0f} cross={candidate.metrics.crossings}"
+            )
+
+
 @app.command("map")
 def build_map(
     config: Annotated[Path, typer.Option("--config", "-c", help="Path to config YAML")] = Path(
@@ -97,9 +147,38 @@ def build_map(
             help="Disable A* routing-decision cache (recompute every link)",
         ),
     ] = False,
+    canvas_width: Annotated[
+        int | None,
+        typer.Option(
+            "--canvas-width",
+            help="Override output.layout_search.canvas.width",
+        ),
+    ] = None,
+    canvas_height: Annotated[
+        int | None,
+        typer.Option(
+            "--canvas-height",
+            help="Override output.layout_search.canvas.height",
+        ),
+    ] = None,
+    search_strategy: Annotated[
+        str | None,
+        typer.Option(
+            "--search-strategy",
+            help="Override output.layout_search.strategy (staged|smart|off)",
+        ),
+    ] = None,
+    explain: Annotated[
+        bool,
+        typer.Option(
+            "--explain",
+            help="Print layout-search history per map after the run",
+        ),
+    ] = False,
 ) -> None:
     """Build network maps via the Pipeline."""
     cfg = _load_app_config(config)
+    cfg = _apply_cli_overrides(cfg, canvas_width, canvas_height, search_strategy)
     _setup_logging()
 
     zapi = _connect_app(cfg)
@@ -114,6 +193,8 @@ def build_map(
         typer.echo(f"Rendered {len(report.rendered)} maps")
         for rendered in report.rendered:
             typer.echo(f"  - {rendered.name} (id={rendered.target_id})")
+        if explain:
+            _print_explain(report.search_history)
         if report.errors:
             typer.echo(f"\n{len(report.errors)} errors:", err=True)
             for err in report.errors:
