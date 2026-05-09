@@ -28,7 +28,7 @@ class NoSearchStrategy:
     def __init__(
         self,
         *,
-        astar_host_threshold: int = 80,
+        astar_host_threshold: int = 100,
         unscoped_routing: str = "lane_track",
         use_cache: bool = True,
     ) -> None:
