@@ -14,7 +14,7 @@ import math
 import random
 import struct
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TypeVar
 
 from zabbix_automap.contracts import (
@@ -89,6 +89,7 @@ class SmartSearchStrategy:
     initial_temperature: float = 1000.0
     cooling: float = 0.85
     use_cache: bool = True
+    warm_start_fraction: float = 0.4
 
     def search(
         self,
@@ -104,6 +105,14 @@ class SmartSearchStrategy:
         if budget is None:
             raise ValueError("SmartSearchStrategy.search: budget is required")
         rng = self.rng if self.rng is not None else _default_rng(canvas, tree)
+        # Derive a partial budget for the Staged warm-start so the remainder
+        # is available for Smart's annealing loop.
+        warm_budget = budget
+        if budget.wall_clock_seconds is not None:
+            warm_budget = replace(
+                budget,
+                wall_clock_seconds=budget.wall_clock_seconds * self.warm_start_fraction,
+            )
         # Warm-start from staged: guarantees smart.score <= staged.score.
         staged = StagedSearchStrategy(use_cache=self.use_cache).search(
             tree,
@@ -111,7 +120,7 @@ class SmartSearchStrategy:
             capabilities=capabilities,
             canvas=canvas,
             scorer=scorer,
-            budget=budget,
+            budget=warm_budget,
         )
         history: list[IterationCandidate] = list(staged.history)
         best = staged.winner

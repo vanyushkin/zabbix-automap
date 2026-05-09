@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import random
 
+import pytest
+
 from zabbix_automap.contracts import (
     HierarchyNode,
     NodeMetadata,
@@ -149,6 +151,55 @@ def test_smart_raises_on_none_budget() -> None:
             scorer=scorer,
             budget=None,
         )
+
+
+def test_smart_warm_start_fraction_splits_wall_clock(monkeypatch: pytest.MonkeyPatch) -> None:
+    """warm_start_fraction=0.4 of a 60s budget yields ≤24s wall_clock for the
+    Staged warm-start; Smart's annealing receives the remainder."""
+    captured: dict[str, float | None] = {"warm_start_seconds": None}
+    real_search = StagedSearchStrategy.search
+
+    def _capture(self, tree, *, scope, capabilities, canvas, scorer, budget):  # type: ignore[no-untyped-def]
+        if budget is not None:
+            captured["warm_start_seconds"] = budget.wall_clock_seconds
+        return real_search(self, tree, scope=scope, capabilities=capabilities,
+                           canvas=canvas, scorer=scorer, budget=budget)
+
+    monkeypatch.setattr(StagedSearchStrategy, "search", _capture)
+
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[
+            HierarchyNode(
+                id=f"h{i}", label=f"h{i}", node_type=NodeType.HOST, metadata=NodeMetadata()
+            )
+            for i in range(4)
+        ],
+        metadata=NodeMetadata(),
+    )
+    tree = TopologyTree(root=root, links=[])
+
+    _canvas = CanvasTarget(width=1920, height=1080)
+    SmartSearchStrategy(warm_start_fraction=0.4).search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=_canvas,
+        scorer=GeometryScorer(weights=ScoreWeights(), canvas=_canvas, growth_reference="iteration_baseline"),
+        budget=SearchBudget(
+            wall_clock_seconds=60.0,
+            max_iterations=20,
+            plateau_iterations=0,
+            early_exit_score=0.0,
+        ),
+    )
+    assert captured["warm_start_seconds"] is not None
+    # 60.0 * 0.4 = 24.0; allow tiny tolerance for any rounding
+    assert captured["warm_start_seconds"] <= 24.0 + 0.001
+    # Lower bound: warm-start fraction is configured at 0.4; expect close to 24.
+    assert captured["warm_start_seconds"] >= 24.0 - 0.001
 
 
 def test_smart_respects_budget_plateau_iterations() -> None:
