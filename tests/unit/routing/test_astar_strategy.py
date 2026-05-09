@@ -127,3 +127,92 @@ def test_astar_path_endpoints_reachable_when_endpoint_obstacle() -> None:
     polyline = strategy._astar_path(bm, (1, 1), (10, 1))
     assert polyline is not None
     assert polyline[-1] == (10, 1)
+
+
+# ---------------------------------------------------------------------------
+# _astar_path — bend / obstacle / crossing penalty regressions (Tasks 4-6)
+# ---------------------------------------------------------------------------
+
+
+def _count_bends(polyline: list[tuple[int, int]]) -> int:
+    if not polyline or len(polyline) < 3:
+        return 0
+    bends = 0
+    for i in range(2, len(polyline)):
+        d_prev = (
+            polyline[i - 1][0] - polyline[i - 2][0],
+            polyline[i - 1][1] - polyline[i - 2][1],
+        )
+        d_curr = (
+            polyline[i][0] - polyline[i - 1][0],
+            polyline[i][1] - polyline[i - 1][1],
+        )
+        if d_prev != d_curr:
+            bends += 1
+    return bends
+
+
+def test_astar_prefers_fewer_bends_with_bend_penalty() -> None:
+    """High bend_penalty produces a clean L instead of zigzag."""
+    bm = make_empty_bitmap()
+    s_low = AStarRoutingStrategy(bend_penalty=0)
+    s_high = AStarRoutingStrategy(bend_penalty=10)
+    src = (1, 1)
+    tgt = (10, 6)
+
+    p_low = s_low._astar_path(bm, src, tgt)
+    p_high = s_high._astar_path(bm, src, tgt)
+    assert p_low is not None
+    assert p_high is not None
+
+    # high bend penalty produces no more bends than low
+    assert _count_bends(p_high) <= _count_bends(p_low)
+    # high bend penalty produces exactly 1 bend (clean L)
+    assert _count_bends(p_high) == 1
+
+
+def test_astar_routes_around_icon_obstacle() -> None:
+    """Icon bbox at cells (5,5)..(7,7) — A* must route around it."""
+    bm = make_empty_bitmap()
+    bm.mark_obstacle(Geometry(x=20, y=20, width=12, height=12))  # cells (5,5)-(7,7)
+    s = AStarRoutingStrategy()
+    polyline = s._astar_path(bm, (1, 6), (10, 6))
+    assert polyline is not None
+    obstacle_cells = {(cx, cy) for cx in range(5, 8) for cy in range(5, 8)}
+    assert not (set(polyline) & obstacle_cells)
+
+
+def test_astar_routes_around_dead_zone() -> None:
+    """Dead zone below an icon must NOT be traversable."""
+    bm = make_empty_bitmap()
+    bm.mark_label_zone(icon_x=20, icon_y=20, icon_w=12, icon_h=12, label_height=16)
+    s = AStarRoutingStrategy()
+    # dead zone runs y=32..47 (cells 8..11), x=20..31 (cells 5..7)
+    polyline = s._astar_path(bm, (1, 10), (10, 10))
+    assert polyline is not None
+    dead_zone_cells = {(cx, cy) for cx in range(5, 8) for cy in range(8, 12)}
+    assert not (set(polyline) & dead_zone_cells)
+
+
+def test_astar_avoids_soft_obstacle_when_penalty_high() -> None:
+    """High crossing_penalty steers A* away from cells already used by prior polylines."""
+    bm = make_empty_bitmap()
+    src = (1, 5)
+    tgt = (10, 5)
+    soft = {(cx, 5) for cx in range(2, 10)}  # the entire direct row
+
+    s_low = AStarRoutingStrategy(crossing_penalty=0)
+    s_high = AStarRoutingStrategy(crossing_penalty=100)
+    p_low = s_low._astar_path(bm, src, tgt, soft_obstacles=soft)
+    p_high = s_high._astar_path(bm, src, tgt, soft_obstacles=soft)
+    assert p_low is not None
+    assert p_high is not None
+
+    overlap_low = sum(1 for cell in p_low if cell in soft)
+    overlap_high = sum(1 for cell in p_high if cell in soft)
+    # high penalty should overlap less (or equal — not necessarily fewer if endpoints
+    # themselves are in soft set; relax to <=)
+    assert overlap_high <= overlap_low
+    # A meaningful difference: high crossing_penalty MUST detour at least 1 cell
+    # AWAY from the direct row vs the no-penalty path
+    assert overlap_high < overlap_low
