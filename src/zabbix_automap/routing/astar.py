@@ -41,13 +41,37 @@ class AStarRoutingStrategy:
     bend_penalty: int = 2
     crossing_penalty: int = 10
     max_search_iters: int = 50_000
-
+    use_cache: bool = True
     name: str = "astar"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
         if not layout.tree.links:
             return layout
 
+        if not self.use_cache:
+            polylines = self._compute_polylines(layout)
+            return self._materialize_polylines(layout, polylines)
+
+        # cache path
+        from zabbix_automap.routing._cache import (
+            compute_routing_hash,
+            load_polylines,
+            save_polylines,
+        )
+
+        h = compute_routing_hash(layout, strategy_name=self.name)
+        cached = load_polylines(h)
+        if cached is not None:
+            return self._materialize_polylines(layout, cached)
+        polylines = self._compute_polylines(layout)
+        save_polylines(h, polylines)
+        return self._materialize_polylines(layout, polylines)
+
+    def _compute_polylines(
+        self,
+        layout: LayoutResult,
+    ) -> dict[str, list[tuple[int, int]]]:
+        """Phase A: run A* per link; return {link_key: polyline_cells}."""
         bitmap = self._build_obstacle_bitmap(layout)
         nodes_by_id = {n.id: n for n in _walk_astar(layout.tree.root)}
 
@@ -66,16 +90,14 @@ class AStarRoutingStrategy:
         sorted_links = sorted(layout.tree.links, key=_link_dist, reverse=True)
 
         used_cells: set[tuple[int, int]] = set()
-        new_links: list[TopologyLink] = []
+        polylines: dict[str, list[tuple[int, int]]] = {}
 
         for link in sorted_links:
             src = nodes_by_id.get(link.source_id)
             tgt = nodes_by_id.get(link.target_id)
             if src is None or tgt is None or src.geometry is None or tgt.geometry is None:
-                new_links.append(link)
                 continue
             if link.label_placement == LabelPlacement.NONE and not link.label_override:
-                new_links.append(link)
                 continue
 
             cs = bitmap.cell_size
@@ -100,13 +122,34 @@ class AStarRoutingStrategy:
                     link.source_id,
                     link.target_id,
                 )
+                continue
+
+            used_cells.update(polyline)
+            polylines[_link_key(link)] = polyline
+
+        return polylines
+
+    def _materialize_polylines(
+        self,
+        layout: LayoutResult,
+        polylines: dict[str, list[tuple[int, int]]],
+    ) -> LayoutResult:
+        """Phase B: from polylines, build waypoint nodes + segment links.
+
+        Links that don't appear in ``polylines`` are kept as-is (either
+        unlabeled, missing geometry, or A* fell back to direct line).
+        """
+        cs = max(2, layout.icon_size // self.cell_size_ratio)
+        new_links: list[TopologyLink] = []
+
+        for link in layout.tree.links:
+            key = _link_key(link)
+            polyline = polylines.get(key)
+            if polyline is None:
+                # Either unlabeled, missing geometry, or A* fallback
                 new_links.append(link)
                 continue
 
-            # Mark this polyline's cells as soft obstacles for subsequent links
-            used_cells.update(polyline)
-
-            # Materialize waypoints at bends; collapse straight runs
             bend_idxs = _bend_indices(polyline)
             if not bend_idxs:
                 # Straight line — no waypoints needed; keep original link
@@ -312,6 +355,11 @@ def _walk_astar(node: HierarchyNode) -> Iterator[HierarchyNode]:
     yield node
     for c in node.children:
         yield from _walk_astar(c)
+
+
+def _link_key(link: TopologyLink) -> str:
+    """Stable string key for a link, used as cache map key."""
+    return f"{link.source_id}->{link.target_id}"
 
 
 def _bend_indices(polyline: list[tuple[int, int]]) -> list[int]:

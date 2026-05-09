@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from zabbix_automap.contracts import (
     Geometry,
     HierarchyNode,
@@ -635,3 +637,118 @@ def test_icon_edge_cell_diagonal_uses_dominant_axis() -> None:
     assert edge[0] >= (40 + 24) // 6, (
         f"expected right-side (horizontal dominant) cell, got col={edge[0]}"
     )
+
+
+# ---------------------------------------------------------------------------
+# route() — polyline cache (Task 10)
+# ---------------------------------------------------------------------------
+
+from pathlib import Path  # noqa: E402
+from unittest.mock import patch  # noqa: E402
+
+
+def _bend_layout() -> LayoutResult:
+    """Layout that forces A* to bend (3 hosts, blocker between two)."""
+    a = HierarchyNode(
+        id="a",
+        label="A",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=40, y=160, width=4, height=4),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    b = HierarchyNode(
+        id="b",
+        label="B",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=240, y=160, width=4, height=4),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    blocker = HierarchyNode(
+        id="blocker",
+        label="Block",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=140, y=160, width=4, height=4),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[a, b, blocker],
+        metadata=NodeMetadata(kind="container", applied_rules=[]),
+    )
+    link = TopologyLink(
+        source_id="a",
+        target_id="b",
+        lca_node_id="root",
+        in_metric=None,
+        out_metric=None,
+        label_placement=LabelPlacement.LINK_LINE,
+        label_override="x",
+        applied_rules=[],
+    )
+    tree = TopologyTree(root=root, links=[link])
+    return LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=400, height=400),
+        icon_size=24,
+        scale=1.0,
+    )
+
+
+def test_astar_route_uses_cache_on_second_call(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """First call computes + saves; second call hits cache and skips A*."""
+    monkeypatch.setenv("ZABBIX_AUTOMAP_CACHE_DIR", str(tmp_path))
+    s = AStarRoutingStrategy()
+
+    # First call: computes and saves
+    routed_1 = s.route(_bend_layout())
+    waypoints_1 = [n for n in routed_1.tree.root.children if n.node_type == NodeType.WAYPOINT]
+
+    # Second call: cache hit — _astar_path must NOT be called
+    with patch.object(AStarRoutingStrategy, "_astar_path") as astar_spy:
+        s2 = AStarRoutingStrategy()
+        routed_2 = s2.route(_bend_layout())
+        astar_spy.assert_not_called()
+    waypoints_2 = [n for n in routed_2.tree.root.children if n.node_type == NodeType.WAYPOINT]
+    # Same shape: same waypoint count
+    assert len(waypoints_1) == len(waypoints_2)
+
+
+def test_astar_route_no_cache_skips_save(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """use_cache=False → no cache file written."""
+    monkeypatch.setenv("ZABBIX_AUTOMAP_CACHE_DIR", str(tmp_path))
+    s = AStarRoutingStrategy(use_cache=False)
+    s.route(_bend_layout())
+    # No file in tmp_path
+    assert not list(tmp_path.iterdir())
+
+
+def test_astar_route_cache_hit_skips_astar_computation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When cache file exists with valid polylines, _astar_path is never called."""
+    monkeypatch.setenv("ZABBIX_AUTOMAP_CACHE_DIR", str(tmp_path))
+    # Pre-populate cache: write a polyline for the link
+    layout = _bend_layout()
+    from zabbix_automap.routing._cache import compute_routing_hash, save_polylines
+
+    h = compute_routing_hash(layout, strategy_name="astar")
+    save_polylines(h, {"a->b": [(7, 26), (7, 25), (40, 25), (40, 26)]})
+
+    with patch.object(AStarRoutingStrategy, "_astar_path") as astar_spy:
+        s = AStarRoutingStrategy()
+        s.route(_bend_layout())
+        astar_spy.assert_not_called()
+
+
+def test_astar_route_default_use_cache_is_true() -> None:
+    s = AStarRoutingStrategy()
+    assert s.use_cache is True
