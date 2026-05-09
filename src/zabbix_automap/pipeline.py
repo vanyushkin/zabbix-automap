@@ -21,7 +21,7 @@ from __future__ import annotations
 import dataclasses
 import logging
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from dataclasses import replace as dc_replace
 from typing import Any, Literal
 
@@ -43,10 +43,17 @@ from zabbix_automap.config.enrichment import (
     TagNamespaceSourceConfig,
     YamlOverrideSourceConfig,
 )
+from zabbix_automap.config.output import (
+    LayoutSearchConfig,
+    PerScopeLayoutSearch,
+    VariantConfig,
+)
 from zabbix_automap.config.render_policy import RenderPolicyConfig
-from zabbix_automap.contracts import EnrichedHost, ItemRef, RenderedMap
+from zabbix_automap.contracts import EnrichedHost, ItemRef, RenderedMap, SearchResult
 from zabbix_automap.contracts.enriched import ResolvedField
 from zabbix_automap.contracts.render import RendererCapabilities
+from zabbix_automap.contracts.scoring import CanvasTarget, ScoreWeights
+from zabbix_automap.contracts.search import SearchBudget
 from zabbix_automap.enrichment.pipeline import EnrichmentPipeline
 from zabbix_automap.enrichment.resolver import FieldResolver
 from zabbix_automap.enrichment.sources.base import MetadataSource
@@ -79,14 +86,13 @@ from zabbix_automap.enrichment.sources.yaml_override import (
     YamlOverrideConfig,
     YamlOverrideSource,
 )
-from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
+from zabbix_automap.layout.scoring import GeometryScorer
+from zabbix_automap.layout.search import SEARCHES
+from zabbix_automap.layout.search.base import LayoutSearchStrategy, Scope
+from zabbix_automap.layout.search.no_search import NoSearchStrategy
 from zabbix_automap.render_policy.policy import RenderPolicy
 from zabbix_automap.renderers import MapRenderer
 from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRenderer
-from zabbix_automap.routing.astar import AStarRoutingStrategy
-from zabbix_automap.routing.base import EdgeRouter
-from zabbix_automap.routing.gap_fill import GapFillStrategy
-from zabbix_automap.routing.lane_track import LaneTrackStrategy
 from zabbix_automap.sources import MonitoringSource
 from zabbix_automap.sources.base import HostQuery
 from zabbix_automap.sources.host_traffic_items import resolve_host_traffic_item_keys
@@ -176,10 +182,30 @@ class PipelineRunReport:
     ``rendered`` lists every map successfully rendered.
     ``errors`` lists per-map failures (each scoped to a client/admin/unscoped
     section); any unexpected exception still propagates.
+    ``search_history`` records ``(map_name, SearchResult)`` for every map
+    successfully searched, exposing the iteration trace of the configured
+    layout-search strategy.
     """
 
     rendered: list[RenderedMap]
     errors: list[str]
+    search_history: list[tuple[str, SearchResult]] = field(default_factory=list)
+
+
+def _typed_scope(s: str) -> Scope:
+    """Narrow a runtime scope string to the ``Scope`` literal type."""
+    if s == "client":
+        return "client"
+    if s == "admin":
+        return "admin"
+    if s == "unscoped":
+        return "unscoped"
+    raise ValueError(f"unknown scope: {s}")
+
+
+def _compaction_for(scope: str) -> LabelCompaction:
+    """Per-scope label compaction: clients get compact 2-line labels."""
+    return "compact" if scope == "client" else "full"
 
 
 class Pipeline:
@@ -349,90 +375,144 @@ class Pipeline:
 
     def _render_targets(
         self, enriched: list[EnrichedHost]
-    ) -> Iterator[tuple[str, list[EnrichedHost], str, str]]:
-        """Yield ``(label, host_subset, map_name, scope)`` for each configured map output.
+    ) -> Iterator[tuple[str, list[EnrichedHost], str, str, LayoutSearchConfig]]:
+        """Yield ``(label, host_subset, map_name, scope, search_cfg)`` per output.
 
-        ``scope`` is one of ``"client"``, ``"admin"``, ``"unscoped"`` and
-        drives the per-scope (LayoutAlgorithm, EdgeRouter) selection in
-        :meth:`_layout_and_router_for`.
+        Each scope (``client``/``admin``/``unscoped``) may emit one or more
+        entries depending on per-scope variants configured in
+        :class:`OutputConfig.per_scope_layout_search`. Multi-variant scopes
+        produce one entry per variant, each with its own
+        :class:`LayoutSearchConfig` that the pipeline runs through the
+        corresponding :class:`LayoutSearchStrategy`.
         """
         prefix = self._config.renderer.automap_name_prefix
         if self._config.output.per_client_maps:
             for client in sorted(ClientScope.discover_clients(enriched)):
-                yield (
-                    f"client={client}",
-                    ClientScope.filter_for_client(enriched, client),
-                    f"{prefix}{client}",
-                    "client",
-                )
+                for label_suffix, search_cfg in self._variants_for("client"):
+                    yield (
+                        f"client={client}{label_suffix}",
+                        ClientScope.filter_for_client(enriched, client),
+                        f"{prefix}{client}{label_suffix}",
+                        "client",
+                        search_cfg,
+                    )
         if self._config.output.admin_overview:
-            yield "admin", enriched, f"{prefix}admin-overview", "admin"
-        if self._config.output.unscoped_map:
-            yield "unscoped", enriched, f"{prefix}global", "unscoped"
-
-    def _layout_and_router_for(
-        self,
-        scope: str,
-        *,
-        base_capabilities: RendererCapabilities,
-        host_count: int = 0,
-    ) -> tuple[AdaptiveLayoutAlgorithm, EdgeRouter, LabelCompaction, RendererCapabilities]:
-        """Pick (layout, router, compaction, capabilities) based on map scope.
-
-        - ``admin``: reserved-lane layout + lane_track routing + full labels.
-        - ``client``: dense layout + gap_fill routing + compact 2-line labels.
-        - ``unscoped``: reserved-lane layout; router follows
-          :attr:`OutputConfig.unscoped_routing` (default ``lane_track``); full labels.
-
-        ``base_capabilities`` is the renderer's native capability set; this
-        method returns a copy with ``label_below_icon_px`` adjusted for the
-        chosen compaction level, so each scope's :class:`RenderPolicy` gets
-        geometry hints matched to the actual label height it will emit.
-
-        ``host_count`` controls the admin/unscoped lane_track → astar switch:
-        when it exceeds ``OutputConfig.astar_host_threshold``, those scopes
-        use :class:`AStarRoutingStrategy` instead of :class:`LaneTrackStrategy`.
-        Per-client always uses :class:`GapFillStrategy` regardless of size.
-        """
-        if scope == "client":
-            compaction: LabelCompaction = "compact"
-            layout = AdaptiveLayoutAlgorithm(
-                lane_strategy="dense",
-                canvas_strategy="fit_to_screen",
-            )
-            router: EdgeRouter = GapFillStrategy()
-        elif scope == "unscoped":
-            compaction = "full"
-            layout = AdaptiveLayoutAlgorithm(
-                lane_strategy="reserved",
-                canvas_strategy="fit_to_content",
-            )
-            threshold = self._config.output.astar_host_threshold
-            if host_count > threshold:
-                router = AStarRoutingStrategy(use_cache=self._use_routing_cache)
-            else:
-                # Existing behavior: respect output.unscoped_routing for backwards compat
-                router_strategy = self._config.output.unscoped_routing
-                router = (
-                    LaneTrackStrategy() if router_strategy == "lane_track" else GapFillStrategy()
+            for label_suffix, search_cfg in self._variants_for("admin"):
+                yield (
+                    f"admin{label_suffix}",
+                    enriched,
+                    f"{prefix}admin-overview{label_suffix}",
+                    "admin",
+                    search_cfg,
                 )
-        else:  # admin (default)
-            compaction = "full"
-            layout = AdaptiveLayoutAlgorithm(
-                lane_strategy="reserved",
-                canvas_strategy="fit_to_content",
-            )
-            threshold = self._config.output.astar_host_threshold
-            if host_count > threshold:
-                router = AStarRoutingStrategy(use_cache=self._use_routing_cache)
-            else:
-                router = LaneTrackStrategy()
+        if self._config.output.unscoped_map:
+            for label_suffix, search_cfg in self._variants_for("unscoped"):
+                yield (
+                    f"unscoped{label_suffix}",
+                    enriched,
+                    f"{prefix}global{label_suffix}",
+                    "unscoped",
+                    search_cfg,
+                )
 
-        caps = dataclasses.replace(
-            base_capabilities,
-            label_below_icon_px=_DEFAULT_LABEL_BAND[compaction],
+    def _variants_for(self, scope: str) -> Iterator[tuple[str, LayoutSearchConfig]]:
+        """Yield ``(name_suffix, resolved_search_config)`` per variant.
+
+        A scope with no per-scope override yields a single entry using the
+        global :class:`LayoutSearchConfig` defaults. A per-scope inline form
+        yields a single entry with merged fields. A multi-variant form yields
+        one entry per variant with the variant's name as the suffix.
+        """
+        base = self._config.output.layout_search
+        per_scope = self._config.output.per_scope_layout_search.get(scope)
+        if per_scope is None:
+            yield "", base
+            return
+        if per_scope.variants:
+            for variant in per_scope.variants:
+                merged = self._merge_variant(base, variant)
+                yield f"-{variant.name}", merged
+        else:
+            merged = self._merge_inline(base, per_scope)
+            yield "", merged
+
+    @staticmethod
+    def _merge_inline(
+        base: LayoutSearchConfig, per_scope: PerScopeLayoutSearch
+    ) -> LayoutSearchConfig:
+        """Single-variant override: per_scope inline fields override base."""
+        return LayoutSearchConfig.model_validate(
+            {
+                "strategy": per_scope.strategy or base.strategy,
+                "max_iterations": per_scope.max_iterations or base.max_iterations,
+                "plateau_iterations": (per_scope.plateau_iterations or base.plateau_iterations),
+                "wall_clock_seconds": (
+                    per_scope.wall_clock_seconds
+                    if per_scope.wall_clock_seconds is not None
+                    else base.wall_clock_seconds
+                ),
+                "canvas": (per_scope.canvas or base.canvas).model_dump(),
+                "weights": (per_scope.weights or base.weights).model_dump(),
+            }
         )
-        return layout, router, compaction, caps
+
+    @staticmethod
+    def _merge_variant(base: LayoutSearchConfig, variant: VariantConfig) -> LayoutSearchConfig:
+        """Multi-variant: variant fields override base (per_scope inline ignored)."""
+        return LayoutSearchConfig.model_validate(
+            {
+                "strategy": variant.strategy or base.strategy,
+                "max_iterations": variant.max_iterations or base.max_iterations,
+                "plateau_iterations": (variant.plateau_iterations or base.plateau_iterations),
+                "wall_clock_seconds": (
+                    variant.wall_clock_seconds
+                    if variant.wall_clock_seconds is not None
+                    else base.wall_clock_seconds
+                ),
+                "canvas": variant.canvas.model_dump(),
+                "weights": (variant.weights or base.weights).model_dump(),
+            }
+        )
+
+    def _search_for(
+        self, scope: str, search_cfg: LayoutSearchConfig
+    ) -> tuple[LayoutSearchStrategy, GeometryScorer, CanvasTarget, SearchBudget]:
+        """Construct the (strategy, scorer, canvas, budget) bundle for one search.
+
+        Builds the runtime objects the strategy needs from the per-variant
+        :class:`LayoutSearchConfig`. ``scope`` is consulted only via the
+        ``NoSearchStrategy`` constructor when ``strategy='off'`` — other
+        strategies are scope-agnostic.
+        """
+        del scope  # currently scope-agnostic at this layer
+        canvas = CanvasTarget(
+            width=search_cfg.canvas.width,
+            height=search_cfg.canvas.height,
+            aspect_tolerance=search_cfg.canvas.aspect_tolerance,
+        )
+        weights = ScoreWeights(
+            crossings=search_cfg.weights.crossings,
+            label_overlap=search_cfg.weights.label_overlap,
+            aspect_penalty=search_cfg.weights.aspect_penalty,
+            canvas_growth=search_cfg.weights.canvas_growth,
+            canvas_growth_budget=search_cfg.weights.canvas_growth_budget,
+            canvas_hard_cap=search_cfg.weights.canvas_hard_cap,
+        )
+        scorer = GeometryScorer(weights=weights, canvas=canvas)
+        budget = SearchBudget(
+            max_iterations=search_cfg.max_iterations,
+            plateau_iterations=search_cfg.plateau_iterations,
+            wall_clock_seconds=search_cfg.wall_clock_seconds,
+        )
+        if search_cfg.strategy == "off":
+            strategy: LayoutSearchStrategy = NoSearchStrategy(
+                astar_host_threshold=self._config.output.astar_host_threshold,
+                unscoped_routing=self._config.output.unscoped_routing,
+            )
+        else:
+            strategy_cls = SEARCHES[search_cfg.strategy]
+            strategy = strategy_cls()
+        return strategy, scorer, canvas, budget
 
     def run(self) -> PipelineRunReport:
         """Fetch hosts, enrich, render every configured map.
@@ -457,11 +537,13 @@ class Pipeline:
 
         rendered: list[RenderedMap] = []
         errors: list[str] = []
+        search_history: list[tuple[str, SearchResult]] = []
 
-        for label, host_subset, map_name, scope in self._render_targets(enriched):
-            host_count = len(host_subset)
-            layout, router, compaction, caps = self._layout_and_router_for(
-                scope, base_capabilities=base_caps, host_count=host_count
+        for label, host_subset, map_name, scope, search_cfg in self._render_targets(enriched):
+            compaction = _compaction_for(scope)
+            caps = dataclasses.replace(
+                base_caps,
+                label_below_icon_px=_DEFAULT_LABEL_BAND[compaction],
             )
             scoped_cfg = RenderPolicyConfig.model_validate(
                 {**self._config.render_policy.model_dump(), "label_compaction": compaction}
@@ -472,15 +554,21 @@ class Pipeline:
                 hosts=host_subset,
                 map_name=map_name,
                 engine=engine,
-                layout=layout,
-                router=router,
+                scope=scope,
+                search_cfg=search_cfg,
+                capabilities=caps,
                 policy=policy,
                 renderer=renderer,
                 rendered=rendered,
                 errors=errors,
+                search_history=search_history,
             )
 
-        return PipelineRunReport(rendered=rendered, errors=errors)
+        return PipelineRunReport(
+            rendered=rendered,
+            errors=errors,
+            search_history=search_history,
+        )
 
     @staticmethod
     def _make_wan_resolved_field(
@@ -766,19 +854,22 @@ class Pipeline:
         hosts: list[EnrichedHost],
         map_name: str,
         engine: TopologyEngine,
-        layout: AdaptiveLayoutAlgorithm,
-        router: EdgeRouter,
+        scope: str,
+        search_cfg: LayoutSearchConfig,
+        capabilities: RendererCapabilities,
         policy: RenderPolicy,
         renderer: MapRenderer,
         rendered: list[RenderedMap],
         errors: list[str],
+        search_history: list[tuple[str, SearchResult]],
     ) -> None:
         try:
-            mapped, rule_errors = self._render_for_subset(
+            mapped, rule_errors, search_result = self._render_for_subset(
                 hosts,
                 engine=engine,
-                layout=layout,
-                router=router,
+                scope=scope,
+                search_cfg=search_cfg,
+                capabilities=capabilities,
                 policy=policy,
                 renderer=renderer,
                 map_name=map_name,
@@ -788,24 +879,34 @@ class Pipeline:
             logger.error("rendering %s failed: %s", label, exc, exc_info=True)
             return
         rendered.append(mapped)
+        search_history.append((map_name, search_result))
         for err in rule_errors:
             errors.append(f"{label}: {err}")
 
-    @staticmethod
     def _render_for_subset(
+        self,
         hosts: list[EnrichedHost],
         *,
         engine: TopologyEngine,
-        layout: AdaptiveLayoutAlgorithm,
-        router: EdgeRouter,
+        scope: str,
+        search_cfg: LayoutSearchConfig,
+        capabilities: RendererCapabilities,
         policy: RenderPolicy,
         renderer: MapRenderer,
         map_name: str,
-    ) -> tuple[RenderedMap, list[str]]:
+    ) -> tuple[RenderedMap, list[str], SearchResult]:
         report = engine.build(hosts)
-        layout_result = layout.compute(report.tree, capabilities=renderer.capabilities())
-        layout_result = router.route(layout_result)
-        plan = policy.build_plan(layout_result, map_name=map_name)
-        rendered = renderer.render(plan)
+        strategy, scorer, canvas, budget = self._search_for(scope, search_cfg)
+        typed_scope = _typed_scope(scope)
+        search_result = strategy.search(
+            report.tree,
+            scope=typed_scope,
+            capabilities=capabilities,
+            canvas=canvas,
+            scorer=scorer,
+            budget=budget,
+        )
+        plan = policy.build_plan(search_result.winner.layout, map_name=map_name)
+        rendered_map = renderer.render(plan)
         rule_errors = [f"rule {f.rule_name}: {f.message}" for f in report.rule_failures]
-        return rendered, rule_errors
+        return rendered_map, rule_errors, search_result
