@@ -23,22 +23,20 @@ from zabbix_automap.contracts import (
     NodeType,
     TopologyTree,
 )
-from zabbix_automap.contracts.render import RendererCapabilities
 
 
 def populate_lane_grids(
     tree: TopologyTree,
     *,
-    capabilities: RendererCapabilities,
-    lane_width_px: int,
     outer_lane_width_px: int,
 ) -> TopologyTree:
     """Walk the tree and populate ``node.metadata.lane_grid`` on every container.
 
-    ``lane_width_px`` is the resolved (effective) lane gap in pixels used
-    between sibling pairs. ``outer_lane_width_px`` is the resolved outer
-    perimeter band width.  Both values must be pre-computed concrete integers
-    (not ``None``); the orchestrator resolves them before calling this function.
+    ``outer_lane_width_px`` is the resolved outer perimeter band width
+    (a concrete pre-computed int; the orchestrator resolves it before
+    calling this function). Inter-sibling lane width is currently
+    captured per-node by ``_build_lane_grid_for`` from the existing
+    geometry, so it is not a parameter here.
     """
 
     def _walk(node: HierarchyNode, *, is_root: bool) -> None:
@@ -61,7 +59,6 @@ def populate_lane_grids(
 def spread_for_lanes(
     tree: TopologyTree,
     *,
-    capabilities: RendererCapabilities,
     lane_width_px: int,
     outer_lane_width_px: int,
 ) -> TopologyTree:

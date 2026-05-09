@@ -163,14 +163,11 @@ class AdaptiveLayoutAlgorithm:
             effective_outer_w = self._effective_outer_lane_width(capabilities)
             tree = lanes.spread_for_lanes(
                 tree,
-                capabilities=capabilities,
                 lane_width_px=effective_lane_w,
                 outer_lane_width_px=effective_outer_w,
             )
             tree = lanes.populate_lane_grids(
                 tree,
-                capabilities=capabilities,
-                lane_width_px=effective_lane_w,
                 outer_lane_width_px=effective_outer_w,
             )
             root_geom = tree.root.geometry

@@ -159,7 +159,9 @@ def test_smart_warm_start_fraction_splits_wall_clock(monkeypatch: pytest.MonkeyP
     captured: dict[str, float | None] = {"warm_start_seconds": None}
     real_search = StagedSearchStrategy.search
 
-    def _capture(self, tree, *, scope, capabilities, canvas, scorer, budget):  # type: ignore[no-untyped-def]
+    def _capture(  # type: ignore[no-untyped-def]
+        self, tree, *, scope, capabilities, canvas, scorer, budget
+    ):
         if budget is not None:
             captured["warm_start_seconds"] = budget.wall_clock_seconds
         return real_search(

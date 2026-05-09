@@ -58,8 +58,6 @@ def test_populate_lane_grids_attaches_lane_grid_to_root() -> None:
 
     out = lanes.populate_lane_grids(
         laid_out_tree,
-        capabilities=_CAPS,
-        lane_width_px=80,
         outer_lane_width_px=120,
     )
 
@@ -83,7 +81,6 @@ def test_spread_for_lanes_widens_root_geometry() -> None:
 
     out = lanes.spread_for_lanes(
         laid_out_tree,
-        capabilities=_CAPS,
         lane_width_px=80,
         outer_lane_width_px=120,
     )
