@@ -128,12 +128,16 @@ sub-computations in one frame.
 **Reproducer:** `.venv/bin/pylint src/zabbix_automap/layout/adaptive.py`
 — flags R0914 at line 259.
 **Priority:** P2 followup
-**Status:** suppressed via global `pyproject.toml` rule (no inline
-suppressions allowed per CLAUDE.md), or pending refactor.
-**Resolution:** TBD — split `_compute_size` into helpers:
-`_leaf_size`, `_container_header_size`, `_packed_children_size`. Each
-helper owns a small subset of the locals; the parent method becomes a
-thin orchestrator.
+**Status:** done
+**Resolution:** `_compute_size` split into `_edge_children_dims` /
+`_grid_dims` / `_gateway_dims` helpers; <31 locals each; pylint clean.
+The closure-form `_grid_dims` was lifted to a method (so its captures
+become explicit kwargs); `_gateway_dims` is a thin wrapper that
+documents the gateway band's identity at the call site; and the
+left-edge / right-edge / right vertical-stack sizing collapses into
+three calls to `_edge_children_dims`. Behavior unchanged — calibration
+sweep matches pre-refactor numbers (visual_topology=9, lane=2, gap=0,
+astar=0).
 
 ## Summary
 
@@ -147,7 +151,7 @@ thin orchestrator.
 | F-5 (`compute()` tree mutation) | done — `compute()` deep-copies input; caller-side deepcopy removed |
 | F-6 (smart strategy time-seeded RNG) | done — default RNG derived from canvas + topology signature |
 | F-7 (`use_routing_cache` no-op) | done — `use_cache` plumbed through search strategies, regression test added |
-| F-8 (`_compute_size` R0914) | pending — P2 refactor into helpers |
+| F-8 (`_compute_size` R0914) | done — split into `_edge_children_dims` / `_grid_dims` / `_gateway_dims` helpers; pylint clean |
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined

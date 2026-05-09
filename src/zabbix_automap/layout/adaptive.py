@@ -296,60 +296,38 @@ class AdaptiveLayoutAlgorithm:
         gateways = [c for c in non_special if _is_bottom_hinted(c)]
         padding = self._padding_at_depth(depth)
 
-        def _grid_dims(items: list[ContractsHierarchyNode]) -> tuple[int, int]:
-            if not items:
-                return 0, 0
-            cols = self._effective_max_cols(node, len(items), root_max_columns)
-            rows = math.ceil(len(items) / cols)
-
-            leaf_items = [n for n in items if n.node_type in _LEAF_TYPES]
-            max_leaf_w = max(
-                (self._leaf_cell_width(n, host_size) for n in leaf_items),
-                default=0,
-            )
-
-            row_heights: list[int] = []
-            max_row_w = 0
-            for row_idx in range(rows):
-                row_slice = items[row_idx * cols : (row_idx + 1) * cols]
-                row_w = sum(
-                    (max_leaf_w if n.node_type in _LEAF_TYPES else rects[id(n)].width) + padding
-                    for n in row_slice
-                )
-                max_row_w = max(max_row_w, row_w)
-                row_heights.append(max(rects[id(n)].height for n in row_slice))
-            total_h = sum(row_heights) + padding * len(row_heights)
-            return max_row_w, total_h
-
-        reg_w, reg_h = _grid_dims(regular)
-        gw_w, gw_h = _grid_dims(gateways)
-        left_w = max((rects[id(c)].width for c in left_edge), default=0)
-        left_h = (
-            sum(rects[id(c)].height for c in left_edge) + (len(left_edge) - 1) * padding
-            if left_edge
-            else 0
+        reg_w, reg_h = self._grid_dims(
+            regular,
+            node=node,
+            rects=rects,
+            host_size=host_size,
+            root_max_columns=root_max_columns,
+            padding=padding,
         )
-        right_edge_w = max((rects[id(c)].width for c in right_edge), default=0)
-        right_edge_h = (
-            sum(rects[id(c)].height for c in right_edge) + (len(right_edge) - 1) * padding
-            if right_edge
-            else 0
+        gw_w, gw_h = self._gateway_dims(
+            gateways,
+            node=node,
+            rects=rects,
+            host_size=host_size,
+            root_max_columns=root_max_columns,
+            padding=padding,
         )
-        right_w = max((rects[id(c)].width for c in right), default=0)
-        right_h = (
-            sum(rects[id(c)].height for c in right) + (len(right) - 1) * padding if right else 0
-        )
+        left_w, left_h = self._edge_children_dims(left_edge, rects, padding)
+        right_edge_w, right_edge_h = self._edge_children_dims(right_edge, rects, padding)
+        right_w, right_h = self._edge_children_dims(right, rects, padding)
 
-        offset_for_left_edge = left_w + padding if left_edge else 0
-        offset_for_right_edge = right_edge_w + padding if right_edge else 0
-        offset_for_right = right_w + padding if right else 0
+        offset_x = (
+            (left_w + padding if left_edge else 0)
+            + (right_edge_w + padding if right_edge else 0)
+            + (right_w + padding if right else 0)
+        )
         # F-1: container header label sizing — the title band sits on top of
         # the inner content, so the rectangle must be at least as wide as the
         # rendered label text and tall enough to host the band itself.
         container_label_w = len(node.label) * self._caps.font_char_px
         container_label_h = self._caps.container_label_px
         inner_w = max(
-            reg_w + offset_for_left_edge + offset_for_right + offset_for_right_edge,
+            reg_w + offset_x,
             gw_w,
             container_label_w,
             self._min_container_width - 2 * padding,
@@ -361,6 +339,90 @@ class AdaptiveLayoutAlgorithm:
 
         rect.width = inner_w + 2 * padding
         rect.height = inner_h + 2 * padding
+
+    def _grid_dims(
+        self,
+        items: list[ContractsHierarchyNode],
+        *,
+        node: ContractsHierarchyNode,
+        rects: dict[int, _Rect],
+        host_size: int,
+        root_max_columns: int | None,
+        padding: int,
+    ) -> tuple[int, int]:
+        """Return (max_row_width, total_height) for ``items`` laid out as a grid
+        under ``node`` at the active ``host_size`` and column cap."""
+        if not items:
+            return 0, 0
+        cols = self._effective_max_cols(node, len(items), root_max_columns)
+        rows = math.ceil(len(items) / cols)
+
+        leaf_items = [n for n in items if n.node_type in _LEAF_TYPES]
+        max_leaf_w = max(
+            (self._leaf_cell_width(n, host_size) for n in leaf_items),
+            default=0,
+        )
+
+        row_heights: list[int] = []
+        max_row_w = 0
+        for row_idx in range(rows):
+            row_slice = items[row_idx * cols : (row_idx + 1) * cols]
+            row_w = sum(
+                (max_leaf_w if n.node_type in _LEAF_TYPES else rects[id(n)].width) + padding
+                for n in row_slice
+            )
+            max_row_w = max(max_row_w, row_w)
+            row_heights.append(max(rects[id(n)].height for n in row_slice))
+        total_h = sum(row_heights) + padding * len(row_heights)
+        return max_row_w, total_h
+
+    def _gateway_dims(
+        self,
+        gateways: list[ContractsHierarchyNode],
+        *,
+        node: ContractsHierarchyNode,
+        rects: dict[int, _Rect],
+        host_size: int,
+        root_max_columns: int | None,
+        padding: int,
+    ) -> tuple[int, int]:
+        """Return (width, height) of the bottom-row gateway band.
+
+        Gateways currently flow through the same grid sizing as regular
+        children; the wrapper exists so ``_compute_size`` can read as
+        "regular grid + gateway band + edge columns" without exposing the
+        identity at the call site.
+        """
+        return self._grid_dims(
+            gateways,
+            node=node,
+            rects=rects,
+            host_size=host_size,
+            root_max_columns=root_max_columns,
+            padding=padding,
+        )
+
+    @staticmethod
+    def _edge_children_dims(
+        edge_children: list[ContractsHierarchyNode],
+        rects: dict[int, _Rect],
+        padding: int,
+    ) -> tuple[int, int]:
+        """Return (max_width, total_height) for a vertical stack of
+        edge-pinned children separated by ``padding``.
+
+        The width is the widest child rect (each edge column sizes to its
+        widest member). The height is the sum of child heights with
+        ``padding`` between adjacent siblings; an empty stack returns
+        ``(0, 0)``.
+        """
+        if not edge_children:
+            return 0, 0
+        max_w = max(rects[id(c)].width for c in edge_children)
+        total_h = (
+            sum(rects[id(c)].height for c in edge_children) + (len(edge_children) - 1) * padding
+        )
+        return max_w, total_h
 
     def _leaf_cell_width(self, node: ContractsHierarchyNode, host_size: int) -> int:
         cache_key = (host_size, node.id)
