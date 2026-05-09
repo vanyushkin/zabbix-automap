@@ -135,7 +135,7 @@ single file plus a one-line registration in the registry.
 | `MetadataSource` | `enrichment/sources/base.py` | `enrichment/sources/__init__.py::METADATA_SOURCES` | Resolver for one semantic field from one mechanism (inventory field, tag, macro, host group, subnet rule, hostname pattern, YAML override, default). |
 | `TopologyRule` | `topology/rules/base.py` | `topology/rules/__init__.py::RULES` | Mutates the `TopologyTree` via the high-level `TopologyContext` DSL. Each rule has a unique name, a priority, and a pydantic Params model. |
 | `LayoutAlgorithm` | `layout/base.py` | (constructed by `Pipeline`; no central registry yet — `AdaptiveLayoutAlgorithm` is the only built-in) | Computes geometry for a `TopologyTree` against a renderer's capabilities. |
-| `EdgeRouter` | `routing/base.py` | `routing/__init__.py::ROUTERS` | Mutates a `LayoutResult` to insert `NodeType.WAYPOINT` nodes that bend links around obstacles and pin link labels. Two built-ins: `LaneTrackStrategy` (admin/unscoped — uses reserved row/col lanes) and `GapFillStrategy` (per-client — bitmap free-zone search). |
+| `EdgeRouter` | `routing/base.py` | `routing/__init__.py::ROUTERS` | Mutates a `LayoutResult` to insert `NodeType.WAYPOINT` nodes that bend links around obstacles and pin link labels. Three built-ins: `LaneTrackStrategy` (admin/unscoped, ≤ `output.astar_host_threshold` hosts — reserved row/col lanes), `GapFillStrategy` (per-client — bitmap free-zone search), and `AStarRoutingStrategy` (admin/unscoped, > threshold — 4-connected stdlib A* with bend & crossing penalties + greedy multi-link ordering). |
 | `MapRenderer` | `renderers/base.py` | `renderers/__init__.py::RENDERERS` | Translates a `RenderPlan` into target-system API calls. Idempotent via `automap_marker`. Implements `cleanup(marker)`. |
 | `PrimitiveFactory` | `generator/factories/base.py` | `generator/factories/__init__.py::FACTORIES` | Generator-side: turn a `TopologyPrimitive` into hosts in the monitoring system, tagged for round-trip detection. |
 
@@ -178,8 +178,10 @@ src/zabbix_automap/
 ├── routing/
 │   ├── base.py                  #   EdgeRouter Protocol + ROUTERS registry
 │   ├── _bitmap.py               #   shared bitmap obstacle helper
+│   ├── _grid.py                 #   pure grid-coord helpers (cells, neighbors, bend detection)
 │   ├── lane_track.py            #   LaneTrackStrategy (reserved-lane Manhattan)
-│   └── gap_fill.py              #   GapFillStrategy (free-zone bitmap search)
+│   ├── gap_fill.py              #   GapFillStrategy (free-zone bitmap search)
+│   └── astar.py                 #   AStarRoutingStrategy (4-connected A* + greedy multi-link)
 ├── render_policy/
 │   ├── policy.py                #   RenderPolicy (build_plan)
 │   ├── matchers.py              #   ElementMatcher, LinkMatcher
