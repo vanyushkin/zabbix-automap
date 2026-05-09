@@ -5,6 +5,17 @@ Pure functions; no I/O. Run against an SVG string (typically from
 deterministic Metrics snapshot. The score function combines
 overlap/crossings with a budgeted canvas-growth penalty, so iterative
 parameter tuning has a single comparable number per run.
+
+**KNOWN LIMITATION — overlap detection from raw SVG.** Zabbix sysmap
+bakes element labels into the per-icon raster ``<image
+xlink:href="imgstore.php?iconid=...">`` PNGs server-side. They do NOT
+appear as ``<text>`` or rect-bounded label groups in the rendered
+SVG, so this regex-based extractor reports ``overlap_pixel_area=0``
+for production Zabbix output. Future M9 iterations that need
+overlap signal must hook into the existing visual-test
+``page.evaluate(_JS_GEOMETRY)`` machinery (which gets bounding rects
+post-layout from the browser) and write a JSON sidecar — see the
+TODO in ``run_sweep.py``. Crossings + canvas remain reliable.
 """
 
 from __future__ import annotations
@@ -120,8 +131,27 @@ def _rect_overlap(
     return overlap_w * overlap_h
 
 
+_LINE_RE = re.compile(
+    r"<line\b[^>]*?\bx1=['\"](-?\d+)['\"]"
+    r"[^>]*?\by1=['\"](-?\d+)['\"]"
+    r"[^>]*?\bx2=['\"](-?\d+)['\"]"
+    r"[^>]*?\by2=['\"](-?\d+)['\"]",
+    re.DOTALL,
+)
+
+
 def _polylines(svg: str) -> list[list[tuple[int, int]]]:
+    """Extract link geometries.
+
+    Zabbix sysmap renders each link as a single ``<line x1 y1 x2 y2>``
+    element (one segment per link). Some other renderers may emit
+    ``<polyline points="...">``; both forms are accepted. A single
+    ``<line>`` becomes a 2-point polyline.
+    """
     polys: list[list[tuple[int, int]]] = []
+    for m in _LINE_RE.finditer(svg):
+        x1, y1, x2, y2 = (int(m.group(i)) for i in (1, 2, 3, 4))
+        polys.append([(x1, y1), (x2, y2)])
     for m in re.finditer(r"<polyline\b[^>]*\bpoints=['\"]([^'\"]+)['\"]", svg):
         pts: list[tuple[int, int]] = []
         for token in m.group(1).split():

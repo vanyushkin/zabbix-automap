@@ -5,12 +5,22 @@ reads each fixture's dumped SVG, computes Metrics, scores each
 against the baseline.json snapshot, and prints CSV.
 
 Usage:
-    .venv/bin/python tests/integration/calibration/run_sweep.py \\
+    .venv/bin/python -m tests.integration.calibration.run_sweep \\
         --baseline tests/integration/calibration/baseline.json \\
         --label "row_gap=2.5"
 
 Special label "baseline" SAVES the metrics to baseline.json instead of
 comparing — use this once at the start to capture the reference state.
+
+KNOWN LIMITATION (v1.8.0): ``overlap_pixel_area`` is always 0 against
+production Zabbix sysmap output because element labels are baked into
+the per-icon ``imgstore.php`` PNG server-side, not emitted as SVG
+``<text>``/rect elements. ``canvas_area`` and ``crossing_count``
+(counted across all ``<line>`` segments) ARE reliable. M9 calibration
+in v1.8 therefore tunes against canvas_area + crossing_count;
+overlap-driven tuning is a follow-up that needs a JSON sidecar dump
+from the existing Playwright ``_JS_GEOMETRY`` extractor in
+``test_visual.py``.
 """
 
 from __future__ import annotations

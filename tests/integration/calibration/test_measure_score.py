@@ -45,6 +45,20 @@ def test_extract_metrics_crossing_count() -> None:
     assert m.crossing_count == 1
 
 
+def test_extract_metrics_crossings_from_zabbix_line_elements() -> None:
+    """Zabbix sysmap emits each link as <line x1 y1 x2 y2>; harness
+    must count crossings between line elements (not just polylines).
+    """
+    svg_zabbix = """<svg width='1000' height='600'>
+    <g class='map-links'>
+    <line x1='0' y1='200' x2='1000' y2='200'/>
+    <line x1='500' y1='0' x2='500' y2='600'/>
+    </g>
+    </svg>"""
+    m = extract_metrics_from_svg(svg_zabbix)
+    assert m.crossing_count == 1, "horizontal + vertical line must cross at (500, 200)"
+
+
 def test_score_zero_when_metrics_match_baseline() -> None:
     baseline = Metrics(canvas_area=1_000_000, overlap_pixel_area=0, crossing_count=0)
     assert score(baseline, baseline=baseline) == 0

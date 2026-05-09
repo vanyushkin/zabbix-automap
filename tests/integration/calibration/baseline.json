@@ -1,1 +1,7 @@
-{}
+{
+  "visual_topology_astar.yaml": {
+    "canvas_area": 30279392,
+    "crossing_count": 30,
+    "overlap_pixel_area": 0
+  }
+}
