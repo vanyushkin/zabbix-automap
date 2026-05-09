@@ -45,7 +45,6 @@ from zabbix_automap.layout.search.staged import (
 )
 
 _ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar")
-_PLATEAU_LIMIT = 5
 
 _CycleT = TypeVar("_CycleT")
 
@@ -138,7 +137,7 @@ class SmartSearchStrategy:
         no_accept_streak = 0
         stop_reason: StoppedReason | None = None
         while len(ctx.history) < budget.max_iterations:
-            if no_accept_streak >= _PLATEAU_LIMIT:
+            if no_accept_streak >= budget.plateau_iterations:
                 stop_reason = "plateau"
                 break
             if ctx.should_stop():

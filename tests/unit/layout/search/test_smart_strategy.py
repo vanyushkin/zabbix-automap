@@ -149,3 +149,45 @@ def test_smart_raises_on_none_budget() -> None:
             scorer=scorer,
             budget=None,
         )
+
+
+def test_smart_respects_budget_plateau_iterations() -> None:
+    """Setting plateau_iterations=2 must make Smart exit on plateau detection.
+
+    A 4-host tree gives the annealing loop few options to improve on the
+    warm-start winner, so plateau triggers quickly with a low threshold.
+    early_exit_score=0.0 prevents the staged warm-start from short-circuiting
+    via early_exit (all scores are positive, so early_exit never fires).
+    """
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[
+            HierarchyNode(
+                id=f"h{i}",
+                label=f"h{i}",
+                node_type=NodeType.HOST,
+                metadata=NodeMetadata(),
+            )
+            for i in range(4)
+        ],
+        metadata=NodeMetadata(),
+    )
+    tree = TopologyTree(root=root, links=[])
+    canvas = CanvasTarget(width=1920, height=1080)
+    scorer = GeometryScorer(
+        weights=ScoreWeights(), canvas=canvas, growth_reference="iteration_baseline"
+    )
+
+    result = SmartSearchStrategy().search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=SearchBudget(
+            max_iterations=50, plateau_iterations=2, early_exit_score=0.0
+        ),
+    )
+    assert result.stopped_reason == "plateau"
