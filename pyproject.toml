@@ -30,6 +30,7 @@ dev = [
     "vulture>=2.10",
     "deptry>=0.12",
     "pip-audit>=2.7",
+    "scikit-optimize>=0.10",
 ]
 
 [build-system]
