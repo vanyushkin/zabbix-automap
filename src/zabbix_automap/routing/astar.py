@@ -59,7 +59,7 @@ class AStarRoutingStrategy:
             save_polylines,
         )
 
-        h = compute_routing_hash(layout, strategy_name=self.name)
+        h = compute_routing_hash(layout, strategy=self)
         cached = load_polylines(h)
         if cached is not None:
             return self._materialize_polylines(layout, cached)

@@ -32,11 +32,11 @@ Living log; updated as the implementation surfaces issues. Each entry: ID, hypot
 ## F-3 — Routing-cache key omits strategy params
 
 **Hypothesis:** `_RoutingCache._hash_key` ignores `dataclasses.fields()` of the strategy, so changing `cell_size_ratio` or `bend_penalty` does not bust cache.
-**Confidence:** Low (from v1.8 notes, possibly corrupted)
-**Reproducer:** `tests/unit/layout/test_routing_cache_key.py::test_cache_key_busts_on_param_change`
+**Confidence:** Confirmed (Task 4 reproducer showed identical hashes for `cell_size_ratio=4` vs `8`).
+**Reproducer:** `tests/unit/routing/test_cache.py::test_cache_key_busts_on_param_change`
 **Priority:** P0
-**Status:** pending
-**Resolution:** TBD
+**Status:** done
+**Resolution:** `compute_routing_hash` widened from `(layout, *, strategy_name: str)` to `(layout, *, strategy: object)`. New helper `_strategy_signature(strategy)` extracts `(class_name, *dataclasses.fields())` and folds them into the SHA256 input via JSON serialization. Excluded `use_cache` (opt-in cache flag, not a routing parameter — toggling it must not change the cache key). The only call site (`AStarRoutingStrategy.route` in `routing/astar.py`) was updated to pass `strategy=self`. `LaneTrackStrategy` and `GapFillStrategy` do not use the cache, so no further call-site changes were needed. Existing tests in `tests/unit/routing/test_cache.py` were adapted to the new API; four additional regression tests cover `use_cache` invariance, `bend_penalty` busting, and non-dataclass strategy fallback. All 1048 unit tests pass; mypy/ruff clean.
 
 ## F-4 — `outer_lane_width_px` had no effect on crossings
 

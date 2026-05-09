@@ -2,7 +2,10 @@
 
 Skips re-running A* on unchanged inputs by saving polylines keyed by a
 SHA256 hash of: every leaf node's post-layout geometry, every link's
-key fields, the strategy name, and the layout strategy parameters.
+key fields, and a stable signature of the routing strategy that includes
+its name plus all of its ``@dataclass`` fields except ``use_cache``
+(which is an opt-in flag, not a routing parameter — toggling it must
+not change the cache key).
 
 Cache files: ``~/.cache/zabbix-automap/waypoints/<hash>.json`` (default).
 Override via ``ZABBIX_AUTOMAP_CACHE_DIR`` env var.
@@ -10,6 +13,7 @@ Override via ``ZABBIX_AUTOMAP_CACHE_DIR`` env var.
 
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -17,6 +21,13 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from zabbix_automap.contracts import HierarchyNode, LayoutResult
+
+# Strategy fields whose value must NOT influence the cache key.
+# ``use_cache`` is an opt-in flag for the cache itself; folding it into
+# the key would mean enabling/disabling the cache produces different
+# keys, which is bizarre and breaks cache reuse across runs that just
+# toggle the flag.
+_NON_FUNCTIONAL_FIELDS: frozenset[str] = frozenset({"use_cache"})
 
 
 def _cache_dir() -> Path:
@@ -32,15 +43,39 @@ def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
         yield from _walk(child)
 
 
+def _strategy_signature(strategy: object) -> tuple[tuple[str, object], ...]:
+    """Stable representation of a strategy's @dataclass fields for cache keying.
+
+    Excludes ``_NON_FUNCTIONAL_FIELDS`` (e.g. ``use_cache``). For
+    non-dataclass strategies, falls back to the class name only — there
+    are no per-instance routing parameters to fold in.
+    """
+    if not dataclasses.is_dataclass(strategy):
+        return (("__class__", type(strategy).__name__),)
+    items: list[tuple[str, object]] = [("__class__", type(strategy).__name__)]
+    for f in dataclasses.fields(strategy):
+        if f.name in _NON_FUNCTIONAL_FIELDS:
+            continue
+        items.append((f.name, getattr(strategy, f.name)))
+    return tuple(items)
+
+
 def compute_routing_hash(
     layout: LayoutResult,
     *,
-    strategy_name: str,
+    strategy: object,
 ) -> str:
     """SHA256 of the inputs A* depends on: leaf geometries + link keys
-    + strategy parameters. Same inputs → same hash → cache hit."""
+    + strategy signature (class name + ``@dataclass`` fields except
+    ``use_cache``). Same inputs → same hash → cache hit."""
     h = hashlib.sha256()
-    h.update(strategy_name.encode())
+
+    # Strategy signature: class name + all @dataclass fields except
+    # opt-in flags like use_cache. JSON-encoded with default=repr so
+    # arbitrary primitives (int/float/str/bool/None) are stable and
+    # exotic types fall back to a deterministic repr().
+    sig = _strategy_signature(strategy)
+    h.update(json.dumps(sig, sort_keys=False, default=repr).encode())
 
     # Leaf geometries, sorted by node id for stability across runs
     leaves = sorted(

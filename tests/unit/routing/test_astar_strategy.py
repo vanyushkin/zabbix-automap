@@ -737,7 +737,7 @@ def test_astar_route_cache_hit_skips_astar_computation(
     layout = _bend_layout()
     from zabbix_automap.routing._cache import compute_routing_hash, save_polylines
 
-    h = compute_routing_hash(layout, strategy_name="astar")
+    h = compute_routing_hash(layout, strategy=AStarRoutingStrategy())
     save_polylines(h, {"a->b": [(7, 26), (7, 25), (40, 25), (40, 26)]})
 
     with patch.object(AStarRoutingStrategy, "_astar_path") as astar_spy:
