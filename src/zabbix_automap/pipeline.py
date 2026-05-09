@@ -387,16 +387,25 @@ class Pipeline:
         """
         if scope == "client":
             compaction: LabelCompaction = "compact"
-            layout = AdaptiveLayoutAlgorithm(lane_strategy="dense")
+            layout = AdaptiveLayoutAlgorithm(
+                lane_strategy="dense",
+                canvas_strategy="fit_to_screen",
+            )
             router: EdgeRouter = GapFillStrategy()
         elif scope == "unscoped":
             compaction = "full"
-            layout = AdaptiveLayoutAlgorithm(lane_strategy="reserved")
+            layout = AdaptiveLayoutAlgorithm(
+                lane_strategy="reserved",
+                canvas_strategy="fit_to_content",
+            )
             router_strategy = self._config.output.unscoped_routing
             router = LaneTrackStrategy() if router_strategy == "lane_track" else GapFillStrategy()
         else:  # admin (default)
             compaction = "full"
-            layout = AdaptiveLayoutAlgorithm(lane_strategy="reserved")
+            layout = AdaptiveLayoutAlgorithm(
+                lane_strategy="reserved",
+                canvas_strategy="fit_to_content",
+            )
             router = LaneTrackStrategy()
 
         caps = dataclasses.replace(

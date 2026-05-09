@@ -885,6 +885,30 @@ class TestLayoutAndRouterFor:
         assert caps.max_elements_per_map == 250
         assert caps.supports_nested_maps is False
 
+    def test_admin_uses_fit_to_content_canvas_strategy(self) -> None:
+        from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
+
+        pipeline = self._make_pipeline()
+        layout, _, _, _ = pipeline._layout_and_router_for(
+            "admin", base_capabilities=self._base_caps()
+        )
+        assert isinstance(layout, AdaptiveLayoutAlgorithm)
+        assert layout._canvas_strategy == "fit_to_content"
+
+    def test_unscoped_uses_fit_to_content_canvas_strategy(self) -> None:
+        pipeline = self._make_pipeline()
+        layout, _, _, _ = pipeline._layout_and_router_for(
+            "unscoped", base_capabilities=self._base_caps()
+        )
+        assert layout._canvas_strategy == "fit_to_content"
+
+    def test_client_uses_fit_to_screen_canvas_strategy(self) -> None:
+        pipeline = self._make_pipeline()
+        layout, _, _, _ = pipeline._layout_and_router_for(
+            "client", base_capabilities=self._base_caps()
+        )
+        assert layout._canvas_strategy == "fit_to_screen"
+
     def test_client_scope_yields_compact_element_rules(self) -> None:
         """Per-scope config should regenerate element_rules under compact mode.
 
