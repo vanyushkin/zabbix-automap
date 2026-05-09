@@ -7,7 +7,7 @@ from dataclasses import FrozenInstanceError
 
 import pytest
 
-from zabbix_automap.contracts.pareto import ObjectiveVector
+from zabbix_automap.contracts.pareto import ObjectiveVector, dominates
 
 
 def test_objective_vector_total_sums_axes() -> None:
@@ -64,3 +64,49 @@ def test_objective_vector_is_frozen() -> None:
     vec = ObjectiveVector(1.0, 2.0, 3.0, 4.0)
     with pytest.raises(FrozenInstanceError):
         vec.link_clarity = 99.0  # type: ignore[misc]
+
+
+def _vec(a: float = 0.0, b: float = 0.0, c: float = 0.0, d: float = 0.0) -> ObjectiveVector:
+    return ObjectiveVector(a, b, c, d)
+
+
+def test_dominates_strict_better_all_axes() -> None:
+    a = _vec(1, 1, 1, 1)
+    b = _vec(2, 2, 2, 2)
+    assert dominates(a, b) is True
+    assert dominates(b, a) is False
+
+
+def test_dominates_equal_vectors_neither_dominates() -> None:
+    a = _vec(5, 5, 5, 5)
+    b = _vec(5, 5, 5, 5)
+    assert dominates(a, b) is False
+    assert dominates(b, a) is False
+
+
+def test_dominates_equal_on_three_strict_better_on_one() -> None:
+    a = _vec(0, 5, 5, 5)
+    b = _vec(1, 5, 5, 5)
+    assert dominates(a, b) is True
+    assert dominates(b, a) is False
+
+
+def test_dominates_equal_on_three_strict_worse_on_one() -> None:
+    a = _vec(2, 5, 5, 5)
+    b = _vec(1, 5, 5, 5)
+    assert dominates(a, b) is False
+    assert dominates(b, a) is True
+
+
+def test_dominates_better_on_one_worse_on_other_neither_dominates() -> None:
+    a = _vec(0, 10, 0, 0)
+    b = _vec(10, 0, 0, 0)
+    assert dominates(a, b) is False
+    assert dominates(b, a) is False
+
+
+def test_dominates_inf_axis_never_dominates_finite() -> None:
+    finite = _vec(1, 1, 1, 1)
+    has_inf = _vec(1, 1, 1, math.inf)
+    assert dominates(has_inf, finite) is False
+    assert dominates(finite, has_inf) is True

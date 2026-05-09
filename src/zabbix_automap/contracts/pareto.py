@@ -43,3 +43,19 @@ class ObjectiveVector:
     def total(self) -> float:
         """Sum of all axes — equals the scalar GeometryScorer score by construction."""
         return self.link_clarity + self.label_clarity + self.container_respect + self.canvas_fit
+
+
+def dominates(a: ObjectiveVector, b: ObjectiveVector) -> bool:
+    """Return True if ``a`` Pareto-dominates ``b``.
+
+    ``a`` dominates ``b`` iff ``a`` is no worse on every axis AND strictly better on at least one.
+
+    With ``inf`` on any axis of ``a``: ``a`` cannot dominate ``b`` if ``b`` is finite on that
+    axis, because ``inf > finite``. ``inf == inf`` is treated as equal (no improvement).
+    """
+    a_axes = (a.link_clarity, a.label_clarity, a.container_respect, a.canvas_fit)
+    b_axes = (b.link_clarity, b.label_clarity, b.container_respect, b.canvas_fit)
+    no_worse_on_all = all(av <= bv for av, bv in zip(a_axes, b_axes, strict=True))
+    if not no_worse_on_all:
+        return False
+    return any(av < bv for av, bv in zip(a_axes, b_axes, strict=True))
