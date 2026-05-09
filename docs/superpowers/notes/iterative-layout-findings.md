@@ -77,12 +77,9 @@ result inherits sizes/positions from the first. Covered by the existing
 search-determinism tests once the deepcopy was in place; remove the
 deepcopy locally and the property test fails.
 **Priority:** P1 followup
-**Status:** mitigated — staged/smart `_SearchContext.evaluate()` calls
-`copy.deepcopy(self.tree)` before each `compute()` invocation.
-**Resolution:** TBD — `compute()` should either return a fresh tree or
-reset its mutated state internally so callers don't have to defend.
-Once that lands the deepcopy guard in `_SearchContext.evaluate()` can
-be removed.
+**Status:** done
+**Resolution:** `compute()` now deep-copies input at entry; deepcopy
+guard in `_SearchContext.evaluate` removed.
 
 ## F-6 — `SmartSearchStrategy` uses time-seeded RNG by default
 
@@ -149,7 +146,7 @@ thin orchestrator.
 | F-2 (waypoint metric label bbox) | done — closed by `ScoringGeometryBuilder` |
 | F-3 (routing-cache strategy params) | done |
 | F-4 (`outer_lane_width_px` effect) | rejected — hypothesis disproved on rebaselined data |
-| F-5 (`compute()` tree mutation) | mitigated — P1 followup to remove caller-side deepcopy |
+| F-5 (`compute()` tree mutation) | done — `compute()` deep-copies input; caller-side deepcopy removed |
 | F-6 (smart strategy time-seeded RNG) | documented — P2 followup for default seed derivation |
 | F-7 (`use_routing_cache` no-op) | done — `use_cache` plumbed through search strategies, regression test added |
 | F-8 (`_compute_size` R0914) | pending — P2 refactor into helpers |

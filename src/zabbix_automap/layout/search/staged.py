@@ -9,7 +9,6 @@ budget.plateau_iterations consecutive non-improving candidates.
 
 from __future__ import annotations
 
-import copy
 import math
 import time
 from dataclasses import dataclass, field
@@ -262,16 +261,7 @@ class _SearchContext:
             map_width=self.canvas.width,
             map_height=self.canvas.height,
         )
-        # AdaptiveLayoutAlgorithm mutates the tree: it stamps geometry on every
-        # HierarchyNode and (for ``lane_strategy='reserved'``) populates
-        # ``metadata.lane_grid`` and spreads node positions to make room for
-        # lanes. NoSearchStrategy compute()s once so the mutation is invisible,
-        # but staged/smart re-compute many times on the SAME tree, accumulating
-        # state that warps later iterations (e.g. lane reservations from a
-        # previous candidate inflate the canvas of the next). Each evaluation
-        # therefore needs a fresh tree; deepcopy is the cheap, correct guard.
-        tree_for_layout = copy.deepcopy(self.tree)
-        result: LayoutResult = layout_algo.compute(tree_for_layout, capabilities=self.capabilities)
+        result: LayoutResult = layout_algo.compute(self.tree, capabilities=self.capabilities)
         router = _make_router(routing_name, use_cache=self.use_cache)
         result = router.route(result)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
