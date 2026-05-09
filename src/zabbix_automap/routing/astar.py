@@ -96,11 +96,11 @@ class AStarRoutingStrategy:
         polylines: dict[str, list[tuple[int, int]]] = {}
 
         for link in sorted_links:
+            if link.label_placement == LabelPlacement.NONE and not link.label_override:
+                continue  # unlabeled links pass through; no routing needed
             src = nodes_by_id.get(link.source_id)
             tgt = nodes_by_id.get(link.target_id)
             if src is None or tgt is None or src.geometry is None or tgt.geometry is None:
-                continue
-            if link.label_placement == LabelPlacement.NONE and not link.label_override:
                 continue
 
             cs = bitmap.cell_size

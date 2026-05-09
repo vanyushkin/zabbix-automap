@@ -749,3 +749,80 @@ def test_astar_route_cache_hit_skips_astar_computation(
 def test_astar_route_default_use_cache_is_true() -> None:
     s = AStarRoutingStrategy()
     assert s.use_cache is True
+
+
+# ---------------------------------------------------------------------------
+# route() — early bail on unlabeled links (Task 7)
+# ---------------------------------------------------------------------------
+
+
+def test_astar_does_not_compute_polyline_for_unlabeled_link(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """AStar must skip _astar_path and cell-coordinate computation entirely for
+    links with NONE placement and no override."""
+    from zabbix_automap.routing import astar as _astar_module
+
+    a = HierarchyNode(
+        id="a",
+        label="a",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=10, y=10, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    b = HierarchyNode(
+        id="b",
+        label="b",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=200, y=200, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[a, b],
+        metadata=NodeMetadata(kind="container", applied_rules=[]),
+    )
+    link = TopologyLink(
+        source_id="a",
+        target_id="b",
+        lca_node_id="root",
+        in_metric=None,
+        out_metric=None,
+        label_placement=LabelPlacement.NONE,
+        label_override="",
+        applied_rules=[],
+    )
+    layout = LayoutResult(
+        tree=TopologyTree(root=root, links=[link]),
+        canvas=Geometry(x=0, y=0, width=300, height=300),
+        icon_size=24,
+        scale=1.0,
+    )
+
+    strategy = AStarRoutingStrategy(use_cache=False)
+    astar_call_count: dict[str, int] = {"n": 0}
+    edge_cell_call_count: dict[str, int] = {"n": 0}
+
+    real_astar = AStarRoutingStrategy._astar_path
+    real_edge_cell = _astar_module._icon_edge_cell
+
+    def _counting_astar(self: AStarRoutingStrategy, *args: object, **kwargs: object) -> object:
+        astar_call_count["n"] += 1
+        return real_astar(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    def _counting_edge_cell(*args: object, **kwargs: object) -> object:
+        edge_cell_call_count["n"] += 1
+        return real_edge_cell(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(AStarRoutingStrategy, "_astar_path", _counting_astar)
+    monkeypatch.setattr(_astar_module, "_icon_edge_cell", _counting_edge_cell)
+    out = strategy.route(layout)
+
+    assert astar_call_count["n"] == 0, "AStar must not invoke _astar_path on unlabeled links"
+    assert edge_cell_call_count["n"] == 0, (
+        "AStar must not invoke _icon_edge_cell on unlabeled links (cell math skipped)"
+    )
+    assert len(out.tree.links) == 1
+    assert all(c.node_type != NodeType.WAYPOINT for c in out.tree.root.children)
