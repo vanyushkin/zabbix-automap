@@ -45,6 +45,7 @@ class SmartSearchStrategy:
     rng: random.Random = field(default_factory=random.Random)
     initial_temperature: float = 1000.0
     cooling: float = 0.85
+    use_cache: bool = True
 
     def search(
         self,
@@ -57,7 +58,7 @@ class SmartSearchStrategy:
         budget: SearchBudget,
     ) -> SearchResult:
         # Warm-start from staged: guarantees smart.score <= staged.score.
-        staged = StagedSearchStrategy().search(
+        staged = StagedSearchStrategy(use_cache=self.use_cache).search(
             tree,
             scope=scope,
             capabilities=capabilities,
@@ -80,6 +81,7 @@ class SmartSearchStrategy:
             scorer=scorer,
             budget=budget,
             start_time=time.monotonic(),
+            use_cache=self.use_cache,
         )
         ctx.history = history
         ctx.best_score = best.score

@@ -87,9 +87,10 @@ from zabbix_automap.enrichment.sources.yaml_override import (
     YamlOverrideSource,
 )
 from zabbix_automap.layout.scoring import GeometryScorer
-from zabbix_automap.layout.search import SEARCHES
 from zabbix_automap.layout.search.base import LayoutSearchStrategy, Scope
 from zabbix_automap.layout.search.no_search import NoSearchStrategy
+from zabbix_automap.layout.search.smart import SmartSearchStrategy
+from zabbix_automap.layout.search.staged import StagedSearchStrategy
 from zabbix_automap.render_policy.policy import RenderPolicy
 from zabbix_automap.renderers import MapRenderer
 from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRenderer
@@ -508,10 +509,12 @@ class Pipeline:
             strategy: LayoutSearchStrategy = NoSearchStrategy(
                 astar_host_threshold=self._config.output.astar_host_threshold,
                 unscoped_routing=self._config.output.unscoped_routing,
+                use_cache=self._use_routing_cache,
             )
-        else:
-            strategy_cls = SEARCHES[search_cfg.strategy]
-            strategy = strategy_cls()
+        elif search_cfg.strategy == "staged":
+            strategy = StagedSearchStrategy(use_cache=self._use_routing_cache)
+        else:  # search_cfg.strategy == "smart"
+            strategy = SmartSearchStrategy(use_cache=self._use_routing_cache)
         return strategy, scorer, canvas, budget
 
     def run(self) -> PipelineRunReport:

@@ -58,13 +58,13 @@ class _LayoutParams:
         )
 
 
-def _make_router(name: str) -> EdgeRouter:
+def _make_router(name: str, *, use_cache: bool = True) -> EdgeRouter:
     if name == "gap_fill":
         return GapFillStrategy()
     if name == "lane_track":
         return LaneTrackStrategy()
     if name == "astar":
-        return AStarRoutingStrategy()
+        return AStarRoutingStrategy(use_cache=use_cache)
     raise ValueError(f"unknown routing strategy: {name}")
 
 
@@ -109,8 +109,10 @@ def _anchor_lane_strategy(scope: Scope) -> LaneStrategy:
     return "reserved"
 
 
+@dataclass
 class StagedSearchStrategy:
     name: str = "staged"
+    use_cache: bool = True
 
     def search(
         self,
@@ -130,6 +132,7 @@ class StagedSearchStrategy:
             scorer=scorer,
             budget=budget,
             start_time=time.monotonic(),
+            use_cache=self.use_cache,
         )
         # Stage 1: enumerate layout candidates with gap_fill routing. Plateau
         # detection is suppressed during Stage 1 — its purpose is to populate
@@ -244,6 +247,7 @@ class _SearchContext:
     plateau_streak: int = 0
     plateau_enabled: bool = True
     best_score: float = math.inf
+    use_cache: bool = True
 
     def evaluate(
         self,
@@ -268,7 +272,7 @@ class _SearchContext:
         # therefore needs a fresh tree; deepcopy is the cheap, correct guard.
         tree_for_layout = copy.deepcopy(self.tree)
         result: LayoutResult = layout_algo.compute(tree_for_layout, capabilities=self.capabilities)
-        router = _make_router(routing_name)
+        router = _make_router(routing_name, use_cache=self.use_cache)
         result = router.route(result)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
         if self.baseline is None:

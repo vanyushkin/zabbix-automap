@@ -30,9 +30,15 @@ class NoSearchStrategy:
         *,
         astar_host_threshold: int = 80,
         unscoped_routing: str = "lane_track",
+        use_cache: bool = True,
     ) -> None:
         self._astar_threshold = astar_host_threshold
         self._unscoped_routing = unscoped_routing
+        self._use_cache = use_cache
+
+    @property
+    def use_cache(self) -> bool:
+        return self._use_cache
 
     def search(
         self,
@@ -89,7 +95,7 @@ class NoSearchStrategy:
             map_height=canvas.height,
         )
         if host_count > self._astar_threshold:
-            return layout, "astar", AStarRoutingStrategy()
+            return layout, "astar", AStarRoutingStrategy(use_cache=self._use_cache)
         if scope == "unscoped" and self._unscoped_routing == "gap_fill":
             return layout, "gap_fill", GapFillStrategy()
         return layout, "lane_track", LaneTrackStrategy()

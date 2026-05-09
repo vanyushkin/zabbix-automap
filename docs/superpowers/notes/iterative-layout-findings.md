@@ -113,12 +113,15 @@ opt-in at the strategy layer and defaults to off.
 `--no-cache` CLI flag → `Pipeline(use_routing_cache=False)` path; the
 flag is plumbed but has no observable effect on routing.
 **Priority:** P2 followup
-**Status:** kept for backward compat — main.py and the no-cache test
-both still set the flag.
-**Resolution:** TBD — either plumb the flag through `_search_for` into
-the routing strategies (each strategy reads `use_cache: bool` from the
-pipeline), or drop the parameter once the CLI catches up. Pick whichever
-matches the policy decision on per-scope cache control.
+**Status:** done
+**Resolution:** `use_cache` plumbed through `StagedSearchStrategy` /
+`SmartSearchStrategy` / `NoSearchStrategy` / `_SearchContext` /
+`_make_router`. `Pipeline._search_for` passes `self._use_routing_cache`
+to all three strategy constructors. Regression test in
+`tests/unit/test_main_no_cache.py`
+(`test_pipeline_use_routing_cache_false_propagates_to_search_strategy`)
+asserts the strategy carries `use_cache=False` so the flag actually
+reaches the cache-honouring router.
 
 ## F-8 — `adaptive.py:259` `too-many-locals` (R0914)
 
@@ -148,7 +151,7 @@ thin orchestrator.
 | F-4 (`outer_lane_width_px` effect) | rejected — hypothesis disproved on rebaselined data |
 | F-5 (`compute()` tree mutation) | mitigated — P1 followup to remove caller-side deepcopy |
 | F-6 (smart strategy time-seeded RNG) | documented — P2 followup for default seed derivation |
-| F-7 (`use_routing_cache` no-op) | kept for backward compat — P2 followup to plumb or drop |
+| F-7 (`use_routing_cache` no-op) | done — `use_cache` plumbed through search strategies, regression test added |
 | F-8 (`_compute_size` R0914) | pending — P2 refactor into helpers |
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for

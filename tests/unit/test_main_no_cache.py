@@ -59,3 +59,53 @@ def test_map_default_enables_routing_cache(tmp_path: Path) -> None:
     assert result.exit_code == 0, result.output
     _, kwargs = pipeline_cls.call_args
     assert kwargs.get("use_routing_cache") is True
+
+
+def test_pipeline_use_routing_cache_false_propagates_to_search_strategy(
+    tmp_path: Path,
+) -> None:
+    """Pipeline(use_routing_cache=False) must produce a search strategy that
+    constructs AStarRoutingStrategy(use_cache=False), otherwise --no-cache
+    is a silent no-op."""
+    del tmp_path  # unused; kept for fixture-signature parity with siblings
+    from zabbix_automap.config.app import AppConfig
+    from zabbix_automap.pipeline import Pipeline
+    from zabbix_automap.renderers._testing import CapturingMapRenderer
+    from zabbix_automap.sources._testing import FakeMonitoringSource
+
+    cfg = AppConfig.model_validate(
+        {
+            "source": {
+                "type": "zabbix",
+                "zabbix": {"url": "http://x", "user": "u", "password": "p"},
+            },
+            "renderer": {
+                "type": "zabbix_sysmap",
+                "automap_name_prefix": "auto-",
+                "automap_description_marker": "[x]",
+            },
+            "topology": {"rules": []},
+            "render_policy": {},
+            "output": {
+                "unscoped_map": True,
+                "admin_overview": False,
+                "per_client_maps": False,
+            },
+        }
+    )
+    pipeline = Pipeline(
+        cfg,
+        source=FakeMonitoringSource(hosts=[]),
+        renderer=CapturingMapRenderer(),
+        use_routing_cache=False,
+    )
+    # Build the search strategy bundle the same way Pipeline.run would.
+    search_cfg = cfg.output.layout_search
+    strategy, _scorer, _canvas, _budget = pipeline._search_for("admin", search_cfg)
+    # The strategy must carry use_cache=False so its internally-constructed
+    # AStarRoutingStrategy honours the flag.
+    assert getattr(strategy, "use_cache", True) is False, (
+        "search strategy did not receive use_cache=False; --no-cache silently "
+        "no-ops because routers are constructed inside the search strategy with "
+        "default use_cache=True"
+    )
