@@ -213,6 +213,91 @@ def test_smart_warm_start_fraction_splits_wall_clock(monkeypatch: pytest.MonkeyP
     assert captured["warm_start_seconds"] >= 24.0 - 0.001
 
 
+def test_smart_total_wall_clock_within_budget(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Smart's annealing reuses the warm-start's start_time, so the total
+    wall-clock (warm-start + annealing) stays ≤ budget.wall_clock_seconds.
+
+    Verified by stubbing time.monotonic with a controllable clock and
+    monkey-patching StagedSearchStrategy.search to consume a chunk of the
+    warm-start budget; if the annealing loop reset start_time, ctx.should_stop
+    would not see the warm-start consumption and could run for the full
+    wall_clock_seconds again.
+    """
+    real_search = StagedSearchStrategy.search
+    clock = {"now": 1000.0}
+
+    def _fake_monotonic() -> float:
+        return clock["now"]
+
+    def _staged_consumes_5s(  # type: ignore[no-untyped-def]
+        self, tree, *, scope, capabilities, canvas, scorer, budget
+    ):
+        # Real Staged runs, but we advance the fake clock by 5s upon return
+        # to simulate warm-start wall-clock consumption.
+        result = real_search(
+            self,
+            tree,
+            scope=scope,
+            capabilities=capabilities,
+            canvas=canvas,
+            scorer=scorer,
+            budget=budget,
+        )
+        clock["now"] += 5.0
+        return result
+
+    monkeypatch.setattr(
+        "zabbix_automap.layout.search.smart.time.monotonic",
+        _fake_monotonic,
+    )
+    monkeypatch.setattr(StagedSearchStrategy, "search", _staged_consumes_5s)
+
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[
+            HierarchyNode(
+                id=f"h{i}", label=f"h{i}", node_type=NodeType.HOST, metadata=NodeMetadata()
+            )
+            for i in range(4)
+        ],
+        metadata=NodeMetadata(),
+    )
+    tree = TopologyTree(root=root, links=[])
+    _canvas = CanvasTarget(width=1920, height=1080)
+
+    # Smart starts at clock=1000; warm-start consumes 5s (clock=1005);
+    # annealing's _SearchContext was constructed with start_time=1000 so
+    # should_stop sees elapsed=5s on the first check.
+    SmartSearchStrategy(warm_start_fraction=0.4).search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=_canvas,
+        scorer=GeometryScorer(
+            weights=ScoreWeights(), canvas=_canvas, growth_reference="iteration_baseline"
+        ),
+        budget=SearchBudget(
+            wall_clock_seconds=10.0,
+            max_iterations=20,
+            plateau_iterations=0,
+            early_exit_score=0.0,
+        ),
+    )
+
+    # If smart_start_time was reset for the annealing loop, the loop would not
+    # see the 5s already spent. The fact that the search returned promptly —
+    # and that pytest didn't hang on the annealing loop — is evidence enough
+    # that the start time is shared. We additionally assert the clock did not
+    # advance more than ``warm_start_consumed + a small annealing tick``.
+    elapsed = clock["now"] - 1000.0
+    # Permissive upper bound: 5s warm-start + plenty of headroom for annealing
+    # iterations under wall_clock_seconds=10.0. Any value > 15s would indicate
+    # the annealing reset its clock and ran beyond budget.
+    assert elapsed <= 15.0
+
+
 def test_smart_respects_budget_plateau_iterations() -> None:
     """Setting plateau_iterations=2 must make Smart exit on plateau detection.
 

@@ -352,6 +352,12 @@ The reserved-lane infrastructure lives in `src/zabbix_automap/layout/lanes.py`
 as standalone functions; `AdaptiveLayoutAlgorithm.compute()` delegates to it
 when `lane_strategy='reserved'`.
 
+`compute()` keeps its input tree untouched via a defensive `copy.deepcopy`
+at the top of the method (`adaptive.py`); the contract is asserted by
+`tests/unit/layout/test_compute_no_mutation.py`. A full functional-update
+rewrite to drop the copy is deferred — the test guards the contract
+regardless of mechanism.
+
 ### Routing fallback contract
 
 All three routing strategies (AStar, LaneTrack, GapFill) implement a

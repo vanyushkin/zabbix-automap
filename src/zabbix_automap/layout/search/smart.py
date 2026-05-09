@@ -113,6 +113,9 @@ class SmartSearchStrategy:
                 budget,
                 wall_clock_seconds=budget.wall_clock_seconds * self.warm_start_fraction,
             )
+        # Track the original start so the annealing budget shares the wall-clock
+        # with the warm-start (i.e. total Smart wall-clock <= budget.wall_clock_seconds).
+        smart_start_time = time.monotonic()
         # Warm-start from staged: guarantees smart.score <= staged.score.
         staged = StagedSearchStrategy(use_cache=self.use_cache).search(
             tree,
@@ -136,7 +139,7 @@ class SmartSearchStrategy:
             canvas=canvas,
             scorer=scorer,
             budget=budget,
-            start_time=time.monotonic(),
+            start_time=smart_start_time,
             use_cache=self.use_cache,
         )
         ctx.history = history
