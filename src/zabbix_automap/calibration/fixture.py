@@ -20,6 +20,7 @@ class FixtureSpec:
 
     @classmethod
     def from_path(cls, path: Path) -> FixtureSpec:
+        """Construct a FixtureSpec from a YAML path; ``name`` is the file stem."""
         return cls(yaml_path=path, name=path.stem)
 
 
