@@ -17,7 +17,12 @@ history, preserving insertion order. Candidates with
 from __future__ import annotations
 
 import math
+from collections.abc import Sequence
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from zabbix_automap.contracts.search import IterationCandidate
 
 
 @dataclass(frozen=True)
@@ -59,3 +64,25 @@ def dominates(a: ObjectiveVector, b: ObjectiveVector) -> bool:
     if not no_worse_on_all:
         return False
     return any(av < bv for av, bv in zip(a_axes, b_axes, strict=True))
+
+
+def pareto_front(
+    candidates: Sequence[IterationCandidate],
+) -> tuple[IterationCandidate, ...]:
+    """Return the insertion-order-preserving non-dominated subset of *candidates*.
+
+    Candidates with ``metrics.over_hard_cap=True`` are excluded before
+    dominance is computed (their scalar score is ``math.inf`` and they
+    would never be selected as winners anyway).
+    """
+    eligible = [c for c in candidates if not c.metrics.over_hard_cap]
+    front: list[IterationCandidate] = []
+    for cand in eligible:
+        if any(
+            dominates(other.objectives, cand.objectives)
+            for other in eligible
+            if other is not cand
+        ):
+            continue
+        front.append(cand)
+    return tuple(front)
