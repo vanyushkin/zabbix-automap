@@ -106,6 +106,30 @@ def test_output_defaults() -> None:
     assert cfg.unscoped_map is False
 
 
+def test_output_config_default_astar_threshold() -> None:
+    """astar_host_threshold defaults to 100."""
+    cfg = OutputConfig()
+    assert cfg.astar_host_threshold == 100
+
+
+def test_output_config_custom_astar_threshold() -> None:
+    """astar_host_threshold accepts a custom value."""
+    cfg = OutputConfig(astar_host_threshold=250)
+    assert cfg.astar_host_threshold == 250
+
+
+def test_output_config_zero_threshold_allowed() -> None:
+    """Zero is the boundary case: every map switches to astar."""
+    cfg = OutputConfig(astar_host_threshold=0)
+    assert cfg.astar_host_threshold == 0
+
+
+def test_output_config_negative_threshold_rejected() -> None:
+    """Negative threshold is invalid."""
+    with pytest.raises(ValidationError):
+        OutputConfig(astar_host_threshold=-1)
+
+
 def test_topology_spec_is_optional() -> None:
     """topology_spec is optional — pipeline supports rule-only mode."""
     cfg = AppConfig.model_validate(

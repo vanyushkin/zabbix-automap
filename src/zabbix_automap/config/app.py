@@ -89,12 +89,26 @@ class OutputConfig(BaseModel):
     ``unscoped_routing`` selects the EdgeRouter strategy used for the
     unscoped map only (admin always uses ``lane_track``; per-client always
     uses ``gap_fill``).
+
+    ``astar_host_threshold`` controls when admin/unscoped maps switch
+    from ``lane_track`` to ``astar`` routing. When the post-enrichment
+    leaf-host count exceeds this value, the pipeline picks ``astar`` for
+    those scopes. Default 100; tune higher to keep using ``lane_track``
+    on larger maps.
     """
 
     per_client_maps: bool = True
     admin_overview: bool = True
     unscoped_map: bool = False
     unscoped_routing: Literal["lane_track", "gap_fill"] = "lane_track"
+    astar_host_threshold: int = Field(
+        default=100,
+        ge=0,
+        description=(
+            "Switch admin/unscoped maps from lane_track to astar routing "
+            "when leaf host count exceeds this threshold."
+        ),
+    )
 
 
 class AppConfig(BaseModel):
