@@ -64,6 +64,17 @@ class ObstacleBitmap:
         c, r = self._cell_coords(x, y)
         return self._grid[r][c]
 
+    def is_free_cell(self, cx: int, cy: int) -> bool:
+        """True iff the cell at integer cell coords is in-bounds and not an obstacle."""
+        if cx < 0 or cy < 0 or cx >= self._cols or cy >= self._rows:
+            return False
+        return not self._grid[cy][cx]
+
+    @property
+    def cell_size(self) -> int:
+        """The pixel size of one grid cell."""
+        return self._cell
+
     def is_free_rect(self, *, cx: int, cy: int, w: int, h: int) -> bool:
         """True iff the rect centered at (cx,cy) with width/height has no obstacle cells."""
         x0 = cx - w // 2

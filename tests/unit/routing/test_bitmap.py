@@ -80,6 +80,38 @@ def test_mark_label_zone_idempotent() -> None:
     assert bm.is_obstacle(60, 80) is True
 
 
+# ---------------------------------------------------------------------------
+# is_free_cell + cell_size
+# ---------------------------------------------------------------------------
+
+
+def test_is_free_cell_empty_grid_all_free() -> None:
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    assert bm.is_free_cell(0, 0)
+    assert bm.is_free_cell(10, 10)
+
+
+def test_is_free_cell_out_of_bounds_returns_false() -> None:
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    assert not bm.is_free_cell(-1, 0)
+    assert not bm.is_free_cell(0, -1)
+    assert not bm.is_free_cell(1000, 0)
+    assert not bm.is_free_cell(0, 1000)
+
+
+def test_is_free_cell_after_mark_obstacle() -> None:
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    # icon at (40,40) 8x8 → cells (10,10) and (11,10), (10,11), (11,11)
+    bm.mark_obstacle(Geometry(x=40, y=40, width=8, height=8))
+    assert not bm.is_free_cell(10, 10)
+    assert bm.is_free_cell(0, 0)
+
+
+def test_cell_size_property() -> None:
+    bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
+    assert bm.cell_size == 4
+
+
 def test_mark_label_zone_full_width() -> None:
     """Dead zone spans the FULL icon width."""
     bm = ObstacleBitmap(canvas_w=200, canvas_h=200, cell_size=4)
