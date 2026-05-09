@@ -610,16 +610,28 @@ class AdaptiveLayoutAlgorithm:
                     _spread(child)
 
         _spread(root)
-        # Inflate root's geometry to absorb the spread + outer band
+        # Inflate root's geometry to absorb the spread + outer band.
+        # Use ALL descendants (not just direct children) so that container
+        # children shifted rightward by recursive spreading are counted —
+        # container geometries are not updated during _spread and would
+        # otherwise underreport the true extent.
         if root.geometry is not None:
-            extents_w = max(
-                (c.geometry.x + c.geometry.width for c in root.children if c.geometry is not None),
-                default=root.geometry.width,
-            )
-            extents_h = max(
-                (c.geometry.y + c.geometry.height for c in root.children if c.geometry is not None),
-                default=root.geometry.height,
-            )
+
+            def _all_extents(
+                node: ContractsHierarchyNode,
+            ) -> list[tuple[int, int]]:
+                """Return (right, bottom) for every non-root node with geometry."""
+                pairs: list[tuple[int, int]] = []
+                if node.geometry is not None and node is not root:
+                    g = node.geometry
+                    pairs.append((g.x + g.width, g.y + g.height))
+                for child in node.children:
+                    pairs.extend(_all_extents(child))
+                return pairs
+
+            extents = _all_extents(root)
+            extents_w = max((w for w, _h in extents), default=root.geometry.width)
+            extents_h = max((h for _w, h in extents), default=root.geometry.height)
             root.geometry = Geometry(
                 x=root.geometry.x,
                 y=root.geometry.y,

@@ -78,14 +78,20 @@ class AStarRoutingStrategy:
                 new_links.append(link)
                 continue
 
-            sx_px = src.geometry.x + src.geometry.width // 2
-            sy_px = src.geometry.y + src.geometry.height // 2
-            tx_px = tgt.geometry.x + tgt.geometry.width // 2
-            ty_px = tgt.geometry.y + tgt.geometry.height // 2
-
             cs = bitmap.cell_size
-            src_cell = (sx_px // cs, sy_px // cs)
-            tgt_cell = (tx_px // cs, ty_px // cs)
+            # Use icon-edge cells rather than icon-center cells.
+            # On production icon_size=24 / cell_size=6, a 24×24 icon
+            # spans 5×5 cells and the center cell has all 4 cardinal
+            # neighbors inside the obstacle — making the center
+            # unreachable from outside. Routing from the icon's boundary
+            # cell on the side facing the target lets A* escape
+            # immediately into free space.
+            tgt_cx = (tgt.geometry.x + tgt.geometry.width // 2) // cs
+            tgt_cy = (tgt.geometry.y + tgt.geometry.height // 2) // cs
+            src_cx = (src.geometry.x + src.geometry.width // 2) // cs
+            src_cy = (src.geometry.y + src.geometry.height // 2) // cs
+            src_cell = _icon_edge_cell(src.geometry, tgt_cx, tgt_cy, cs)
+            tgt_cell = _icon_edge_cell(tgt.geometry, src_cx, src_cy, cs)
 
             polyline = self._astar_path(bitmap, src_cell, tgt_cell, soft_obstacles=used_cells)
             if polyline is None:
@@ -274,6 +280,32 @@ class AStarRoutingStrategy:
             label_override="",
             applied_rules=[*parent.applied_rules, "edge_router"],
         )
+
+
+def _icon_edge_cell(g: Geometry, other_cx: int, other_cy: int, cs: int) -> tuple[int, int]:
+    """Return the cell at the icon boundary facing ``(other_cx, other_cy)``.
+
+    For a horizontal link the exit is from the left or right edge of the
+    icon; for a vertical link from the top or bottom edge.  The returned
+    cell may itself be an obstacle (it sits on the icon perimeter), but A*
+    treats start/end cells as special: it only requires that *neighbours*
+    of non-endpoint cells are free, so routing begins by escaping the
+    perimeter cell into free space immediately.
+    """
+    icon_cx = (g.x + g.width // 2) // cs
+    icon_cy = (g.y + g.height // 2) // cs
+    dx = other_cx - icon_cx
+    dy = other_cy - icon_cy
+
+    if abs(dx) >= abs(dy):
+        # Horizontal-dominant: exit through the left or right face
+        if dx >= 0:
+            return (g.x + g.width) // cs, icon_cy
+        return max(0, g.x // cs - 1), icon_cy
+    # Vertical-dominant: exit through the top or bottom face
+    if dy >= 0:
+        return icon_cx, (g.y + g.height) // cs
+    return icon_cx, max(0, g.y // cs - 1)
 
 
 def _walk_astar(node: HierarchyNode) -> Iterator[HierarchyNode]:
