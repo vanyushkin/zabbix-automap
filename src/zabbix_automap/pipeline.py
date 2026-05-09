@@ -83,6 +83,7 @@ from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.render_policy.policy import RenderPolicy
 from zabbix_automap.renderers import MapRenderer
 from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRenderer
+from zabbix_automap.routing.astar import AStarRoutingStrategy
 from zabbix_automap.routing.base import EdgeRouter
 from zabbix_automap.routing.gap_fill import GapFillStrategy
 from zabbix_automap.routing.lane_track import LaneTrackStrategy
@@ -372,6 +373,7 @@ class Pipeline:
         scope: str,
         *,
         base_capabilities: RendererCapabilities,
+        host_count: int = 0,
     ) -> tuple[AdaptiveLayoutAlgorithm, EdgeRouter, LabelCompaction, RendererCapabilities]:
         """Pick (layout, router, compaction, capabilities) based on map scope.
 
@@ -384,6 +386,11 @@ class Pipeline:
         method returns a copy with ``label_below_icon_px`` adjusted for the
         chosen compaction level, so each scope's :class:`RenderPolicy` gets
         geometry hints matched to the actual label height it will emit.
+
+        ``host_count`` controls the admin/unscoped lane_track → astar switch:
+        when it exceeds ``OutputConfig.astar_host_threshold``, those scopes
+        use :class:`AStarRoutingStrategy` instead of :class:`LaneTrackStrategy`.
+        Per-client always uses :class:`GapFillStrategy` regardless of size.
         """
         if scope == "client":
             compaction: LabelCompaction = "compact"
@@ -398,15 +405,23 @@ class Pipeline:
                 lane_strategy="reserved",
                 canvas_strategy="fit_to_content",
             )
-            router_strategy = self._config.output.unscoped_routing
-            router = LaneTrackStrategy() if router_strategy == "lane_track" else GapFillStrategy()
+            threshold = self._config.output.astar_host_threshold
+            if host_count > threshold:
+                router = AStarRoutingStrategy()
+            else:
+                # Existing behavior: respect output.unscoped_routing for backwards compat
+                router_strategy = self._config.output.unscoped_routing
+                router = (
+                    LaneTrackStrategy() if router_strategy == "lane_track" else GapFillStrategy()
+                )
         else:  # admin (default)
             compaction = "full"
             layout = AdaptiveLayoutAlgorithm(
                 lane_strategy="reserved",
                 canvas_strategy="fit_to_content",
             )
-            router = LaneTrackStrategy()
+            threshold = self._config.output.astar_host_threshold
+            router = AStarRoutingStrategy() if host_count > threshold else LaneTrackStrategy()
 
         caps = dataclasses.replace(
             base_capabilities,
@@ -439,8 +454,9 @@ class Pipeline:
         errors: list[str] = []
 
         for label, host_subset, map_name, scope in self._render_targets(enriched):
+            host_count = len(host_subset)
             layout, router, compaction, caps = self._layout_and_router_for(
-                scope, base_capabilities=base_caps
+                scope, base_capabilities=base_caps, host_count=host_count
             )
             scoped_cfg = RenderPolicyConfig.model_validate(
                 {**self._config.render_policy.model_dump(), "label_compaction": compaction}

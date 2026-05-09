@@ -34,6 +34,9 @@ from zabbix_automap.contracts import (
 from zabbix_automap.contracts.render import RendererCapabilities
 from zabbix_automap.pipeline import Pipeline, PipelineRunReport
 from zabbix_automap.renderers._testing import CapturingMapRenderer
+from zabbix_automap.routing.astar import AStarRoutingStrategy
+from zabbix_automap.routing.gap_fill import GapFillStrategy
+from zabbix_automap.routing.lane_track import LaneTrackStrategy
 from zabbix_automap.sources._testing import FakeMonitoringSource
 
 # ── helpers ───────────────────────────────────────────────────────────────
@@ -757,6 +760,16 @@ class TestLayoutAndRouterFor:
     """Strategy selection per map scope (admin / client / unscoped)."""
 
     @staticmethod
+    def _minimal_app_config() -> AppConfig:
+        return _build_app_config(
+            output=OutputConfig(
+                per_client_maps=True,
+                admin_overview=True,
+                unscoped_map=True,
+            )
+        )
+
+    @staticmethod
     def _make_pipeline(
         *, unscoped_routing: Literal["lane_track", "gap_fill"] = "lane_track"
     ) -> Pipeline:
@@ -934,3 +947,77 @@ class TestLayoutAndRouterFor:
         assert host_rule.visual.label_template == "${name}"
         assert "${ip}" not in host_rule.visual.label_template
         assert host_rule.visual.metric_template == "↑${in} ↓${out}"
+
+    def test_admin_uses_lane_track_below_threshold(self) -> None:
+        cfg = self._minimal_app_config()
+        p = Pipeline(cfg)
+        base_caps = self._base_caps()
+        _, router, _, _ = p._layout_and_router_for(
+            "admin",
+            base_capabilities=base_caps,
+            host_count=50,
+        )
+        # Default threshold is 100; 50 < 100 → lane_track
+        assert isinstance(router, LaneTrackStrategy)
+
+    def test_admin_uses_astar_above_threshold(self) -> None:
+        cfg = self._minimal_app_config()
+        p = Pipeline(cfg)
+        base_caps = self._base_caps()
+        _, router, _, _ = p._layout_and_router_for(
+            "admin",
+            base_capabilities=base_caps,
+            host_count=150,
+        )
+        # 150 > 100 → astar
+        assert isinstance(router, AStarRoutingStrategy)
+
+    def test_unscoped_uses_astar_above_threshold(self) -> None:
+        cfg = self._minimal_app_config()
+        p = Pipeline(cfg)
+        base_caps = self._base_caps()
+        _, router, _, _ = p._layout_and_router_for(
+            "unscoped",
+            base_capabilities=base_caps,
+            host_count=150,
+        )
+        assert isinstance(router, AStarRoutingStrategy)
+
+    def test_unscoped_falls_back_to_unscoped_routing_below_threshold(self) -> None:
+        """Below threshold, unscoped honors output.unscoped_routing (existing behavior)."""
+        cfg = self._minimal_app_config()
+        p = Pipeline(cfg)
+        base_caps = self._base_caps()
+        _, router, _, _ = p._layout_and_router_for(
+            "unscoped",
+            base_capabilities=base_caps,
+            host_count=50,
+        )
+        # Default unscoped_routing is "lane_track"
+        assert isinstance(router, LaneTrackStrategy)
+
+    def test_per_client_always_gap_fill_regardless_of_count(self) -> None:
+        cfg = self._minimal_app_config()
+        p = Pipeline(cfg)
+        base_caps = self._base_caps()
+        _, router, _, _ = p._layout_and_router_for(
+            "client",
+            base_capabilities=base_caps,
+            host_count=500,
+        )
+        assert isinstance(router, GapFillStrategy)
+
+    def test_custom_astar_threshold_is_honored(self) -> None:
+        """Threshold override on OutputConfig is consulted."""
+        cfg = self._minimal_app_config().model_copy(
+            update={"output": OutputConfig(astar_host_threshold=20)}
+        )
+        p = Pipeline(cfg)
+        base_caps = self._base_caps()
+        _, router, _, _ = p._layout_and_router_for(
+            "admin",
+            base_capabilities=base_caps,
+            host_count=30,
+        )
+        # 30 > 20 → astar
+        assert isinstance(router, AStarRoutingStrategy)
