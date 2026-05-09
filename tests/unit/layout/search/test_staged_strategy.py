@@ -90,3 +90,44 @@ def test_staged_winner_has_lowest_score_in_history() -> None:
         budget=SearchBudget(),
     )
     assert result.winner.score == min(c.score for c in result.history)
+
+
+def test_staged_early_exits_on_zero_score() -> None:
+    """When the first candidate already has score=0, search may stop early.
+
+    For trivial topologies (no links, no crossings) Stage 1 typically
+    produces score=0 immediately. The strategy may either early-exit
+    after Stage 1 (if it sees score=0) or run the full Stage 1 enumeration
+    and report 'early_exit' / 'plateau' / 'exhausted' depending on impl.
+    Either is acceptable as long as winner.score == 0.0."""
+    tree = _tree_with_n_cities(2)  # trivial topology, no crossings expected
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
+    result = StagedSearchStrategy().search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=SearchBudget(max_iterations=32, early_exit_score=0.0),
+    )
+    assert result.winner.score == 0.0
+
+
+def test_staged_respects_max_iterations() -> None:
+    tree = _tree_with_n_cities(6)
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(
+        weights=ScoreWeights(crossings=1000.0, label_overlap=10.0),
+        canvas=canvas,
+    )
+    result = StagedSearchStrategy().search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=SearchBudget(max_iterations=3, early_exit_score=-1.0),
+    )
+    assert len(result.history) <= 3
+    assert result.stopped_reason in {"budget", "plateau", "exhausted"}
