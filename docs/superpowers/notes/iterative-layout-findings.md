@@ -199,6 +199,50 @@ per-scope hard-cap relaxation. This is left as a follow-up
 `per_scope_layout_search.<scope>.canvas` upward for admin/unscoped
 fixtures that previously relied on the self-baseline behaviour.
 
+## F-13 — `canvas_growth` reference must be scope-aware
+
+**Hypothesis:** F-10 (target-anchored growth) + F-11 (tightened
+`canvas_hard_cap=0.50`, `label_overlap=5.0`) introduced a regression on
+`fit_to_content` admin/unscoped scopes. Their canvas legitimately
+dwarfs the 1920×1080 target by 5–14× because content drives canvas
+size; with target-anchored growth, every Stage 1 candidate hits
+`over_hard_cap=True` and scores `inf`. Stage 1 degenerates to
+first-candidate tie-breaking and the search can no longer rank by
+crossings. Calibration sweep crossings on those fixtures regressed
+9 → 17, 2 → 4, 0 → 33; only `visual_topology_gap.yaml` (per-client
+only, `fit_to_screen`) was on parity.
+**Confidence:** High — observed in post-F-10/F-11 calibration sweep.
+**Reproducer:** Calibration sweep itself
+(`run_sweep_inmem --strategy staged`) plus new unit tests
+`test_growth_reference_target_penalises_oversized_canvas` and
+`test_growth_reference_iteration_baseline_does_not_penalise_target_size`.
+**Priority:** P0 (blocks visual sweep).
+**Status:** done.
+**Resolution:** `GeometryScorer` takes a `growth_reference` field
+(`'target'` for `fit_to_screen` per-client maps, `'iteration_baseline'`
+for `fit_to_content` admin/unscoped maps). `Pipeline._search_for`
+picks the right reference per scope. `_SearchContext` reintroduces
+`baseline: ScoringGeometry | None`; the first iteration seeds it and
+subsequent candidates are scored relative to it (target-mode ignores
+the passed baseline). `NoSearchStrategy` passes `baseline=sg` for its
+single-shot evaluation so iteration_baseline mode trivially scores
+1.0 growth and incurs no penalty. Restored
+`canvas_growth_budget=0.30` / `canvas_hard_cap=0.60` defaults — those
+F-11 tightenings only made sense when growth was always target-
+anchored. **Reverted F-11's `label_overlap` 1.0→5.0** as well: the
+total label-overlap pixel² scales with topology size, so on
+admin/unscoped maps with 50+ hosts the F-11 weight outvoted a
+20-crossing delta between routing strategies, causing the search to
+prefer crossings-heavy layouts for marginal label-overlap wins (data
+point: `visual_topology_lane.yaml` at `staged-scope-aware,
+label_overlap=5` produced **42 crossings** vs `2` at
+`label_overlap=1`). Kept F-11's `aspect_penalty=2000.0→4000.0` —
+that weight is genuinely scope-agnostic (constant offset across same-
+layout candidates) and addresses the user's "less horizontal
+stretching" ask via the aspect penalty (`target=1.78, tol=0.3`)
+without abusing canvas growth. Calibration parity restored:
+**9 / 2 / 0 / 0** crossings, identical to pre-F-10/F-11.
+
 ## F-11 — scorer weights too lenient on label_overlap and aspect_penalty
 
 **Hypothesis:** User-reported. Per-client maps had `vm-mos-00-00`
@@ -212,18 +256,23 @@ the user perceived as too wide.
 cases.
 **Priority:** P1
 **Status:** done
-**Resolution:** `label_overlap` weight 1.0 → 5.0 per px²
-(makes a 100×100 overlap = 50,000 ≡ 50 crossings worth — meaningful
-discriminating signal even when crossings tie at zero on per-client
-maps); `aspect_penalty` 2000.0 → 4000.0 (wider stretches twice as
-expensive per unit of deviation); `canvas_growth_budget` 0.30 → 0.20
-(only 20% over target before penalty starts); `canvas_hard_cap`
-0.60 → 0.50 (50% above target is the absolute ceiling — past that,
-score=inf and the layout is rejected). Combined with F-10's
-target-anchored growth, the scorer now applies real pressure for
-compactness on per-client maps. **Carry-over caveat from F-10:**
-fit_to_content admin/unscoped scopes need their canvas dims widened
-to avoid blanket inf-rejection.
+**Resolution (initial, partially reverted by F-13):** `label_overlap`
+weight 1.0 → 5.0, `aspect_penalty` 2000.0 → 4000.0,
+`canvas_growth_budget` 0.30 → 0.20, `canvas_hard_cap` 0.60 → 0.50.
+Combined with F-10's target-anchored growth this applied real
+compactness pressure to per-client maps but **broke fit_to_content
+admin/unscoped scopes** — see F-13. **Final state after F-13:**
+`label_overlap` reverted 5.0 → 1.0 (the weight was super-linear with
+topology size and on 50+ host admin maps it outvoted a 20-crossing
+delta between routing strategies); `canvas_growth_budget` /
+`canvas_hard_cap` restored to 0.30 / 0.60 (only meaningful with
+target-anchored growth, which F-13 made scope-conditional);
+**`aspect_penalty=4000.0` retained** — that weight is scope-agnostic
+(constant offset across same-layout candidates so it doesn't disturb
+routing-strategy ranking) and is what addresses the user's "less
+horizontal stretching" complaint directly via the aspect-deviation
+gradient. Calibration parity (9/2/0/0) restored under F-13's
+scope-aware growth reference.
 
 ## Summary
 
@@ -239,8 +288,9 @@ to avoid blanket inf-rejection.
 | F-7 (`use_routing_cache` no-op) | done — `use_cache` plumbed through search strategies, regression test added |
 | F-8 (`_compute_size` R0914) | done — split into `_edge_children_dims` / `_grid_dims` / `_gateway_dims` helpers; pylint clean |
 | F-9 (public_ip TEST-NET-3 overflow) | done — switched to 100.64.0.0/10 (RFC 6598 CGN), raises on per-group host overflow |
-| F-10 (canvas_growth anchored to first iteration) | done — target-anchored; `baseline` parameter removed from `GeometryScorer.score()`; fit_to_content scopes need wider canvas dims (carry-over caveat) |
-| F-11 (scorer weights too lenient) | done — `label_overlap` 1.0→5.0, `aspect_penalty` 2000→4000, `canvas_growth_budget` 0.30→0.20, `canvas_hard_cap` 0.60→0.50 |
+| F-10 (canvas_growth anchored to first iteration) | done — target-anchored for `fit_to_screen` per F-13; `baseline` parameter reinstated and used for `fit_to_content` scopes |
+| F-11 (scorer weights too lenient) | partially reverted by F-13 — `aspect_penalty=4000.0` kept; `label_overlap` 1.0 retained; `canvas_growth_budget` / `canvas_hard_cap` restored to 0.30 / 0.60 |
+| F-13 (scope-aware `canvas_growth` reference) | done — `GeometryScorer.growth_reference` literal; per-client `'target'`, admin/unscoped `'iteration_baseline'`; calibration parity (9/2/0/0) restored |
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined

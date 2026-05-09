@@ -24,7 +24,7 @@ from zabbix_automap.contracts import (
     StoppedReason,
     TopologyTree,
 )
-from zabbix_automap.contracts.scoring import CanvasTarget
+from zabbix_automap.contracts.scoring import CanvasTarget, ScoringGeometry
 from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
 from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
@@ -169,8 +169,11 @@ class StagedSearchStrategy:
         # Kept first so the score history begins at a known-reasonable
         # historical layout — useful when reading iteration logs and as a
         # safety net if every other corner of the parameter grid happens
-        # to score poorly. (Canvas-growth comparison is target-anchored
-        # since F-10, so the anchor no longer doubles as a self-baseline.)
+        # to score poorly. For ``iteration_baseline`` growth-reference
+        # scopes (admin/unscoped, F-13), the anchor also seeds
+        # ``ctx.baseline`` so subsequent candidates' canvas_growth is
+        # measured against a sane historic-baseline geometry rather than
+        # a degenerate first sample.
         anchor_params = _LayoutParams(
             max_columns=_anchor_max_columns(ctx.scope, n_root),
             lane_strategy=_anchor_lane_strategy(ctx.scope),
@@ -257,6 +260,13 @@ class _SearchContext:
     stop: _StopState = field(default_factory=_StopState)
     best_score: float = math.inf
     use_cache: bool = True
+    # Set on the first ``evaluate`` call; subsequent iterations reuse it
+    # as the canvas-growth reference when the scorer is configured with
+    # ``growth_reference='iteration_baseline'`` (admin/unscoped scopes —
+    # see F-13). For ``growth_reference='target'`` the scorer ignores the
+    # passed baseline; tracking it unconditionally keeps the call shape
+    # uniform across scopes.
+    baseline: ScoringGeometry | None = None
 
     def evaluate(
         self,
@@ -275,7 +285,9 @@ class _SearchContext:
         router = _make_router(routing_name, use_cache=self.use_cache)
         result = router.route(result)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
-        score, metrics = self.scorer.score(sg)
+        score, metrics = self.scorer.score(sg, baseline=self.baseline)
+        if self.baseline is None:
+            self.baseline = sg
         cand = IterationCandidate(
             layout=result,
             layout_params=params.as_tuple(),

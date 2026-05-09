@@ -86,7 +86,7 @@ from zabbix_automap.enrichment.sources.yaml_override import (
     YamlOverrideConfig,
     YamlOverrideSource,
 )
-from zabbix_automap.layout.scoring import GeometryScorer
+from zabbix_automap.layout.scoring import GeometryScorer, GrowthReference
 from zabbix_automap.layout.search.base import LayoutSearchStrategy, Scope
 from zabbix_automap.layout.search.no_search import NoSearchStrategy
 from zabbix_automap.layout.search.smart import SmartSearchStrategy
@@ -517,11 +517,15 @@ class Pipeline:
         """Construct the (strategy, scorer, canvas, budget) bundle for one search.
 
         Builds the runtime objects the strategy needs from the per-variant
-        :class:`LayoutSearchConfig`. ``scope`` is consulted only via the
-        ``NoSearchStrategy`` constructor when ``strategy='off'`` — other
-        strategies are scope-agnostic.
+        :class:`LayoutSearchConfig`. ``scope`` selects the
+        :class:`GeometryScorer` ``growth_reference`` (F-13): per-client
+        maps run ``fit_to_screen`` so the canvas is a fixed viewport and
+        ``canvas_growth`` is measured against the target canvas;
+        admin/unscoped maps run ``fit_to_content`` so the canvas grows
+        with the topology (5–14× the target on large fixtures is normal)
+        and ``canvas_growth`` is measured against the first iteration's
+        geometry instead.
         """
-        del scope  # currently scope-agnostic at this layer
         canvas = CanvasTarget(
             width=search_cfg.canvas.width,
             height=search_cfg.canvas.height,
@@ -535,7 +539,12 @@ class Pipeline:
             canvas_growth_budget=search_cfg.weights.canvas_growth_budget,
             canvas_hard_cap=search_cfg.weights.canvas_hard_cap,
         )
-        scorer = GeometryScorer(weights=weights, canvas=canvas)
+        growth_ref: GrowthReference = "target" if scope == "client" else "iteration_baseline"
+        scorer = GeometryScorer(
+            weights=weights,
+            canvas=canvas,
+            growth_reference=growth_ref,
+        )
         budget = SearchBudget(
             max_iterations=search_cfg.max_iterations,
             plateau_iterations=search_cfg.plateau_iterations,

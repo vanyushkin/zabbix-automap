@@ -55,11 +55,11 @@ class ScoringGeometry:
 @dataclass(frozen=True)
 class ScoreWeights:
     crossings: float = 1000.0
-    label_overlap: float = 5.0
+    label_overlap: float = 1.0
     aspect_penalty: float = 4000.0
     canvas_growth: float = 5000.0
-    canvas_growth_budget: float = 0.20
-    canvas_hard_cap: float = 0.50
+    canvas_growth_budget: float = 0.30
+    canvas_hard_cap: float = 0.60
 
 
 @dataclass(frozen=True)

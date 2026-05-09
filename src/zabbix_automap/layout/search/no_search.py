@@ -60,7 +60,9 @@ class NoSearchStrategy:
         result = layout.compute(tree, capabilities=capabilities)
         result = router.route(result)
         sg = ScoringGeometryBuilder(capabilities).build(result)
-        score, metrics = scorer.score(sg)
+        # Single-shot: pass ``baseline=sg`` so iteration_baseline mode
+        # scores 1.0 growth (no penalty). target-mode ignores baseline.
+        score, metrics = scorer.score(sg, baseline=sg)
         candidate = IterationCandidate(
             layout=result,
             layout_params=(("strategy", "off"),),

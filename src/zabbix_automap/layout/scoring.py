@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import Literal
 
 from zabbix_automap.contracts.layout import Geometry
 from zabbix_automap.contracts.scoring import (
@@ -19,30 +20,48 @@ from zabbix_automap.contracts.scoring import (
     ScoringGeometry,
 )
 
+GrowthReference = Literal["target", "iteration_baseline"]
+
 
 @dataclass
 class GeometryScorer:
     weights: ScoreWeights
     canvas: CanvasTarget
+    growth_reference: GrowthReference = "target"
 
     def score(
         self,
         sg: ScoringGeometry,
+        baseline: ScoringGeometry | None = None,
     ) -> tuple[float, Metrics]:
-        # ``canvas_growth_ratio`` is anchored to the *target* canvas area
-        # (``self.canvas.width * self.canvas.height``), not to a per-search
-        # self-baseline. Anchoring to a first-iteration baseline made wide
-        # initial layouts set the reference, with the result that every
-        # subsequent (smaller) candidate registered as "shrinkage" — search
-        # then had no compactness pressure. Target-anchored growth makes
-        # excessive horizontal stretching immediately expensive (F-10).
+        """Compute score + metrics for a candidate ScoringGeometry.
+
+        ``canvas_growth`` is measured against either the target canvas
+        (``growth_reference='target'`` — default, suitable for
+        ``fit_to_screen`` per-client maps where the canvas is a fixed
+        viewport) or against an explicit ``baseline`` ScoringGeometry
+        passed by the caller (``growth_reference='iteration_baseline'``
+        — suitable for ``fit_to_content`` admin/unscoped maps where the
+        canvas is content-driven and dwarfing the target by many ×
+        is normal).
+
+        When ``growth_reference='iteration_baseline'`` and ``baseline``
+        is None (the very first iteration of a search), growth is
+        computed against ``sg`` itself, yielding 1.0 — i.e. the first
+        sample sets the reference and incurs no penalty.
+        """
         crossings = _count_crossings(sg.polylines)
         overlap = _label_overlap(sg.label_rects, sg.polylines)
         target = self.canvas.aspect_ratio
         ratio = sg.aspect
         deviation = max(0.0, abs(ratio - target) - self.canvas.aspect_tolerance)
-        target_area = max(1, self.canvas.width * self.canvas.height)
-        growth = sg.area / target_area
+
+        if self.growth_reference == "iteration_baseline":
+            reference_area = max(1, baseline.area if baseline is not None else sg.area)
+        else:  # "target"
+            reference_area = max(1, self.canvas.width * self.canvas.height)
+
+        growth = sg.area / reference_area
         over_cap = (growth - 1.0) > self.weights.canvas_hard_cap
         if over_cap:
             metrics = Metrics(

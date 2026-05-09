@@ -237,3 +237,55 @@ canvas dim** matching the natural content size, otherwise the hard cap
 short-circuits the search. Filed as a carry-over caveat on F-10 in
 `iterative-layout-findings.md`; configuration-side mitigation is
 out-of-scope for this branch.
+
+## Post-F-13 calibration (scope-aware `canvas_growth` reference)
+
+Re-run on `fix/iterative-layout-followups` after F-13:
+`GeometryScorer.growth_reference` is now scope-conditional —
+`'target'` for per-client (`fit_to_screen`) maps, `'iteration_baseline'`
+for admin/unscoped (`fit_to_content`) maps. F-11's `label_overlap` 5.0
+weight reverted to 1.0 (super-linear scaling with topology size made
+it dominate crossings on 50+ host admin maps);
+`canvas_growth_budget=0.30` / `canvas_hard_cap=0.60` restored from
+F-11's 0.20 / 0.50 (those tightenings only made sense when growth was
+unconditionally target-anchored). `aspect_penalty=4000.0` retained —
+scope-agnostic and addresses the user's "less horizontal stretching"
+ask without abusing canvas growth.
+
+```
+label,fixture,canvas,overlap,crossings,score
+staged-scope-aware,visual_topology.yaml,11283424,0,9,9000.0
+staged-scope-aware,visual_topology_lane.yaml,21977280,0,2,inf
+staged-scope-aware,visual_topology_gap.yaml,2073600,0,0,0.0
+staged-scope-aware,visual_topology_astar.yaml,29243760,0,0,0.0
+```
+
+Crossings before vs after F-13:
+
+| fixture | post-F-8 (pre-regression) | post-F-11 (regression) | post-F-13 (parity) | Δ vs post-F-8 |
+|---|---:|---:|---:|---:|
+| `visual_topology.yaml`         |  9 | 17 |  9 | parity |
+| `visual_topology_lane.yaml`    |  2 |  4 |  2 | parity |
+| `visual_topology_gap.yaml`     |  0 |  1 |  0 | parity |
+| `visual_topology_astar.yaml`   |  0 | 33 |  0 | parity |
+
+**Headline:** F-13 fully restores the pre-regression numbers (9/2/0/0,
+sum 11) while preserving F-10's target-anchored growth penalty for
+per-client `fit_to_screen` maps (which IS the designed use-case for
+the canvas-growth term — small fixed-viewport maps where wide
+horizontal stretching was a real visual problem). Admin/unscoped
+`fit_to_content` maps now rank candidates by crossings + label_overlap
++ aspect_penalty without false `inf`-rejection, exactly as they did
+before F-10. The `inf` score on `visual_topology_lane.yaml` in the
+table above is computed by `measure_score.py` against `baseline.json`
+(which was captured with a much smaller 12 Mpx² canvas); the in-pipeline
+scorer correctly accepts the 21 Mpx² candidate.
+
+**Why both F-10/F-11 wins survive.** Per-client maps still use
+target-anchored growth + the original `canvas_growth_budget=0.30 /
+canvas_hard_cap=0.60` cap, which is enough to penalise horizontal
+stretching past 60% over the 1920×1080 target — visible in
+`gap_fill/1cols/reserved` candidates that grow to 4× the target
+canvas hitting `score=inf` and being correctly rejected by the
+search. `aspect_penalty=4000.0` continues to bias per-client layouts
+toward the 16:9 target ratio.
