@@ -1,0 +1,48 @@
+# Iterative Layout Findings
+
+Living log; updated as the implementation surfaces issues. Each entry: ID, hypothesis, confidence, reproducer, priority, status, resolution.
+
+## F-0 — Rebaseline (prerequisite)
+
+**Hypothesis:** Pre-`9ab3a10` calibration baselines were corrupted by the per-fixture screenshot overwrite bug.
+**Confidence:** High (commit confirms)
+**Reproducer:** Re-run `run_sweep.py --baseline` on current code with per-fixture naming.
+**Priority:** P0 prereq
+**Status:** done — baselines refreshed (see commit).
+**Resolution:** baseline.json committed.
+
+## F-1 — Container header label not factored into container width
+
+**Hypothesis:** `_compute_size` for non-leaf nodes does not include `node.label` width when sizing the container, only leaf-level labels are factored in.
+**Confidence:** Low (code-reading)
+**Reproducer:** `tests/unit/layout/test_container_label_sizing.py::test_long_container_label_widens_container`
+**Priority:** P0
+**Status:** pending
+**Resolution:** TBD
+
+## F-2 — Waypoint metric labels lack bbox in LayoutResult
+
+**Hypothesis:** Routed-link metric labels (e.g. `net.if.in[...]`) have no geometry in `LayoutResult`; the scorer cannot detect label-on-link or label-on-label overlap.
+**Confidence:** High (structural — `LayoutResult` API does not expose label rects)
+**Reproducer:** API inspection (no test needed; addressed by `ScoringGeometryBuilder`).
+**Priority:** P0 (part of scorer)
+**Status:** pending
+**Resolution:** TBD
+
+## F-3 — Routing-cache key omits strategy params
+
+**Hypothesis:** `_RoutingCache._hash_key` ignores `dataclasses.fields()` of the strategy, so changing `cell_size_ratio` or `bend_penalty` does not bust cache.
+**Confidence:** Low (from v1.8 notes, possibly corrupted)
+**Reproducer:** `tests/unit/layout/test_routing_cache_key.py::test_cache_key_busts_on_param_change`
+**Priority:** P0
+**Status:** pending
+**Resolution:** TBD
+
+## F-4 — `outer_lane_width_px` had no effect on crossings
+
+**Hypothesis:** v1.8 iter 6 reported zero crossing change at 1.5 → 2.0; but that sweep ran under overwrite-bug conditions. Effect may have been hidden.
+**Confidence:** Low (suspect)
+**Reproducer:** Re-run iter 6 sweep on rebaselined fixtures.
+**Priority:** P1
+**Status:** pending
+**Resolution:** TBD
