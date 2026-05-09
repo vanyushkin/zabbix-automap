@@ -130,7 +130,7 @@ def test_staged_respects_max_iterations() -> None:
         budget=SearchBudget(max_iterations=3, early_exit_score=-1.0),
     )
     assert len(result.history) <= 3
-    assert result.stopped_reason in {"budget", "plateau", "exhausted"}
+    assert result.stopped_reason in {"wall_clock", "plateau", "exhausted"}
 
 
 def test_staged_never_proposes_dense_lane_track_pair() -> None:

@@ -478,7 +478,7 @@ class _SearchContext:
     def should_stop(self) -> bool:
         """True when budget (iterations or wall-clock) or plateau has been reached."""
         if len(self.history) >= self.budget.max_iterations:
-            self.stop.stop_reason = "budget"
+            self.stop.stop_reason = "wall_clock"
             return True
         if self.stop.plateau_enabled and self.stop.plateau_streak >= self.budget.plateau_iterations:
             self.stop.stop_reason = "plateau"
@@ -486,7 +486,7 @@ class _SearchContext:
         if self.budget.wall_clock_seconds is not None:
             elapsed = time.monotonic() - self.start_time
             if elapsed > self.budget.wall_clock_seconds:
-                self.stop.stop_reason = "budget"
+                self.stop.stop_reason = "wall_clock"
                 return True
         return False
 

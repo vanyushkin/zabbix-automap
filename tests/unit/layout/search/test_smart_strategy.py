@@ -162,8 +162,15 @@ def test_smart_warm_start_fraction_splits_wall_clock(monkeypatch: pytest.MonkeyP
     def _capture(self, tree, *, scope, capabilities, canvas, scorer, budget):  # type: ignore[no-untyped-def]
         if budget is not None:
             captured["warm_start_seconds"] = budget.wall_clock_seconds
-        return real_search(self, tree, scope=scope, capabilities=capabilities,
-                           canvas=canvas, scorer=scorer, budget=budget)
+        return real_search(
+            self,
+            tree,
+            scope=scope,
+            capabilities=capabilities,
+            canvas=canvas,
+            scorer=scorer,
+            budget=budget,
+        )
 
     monkeypatch.setattr(StagedSearchStrategy, "search", _capture)
 
@@ -187,7 +194,9 @@ def test_smart_warm_start_fraction_splits_wall_clock(monkeypatch: pytest.MonkeyP
         scope="admin",
         capabilities=_caps(),
         canvas=_canvas,
-        scorer=GeometryScorer(weights=ScoreWeights(), canvas=_canvas, growth_reference="iteration_baseline"),
+        scorer=GeometryScorer(
+            weights=ScoreWeights(), canvas=_canvas, growth_reference="iteration_baseline"
+        ),
         budget=SearchBudget(
             wall_clock_seconds=60.0,
             max_iterations=20,
@@ -237,8 +246,6 @@ def test_smart_respects_budget_plateau_iterations() -> None:
         capabilities=_caps(),
         canvas=canvas,
         scorer=scorer,
-        budget=SearchBudget(
-            max_iterations=50, plateau_iterations=2, early_exit_score=0.0
-        ),
+        budget=SearchBudget(max_iterations=50, plateau_iterations=2, early_exit_score=0.0),
     )
     assert result.stopped_reason == "plateau"

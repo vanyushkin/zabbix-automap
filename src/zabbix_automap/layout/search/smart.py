@@ -127,7 +127,7 @@ class SmartSearchStrategy:
         if best.score <= budget.early_exit_score:
             return _build_result(history, stopped="early_exit")
         if len(history) >= budget.max_iterations:
-            return _build_result(history, stopped="budget")
+            return _build_result(history, stopped="wall_clock")
 
         ctx = _SearchContext(
             tree=tree,

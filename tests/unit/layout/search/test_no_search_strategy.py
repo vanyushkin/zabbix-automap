@@ -67,7 +67,7 @@ def test_no_search_returns_single_candidate() -> None:
     )
     assert len(result.history) == 1
     assert result.winner.routing_strategy in {"lane_track", "gap_fill", "astar"}
-    assert result.stopped_reason == "exhausted"
+    assert result.stopped_reason == "no_search"
 
 
 def test_no_search_picks_gap_fill_for_client_scope() -> None:
@@ -96,6 +96,5 @@ def test_no_search_accepts_none_budget() -> None:
         scorer=scorer,
         budget=None,
     )
-    # NoSearch must produce a SearchResult; stopped_reason still "exhausted"
-    # (will be renamed to "no_search" in T16). Don't be picky about value.
+    # NoSearch must produce a SearchResult; stopped_reason is "no_search".
     assert result is not None

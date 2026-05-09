@@ -80,7 +80,7 @@ class NoSearchStrategy:
         return SearchResult(
             winner=candidate,
             history=(candidate,),
-            stopped_reason="exhausted",
+            stopped_reason="no_search",
         )
 
     def _historical_choice(
