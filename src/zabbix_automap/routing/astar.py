@@ -15,9 +15,18 @@ from __future__ import annotations
 
 import heapq
 import logging
+from collections.abc import Iterator
 from dataclasses import dataclass
 
-from zabbix_automap.contracts import LayoutResult
+from zabbix_automap.contracts import (
+    Geometry,
+    HierarchyNode,
+    LabelPlacement,
+    LayoutResult,
+    NodeMetadata,
+    NodeType,
+    TopologyLink,
+)
 from zabbix_automap.routing._bitmap import ObstacleBitmap
 from zabbix_automap.routing._grid import GridCoord, is_bend, neighbors_4
 
@@ -38,8 +47,127 @@ class AStarRoutingStrategy:
     def route(self, layout: LayoutResult) -> LayoutResult:
         if not layout.tree.links:
             return layout
-        # Tasks 3-7 wire the actual search.
+
+        bitmap = self._build_obstacle_bitmap(layout)
+        nodes_by_id = {n.id: n for n in _walk_astar(layout.tree.root)}
+
+        # Greedy: longer Manhattan-distance links first
+        def _link_dist(link: TopologyLink) -> int:
+            src = nodes_by_id.get(link.source_id)
+            tgt = nodes_by_id.get(link.target_id)
+            if src is None or tgt is None or src.geometry is None or tgt.geometry is None:
+                return 0
+            sx = src.geometry.x + src.geometry.width // 2
+            sy = src.geometry.y + src.geometry.height // 2
+            tx = tgt.geometry.x + tgt.geometry.width // 2
+            ty = tgt.geometry.y + tgt.geometry.height // 2
+            return abs(sx - tx) + abs(sy - ty)
+
+        sorted_links = sorted(layout.tree.links, key=_link_dist, reverse=True)
+
+        used_cells: set[tuple[int, int]] = set()
+        new_links: list[TopologyLink] = []
+
+        for link in sorted_links:
+            src = nodes_by_id.get(link.source_id)
+            tgt = nodes_by_id.get(link.target_id)
+            if src is None or tgt is None or src.geometry is None or tgt.geometry is None:
+                new_links.append(link)
+                continue
+            if link.label_placement == LabelPlacement.NONE and not link.label_override:
+                new_links.append(link)
+                continue
+
+            sx_px = src.geometry.x + src.geometry.width // 2
+            sy_px = src.geometry.y + src.geometry.height // 2
+            tx_px = tgt.geometry.x + tgt.geometry.width // 2
+            ty_px = tgt.geometry.y + tgt.geometry.height // 2
+
+            cs = bitmap.cell_size
+            src_cell = (sx_px // cs, sy_px // cs)
+            tgt_cell = (tx_px // cs, ty_px // cs)
+
+            polyline = self._astar_path(bitmap, src_cell, tgt_cell, soft_obstacles=used_cells)
+            if polyline is None:
+                logger.warning(
+                    "astar: no path for %s→%s; falling back to direct link",
+                    link.source_id,
+                    link.target_id,
+                )
+                new_links.append(link)
+                continue
+
+            # Mark this polyline's cells as soft obstacles for subsequent links
+            used_cells.update(polyline)
+
+            # Materialize waypoints at bends; collapse straight runs
+            bend_idxs = _bend_indices(polyline)
+            if not bend_idxs:
+                # Straight line — no waypoints needed; keep original link
+                new_links.append(link)
+                continue
+
+            wps: list[HierarchyNode] = []
+            for i, idx in enumerate(bend_idxs):
+                cx, cy = polyline[idx]
+                wp_x = cx * cs + cs // 2
+                wp_y = cy * cs + cs // 2
+                wp = self._make_waypoint(
+                    wp_id=f"wp:astar:{link.source_id}:{link.target_id}:{i}",
+                    x=wp_x,
+                    y=wp_y,
+                    link=link,
+                )
+                wps.append(wp)
+                layout.tree.root.children.append(wp)
+
+            # First waypoint hosts the label (matches LaneTrack convention)
+            self._migrate_label_to_waypoint(wps[0], link)
+
+            # Build the chain: src → wp[0] → wp[1] → ... → tgt
+            chain = [link.source_id, *(w.id for w in wps), link.target_id]
+            for s_id, t_id in zip(chain, chain[1:], strict=False):
+                new_links.append(self._segment(s_id, t_id, link))
+
+        layout.tree.links = new_links
         return layout
+
+    def _build_obstacle_bitmap(
+        self,
+        layout: LayoutResult,
+        *,
+        label_band_px: int | None = None,
+    ) -> ObstacleBitmap:
+        """Rasterise leaf icons + label dead-zones into an ObstacleBitmap.
+
+        Mirrors LaneTrackStrategy._build_obstacle_bitmap. The label band
+        defaults to ``icon_size * 2`` heuristic; per-scope tuning is a
+        future task.
+        """
+        icon_size = layout.icon_size
+        band = label_band_px if label_band_px is not None else icon_size * 2
+        cell_size = max(2, icon_size // self.cell_size_ratio)
+
+        bm = ObstacleBitmap(
+            canvas_w=int(layout.canvas.width),
+            canvas_h=int(layout.canvas.height),
+            cell_size=cell_size,
+        )
+        for node in _walk_astar(layout.tree.root):
+            if node.geometry is None or node.children:
+                continue
+            if node.node_type == NodeType.WAYPOINT:
+                continue
+            g = node.geometry
+            bm.mark_obstacle(g)
+            bm.mark_label_zone(
+                icon_x=g.x,
+                icon_y=g.y,
+                icon_w=g.width,
+                icon_h=g.height,
+                label_height=band,
+            )
+        return bm
 
     def _astar_path(
         self,
@@ -106,6 +234,71 @@ class AStarRoutingStrategy:
                     heapq.heappush(open_heap, (f, counter, n, this_dir))
 
         return None
+
+    @staticmethod
+    def _make_waypoint(*, wp_id: str, x: int, y: int, link: TopologyLink) -> HierarchyNode:
+        return HierarchyNode(
+            id=wp_id,
+            label="",
+            node_type=NodeType.WAYPOINT,
+            geometry=Geometry(x=x - 12, y=y - 12, width=24, height=24),
+            metadata=NodeMetadata(
+                kind="waypoint",
+                applied_rules=["edge_router"],
+                extra={
+                    "original_link": f"{link.source_id}->{link.target_id}",
+                    "hosts_label": "false",
+                },
+            ),
+        )
+
+    @staticmethod
+    def _migrate_label_to_waypoint(wp: HierarchyNode, link: TopologyLink) -> None:
+        wp.metadata.extra["hosts_label"] = "true"
+        if link.label_override:
+            wp.metadata.extra["label_text"] = link.label_override
+        if link.in_metric is not None:
+            wp.metadata.host_metrics["in"] = link.in_metric
+        if link.out_metric is not None:
+            wp.metadata.host_metrics["out"] = link.out_metric
+
+    @staticmethod
+    def _segment(src: str, tgt: str, parent: TopologyLink) -> TopologyLink:
+        return TopologyLink(
+            source_id=src,
+            target_id=tgt,
+            lca_node_id=parent.lca_node_id,
+            in_metric=None,
+            out_metric=None,
+            label_placement=LabelPlacement.NONE,
+            label_override="",
+            applied_rules=[*parent.applied_rules, "edge_router"],
+        )
+
+
+def _walk_astar(node: HierarchyNode) -> Iterator[HierarchyNode]:
+    yield node
+    for c in node.children:
+        yield from _walk_astar(c)
+
+
+def _bend_indices(polyline: list[tuple[int, int]]) -> list[int]:
+    """Indices in polyline where direction changes. Excludes endpoints."""
+    if len(polyline) < 3:
+        return []
+    bends: list[int] = []
+    for i in range(1, len(polyline) - 1):
+        d_prev = (
+            polyline[i][0] - polyline[i - 1][0],
+            polyline[i][1] - polyline[i - 1][1],
+        )
+        d_next = (
+            polyline[i + 1][0] - polyline[i][0],
+            polyline[i + 1][1] - polyline[i][1],
+        )
+        if d_prev != d_next:
+            bends.append(i)
+    return bends
 
 
 def _manhattan(a: GridCoord, b: GridCoord) -> int:

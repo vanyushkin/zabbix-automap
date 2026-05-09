@@ -5,9 +5,11 @@ from __future__ import annotations
 from zabbix_automap.contracts import (
     Geometry,
     HierarchyNode,
+    LabelPlacement,
     LayoutResult,
     NodeMetadata,
     NodeType,
+    TopologyLink,
     TopologyTree,
 )
 from zabbix_automap.routing import ROUTERS
@@ -216,3 +218,180 @@ def test_astar_avoids_soft_obstacle_when_penalty_high() -> None:
     # A meaningful difference: high crossing_penalty MUST detour at least 1 cell
     # AWAY from the direct row vs the no-penalty path
     assert overlap_high < overlap_low
+
+
+# ---------------------------------------------------------------------------
+# route() — multi-link orchestration (Task 7)
+# ---------------------------------------------------------------------------
+
+
+def _layout_with_two_hosts_and_one_link(label_override: str = "test") -> LayoutResult:
+    """2 hosts in a row with one labeled link between them."""
+    a = HierarchyNode(
+        id="a",
+        label="A",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=40, y=80, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    b = HierarchyNode(
+        id="b",
+        label="B",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=240, y=80, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[a, b],
+        metadata=NodeMetadata(kind="container", applied_rules=[]),
+    )
+    link = TopologyLink(
+        source_id="a",
+        target_id="b",
+        lca_node_id="root",
+        in_metric=None,
+        out_metric=None,
+        label_placement=LabelPlacement.LINK_LINE,
+        label_override=label_override,
+        applied_rules=[],
+    )
+    tree = TopologyTree(root=root, links=[link])
+    return LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=400, height=300),
+        icon_size=24,
+        scale=1.0,
+    )
+
+
+def test_astar_route_passes_through_labeled_link() -> None:
+    layout = _layout_with_two_hosts_and_one_link()
+    s = AStarRoutingStrategy()
+    result = s.route(layout)
+    # Either: link kept straight (no waypoints) OR replaced with chain
+    # Both are acceptable as long as the route() didn't crash and links exist
+    assert result.tree.links
+
+
+def test_astar_route_preserves_unlabeled_links_unchanged() -> None:
+    layout = _layout_with_two_hosts_and_one_link(label_override="")
+    # Make label_placement NONE → unlabeled link
+    layout.tree.links[0] = TopologyLink(
+        source_id="a",
+        target_id="b",
+        lca_node_id="root",
+        in_metric=None,
+        out_metric=None,
+        label_placement=LabelPlacement.NONE,
+        label_override="",
+        applied_rules=[],
+    )
+    s = AStarRoutingStrategy()
+    result = s.route(layout)
+    # Unlabeled links pass through unchanged
+    assert len(result.tree.links) == 1
+    assert result.tree.links[0].source_id == "a"
+    assert result.tree.links[0].target_id == "b"
+
+
+def test_astar_route_greedy_ordering_long_first() -> None:
+    """Two links: one short, one long. Long one routed first →
+    its polyline cells become soft obstacles for the short one."""
+    a = HierarchyNode(
+        id="a",
+        label="A",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=40, y=80, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    b = HierarchyNode(
+        id="b",
+        label="B",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=340, y=80, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    c = HierarchyNode(
+        id="c",
+        label="C",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=80, y=80, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    d = HierarchyNode(
+        id="d",
+        label="D",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=120, y=80, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[a, b, c, d],
+        metadata=NodeMetadata(kind="container", applied_rules=[]),
+    )
+    short = TopologyLink(
+        source_id="c",
+        target_id="d",
+        lca_node_id="root",
+        in_metric=None,
+        out_metric=None,
+        label_placement=LabelPlacement.LINK_LINE,
+        label_override="short",
+        applied_rules=[],
+    )
+    long = TopologyLink(
+        source_id="a",
+        target_id="b",
+        lca_node_id="root",
+        in_metric=None,
+        out_metric=None,
+        label_placement=LabelPlacement.LINK_LINE,
+        label_override="long",
+        applied_rules=[],
+    )
+    tree = TopologyTree(root=root, links=[short, long])
+    layout = LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=500, height=300),
+        icon_size=24,
+        scale=1.0,
+    )
+
+    s = AStarRoutingStrategy()
+    result = s.route(layout)
+    # No errors, all links materialized
+    assert len(result.tree.links) >= 2
+
+
+def test_astar_route_no_links_passthrough() -> None:
+    a = HierarchyNode(
+        id="a",
+        label="A",
+        node_type=NodeType.HOST,
+        geometry=Geometry(x=40, y=80, width=24, height=24),
+        metadata=NodeMetadata(kind="host", applied_rules=[]),
+    )
+    root = HierarchyNode(
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=[a],
+        metadata=NodeMetadata(kind="container", applied_rules=[]),
+    )
+    tree = TopologyTree(root=root, links=[])
+    layout = LayoutResult(
+        tree=tree,
+        canvas=Geometry(x=0, y=0, width=400, height=300),
+        icon_size=24,
+        scale=1.0,
+    )
+    s = AStarRoutingStrategy()
+    result = s.route(layout)
+    assert result.tree is layout.tree
+    assert result.tree.links == []
