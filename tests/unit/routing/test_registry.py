@@ -5,8 +5,8 @@ import pytest
 from zabbix_automap.routing import ROUTERS, EdgeRouter
 
 
-def test_routers_registry_contains_two_strategies() -> None:
-    assert set(ROUTERS.keys()) == {"lane_track", "gap_fill"}
+def test_routers_registry_contains_all_strategies() -> None:
+    assert set(ROUTERS.keys()) == {"lane_track", "gap_fill", "astar"}
 
 
 def test_routers_registry_values_are_edgerouter_instances() -> None:
