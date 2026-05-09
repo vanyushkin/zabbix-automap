@@ -619,6 +619,59 @@ def test_per_client_maps(
         )
 
 
+def _unscoped_map_name(app_config: AppConfig) -> str:
+    return f"{app_config.renderer.automap_name_prefix}global"
+
+
+@pytest.mark.parametrize("fixture_name", _ALL_FIXTURES, indirect=True)
+@pytest.mark.parametrize("metrics_seed", [90])
+def test_unscoped_map(
+    logged_in_page: Page,
+    generated_maps: dict[str, str],
+    app_config: AppConfig,
+    zapi: ZabbixAPI,
+    metrics_seed: int,
+    fixture_name: str,
+) -> None:
+    """The unscoped (``global``) map renders without errors and dumps its SVG.
+
+    Mirrors :func:`test_admin_overview_map` for the unscoped scope so that
+    fixtures with only ``output.unscoped_map=true`` (iterative / ultrawide /
+    multivariant) participate in the calibration sweep — without this test
+    they'd skip both parametrized scopes and ``run_sweep.py`` would never
+    see their SVGs.
+    """
+    if not app_config.output.unscoped_map:
+        pytest.skip("fixture disables unscoped_map")
+    _push_metrics(zapi, metrics_seed)
+    base_name = _unscoped_map_name(app_config)
+    # Multivariant fixtures (per_scope_layout_search.unscoped.variants) emit
+    # one map per named variant: ``<prefix>global-office``, ``-ultrawide``,
+    # etc. Single-variant fixtures emit just ``<prefix>global``. Iterate any
+    # map whose name equals the base or starts with ``base_name + "-"`` so
+    # both shapes participate in the SVG dump and screenshot capture.
+    matching = {
+        n: sid
+        for n, sid in generated_maps.items()
+        if n == base_name or n.startswith(f"{base_name}-")
+    }
+    if not matching:
+        pytest.fail(f"No unscoped map found in {sorted(generated_maps)} for prefix {base_name!r}")
+    for name, sysmapid in matching.items():
+        logged_in_page.goto(
+            f"{_ZABBIX_URL}/zabbix.php?action=map.view&sysmapid={sysmapid}&scale=100"
+        )
+        logged_in_page.wait_for_selector("svg", timeout=10_000)
+
+        svg = logged_in_page.locator("svg").first
+        assert svg.locator("image").count() >= 1, f"Expected at least one host element on {name}"
+        assert logged_in_page.locator(".msg-bad").count() == 0, f"Error element found on {name}"
+
+        scope = "unscoped" if name == base_name else f"unscoped.{name[len(base_name) + 1 :]}"
+        _screenshot(logged_in_page, f"{name}_seed{metrics_seed}", fixture_name=fixture_name)
+        _dump_svg_if_requested(logged_in_page, fixture_name, scope)
+
+
 @pytest.mark.parametrize("fixture_name", _ALL_FIXTURES, indirect=True)
 def test_pipeline_returns_rendered_maps_for_each_client(
     generated_maps: dict[str, str], app_config: AppConfig
