@@ -82,9 +82,7 @@ def test_print_explain_single_front_candidate_shows_winner_only(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     a = _cand(10.0, ObjectiveVector(1, 2, 3, 4))
-    result = SearchResult(
-        winner=a, history=(a,), stopped_reason="no_search", pareto_front=(a,)
-    )
+    result = SearchResult(winner=a, history=(a,), stopped_reason="no_search", pareto_front=(a,))
     _print_explain([("test_map", result)])
     out = capsys.readouterr().out
     assert "Pareto front: 1/1 (winner only)" in out
@@ -92,9 +90,7 @@ def test_print_explain_single_front_candidate_shows_winner_only(
 
 def test_print_explain_all_capped_shows_none(capsys: pytest.CaptureFixture[str]) -> None:
     a = _cand(math.inf, ObjectiveVector(0, 0, 0, math.inf), over_cap=True)
-    result = SearchResult(
-        winner=a, history=(a,), stopped_reason="exhausted", pareto_front=()
-    )
+    result = SearchResult(winner=a, history=(a,), stopped_reason="exhausted", pareto_front=())
     _print_explain([("test_map", result)])
     out = capsys.readouterr().out
     assert "Pareto front: <none>" in out

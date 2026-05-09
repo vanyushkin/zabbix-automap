@@ -156,9 +156,7 @@ def _print_pareto_block(result: SearchResult) -> None:
     for name in _PARETO_AXES:
         winner_v = getattr(result.winner.objectives, name)
         values = [getattr(c.objectives, name) for c in front]
-        typer.echo(
-            f"    {name:<20} {winner_v:>12.1f} {min(values):>12.1f} {max(values):>12.1f}"
-        )
+        typer.echo(f"    {name:<20} {winner_v:>12.1f} {min(values):>12.1f} {max(values):>12.1f}")
 
 
 @app.command("map")

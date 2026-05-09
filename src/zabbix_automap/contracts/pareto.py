@@ -79,9 +79,7 @@ def pareto_front(
     front: list[IterationCandidate] = []
     for cand in eligible:
         if any(
-            dominates(other.objectives, cand.objectives)
-            for other in eligible
-            if other is not cand
+            dominates(other.objectives, cand.objectives) for other in eligible if other is not cand
         ):
             continue
         front.append(cand)
