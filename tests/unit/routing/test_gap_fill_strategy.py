@@ -167,6 +167,4 @@ def test_gap_fill_skips_link_when_no_free_slot(caplog: pytest.LogCaptureFixture)
     assert waypoint_count == 0, "no degraded waypoint must be inserted on fallback"
 
     # Warning must mention the link endpoints.
-    assert any(
-        "host:1" in rec.message and "host:2" in rec.message for rec in caplog.records
-    )
+    assert any("host:1" in rec.message and "host:2" in rec.message for rec in caplog.records)

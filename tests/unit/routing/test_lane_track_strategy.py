@@ -486,9 +486,7 @@ def test_lane_track_skips_link_when_no_free_slot(caplog: pytest.LogCaptureFixtur
     with caplog.at_level(logging.WARNING, logger="zabbix_automap.routing.lane_track"):
         out = strategy.route(layout)
 
-    waypoint_count = sum(
-        1 for c in out.tree.root.children if c.node_type == NodeType.WAYPOINT
-    )
+    waypoint_count = sum(1 for c in out.tree.root.children if c.node_type == NodeType.WAYPOINT)
     assert waypoint_count == 0, "no degraded waypoint must be inserted on fallback"
     assert len(out.tree.links) == 1
     assert out.tree.links[0].source_id == "host:C"
