@@ -154,9 +154,34 @@ thin orchestrator.
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined
 baseline against the staged and smart search strategies on all four
-visual fixtures. Headline result: staged/smart improve small fixtures
-(`visual_topology`, `gap`) but regress large ones (`lane`, `astar`)
-because the search-canvas default of 1920×1080 with `fit_to_screen`
-clamps topologies that the historical no-search path rendered with
-`fit_to_content`. Recommendation: keep `strategy='off'` as production
-default until per-scope search-canvas defaults are revisited.
+visual fixtures.
+
+**Headline result (post Task 27a):** staged delivers a mean score of
+22,250 → 2,750 (**−87.6 %**) and worst-case 65,000 → 9,000 (**−86.2 %**)
+versus the historic `off` baseline, with canvas area matching `off`
+exactly on every fixture (no fixture regresses). The two structural
+bugs that produced the original Task 27 catastrophic regression —
+`canvas_strategy` hardcoded to `fit_to_screen` for every Stage 1
+candidate, and `AdaptiveLayoutAlgorithm.compute()` mutating the input
+tree across iterations — were fixed in Task 27a. The deepcopy guard
+(F-5) is in place at the `_SearchContext.evaluate()` call site as a
+caller-side workaround until `compute()` itself is made
+copy-on-write or returns a fresh tree.
+
+**Production default IS now `staged`** —
+`LayoutSearchConfig.strategy` in `src/zabbix_automap/config/output.py`
+defaults to `"staged"`, and `config.example.yaml` follows. The
+historic `"off"` path is still selectable for backward compat and for
+A/B comparisons but is no longer the default.
+
+**Smart is not unconditionally recommended for production** because
+of F-6: `SmartSearchStrategy` constructs a time-seeded
+`random.Random()` if the caller does not pass one, so two runs of the
+same config can produce different `RenderPlan.descriptor`s. The
+per-search invariant `smart.score ≤ staged.score` still holds (smart
+warm-starts from staged), but the non-determinism violates the
+"identical inputs → identical maps" property the production pipeline
+needs. Once F-6 lands a default seed derivation
+(`(canvas.width, canvas.height, topology_hash)`), smart can be
+promoted to the unconditional default; until then `staged` is the
+deterministic, regression-free choice.
