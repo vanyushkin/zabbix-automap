@@ -18,7 +18,7 @@ Living log; updated as the implementation surfaces issues. Each entry: ID, hypot
 **Reproducer:** `tests/unit/layout/test_container_label_sizing.py::test_long_container_label_widens_container`
 **Priority:** P0
 **Status:** done
-**Resolution:** container_label_w/h folded into _compute_size; new RendererCapabilities.container_label_height_px=24.
+**Resolution:** container_label_w/h folded into _compute_size; `RendererCapabilities.container_label_px` default raised 20 → 24 (the existing field already represented the header band height — no separate `_height_px` field; consolidated in F-1 follow-up).
 
 ## F-2 — Waypoint metric labels lack bbox in LayoutResult
 

@@ -340,7 +340,7 @@ class AdaptiveLayoutAlgorithm:
         # the inner content, so the rectangle must be at least as wide as the
         # rendered label text and tall enough to host the band itself.
         container_label_w = len(node.label) * self._caps.font_char_px
-        container_label_h = self._caps.container_label_height_px
+        container_label_h = self._caps.container_label_px
         inner_w = max(
             reg_w + offset_for_left_edge + offset_for_right + offset_for_right_edge,
             gw_w,
