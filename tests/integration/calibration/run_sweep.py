@@ -21,6 +21,12 @@ in v1.8 therefore tunes against canvas_area + crossing_count;
 overlap-driven tuning is a follow-up that needs a JSON sidecar dump
 from the existing Playwright ``_JS_GEOMETRY`` extractor in
 ``test_visual.py``.
+
+Multi-fixture sequencing: each fixture's metrics are gathered by
+mtime-filtered glob (``base.glob('*/<stem>.*.svg')`` filtered to files
+written after the per-fixture pytest launch). This is robust to pytest
+producing more than one timestamped sub-dir per invocation and to stale
+dirs left behind by earlier runs.
 """
 
 from __future__ import annotations
@@ -31,6 +37,7 @@ import os
 import statistics
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from tests.integration.calibration.measure_score import (
@@ -49,13 +56,23 @@ FIXTURES = (
 _PROJECT_ROOT = Path(__file__).resolve().parents[3]
 
 
-def _run_fixture(name: str) -> Path | None:
-    """Run scripts/test visual on the named fixture with SVG dumping enabled.
+def _run_and_measure(name: str) -> Metrics | None:
+    """Run scripts/test visual on the named fixture and aggregate metrics.
 
-    Returns the screenshots directory created by this run, or None on
-    pytest failure.  Return code 1 may mean some tests were skipped but
-    SVGs were still produced — treat it as partial success.
+    Captures a wall-clock snapshot before launching pytest, then collects
+    every ``<stem>.*.svg`` written into ``tests/integration/screenshots``
+    after that snapshot — across any number of timestamped sub-dirs the
+    pytest run may produce. This avoids the brittle "latest mtime dir"
+    heuristic that misses fixtures whose SVGs landed in an older dir.
+
+    Return code 1 may mean some tests were skipped but SVGs were still
+    produced — treat it as partial success. Codes > 1 indicate a
+    collection/import error and yield None.
     """
+    base = _PROJECT_ROOT / "tests/integration/screenshots"
+    base.mkdir(parents=True, exist_ok=True)
+    # 1s slack so subprocess clock skew never excludes a freshly-written file.
+    start_time = time.time() - 1.0
     env = os.environ.copy()
     env["AUTOMAP_DUMP_SVG"] = "1"
     result = subprocess.run(
@@ -65,29 +82,19 @@ def _run_fixture(name: str) -> Path | None:
         cwd=_PROJECT_ROOT,
     )
     if result.returncode not in (0, 1):
-        # Return codes > 1 indicate a collection/import error — no SVGs.
         return None
-    base = _PROJECT_ROOT / "tests/integration/screenshots"
-    if not base.exists():
-        return None
-    dirs = sorted(
-        (p for p in base.iterdir() if p.is_dir()),
-        key=lambda p: p.stat().st_mtime,
-    )
-    return dirs[-1] if dirs else None
-
-
-def _read_metrics(screenshots_dir: Path, fixture: str) -> Metrics | None:
-    """Read all SVG files for a fixture from the screenshots dir and
-    aggregate to a single Metrics by summing per-scope metrics."""
-    stem = fixture.replace(".yaml", "")
-    svgs = list(screenshots_dir.glob(f"{stem}.*.svg"))
-    if not svgs:
+    stem = name.replace(".yaml", "")
+    fresh_svgs = [
+        p
+        for p in base.glob(f"*/{stem}.*.svg")
+        if p.stat().st_mtime >= start_time
+    ]
+    if not fresh_svgs:
         return None
     total_canvas = 0
     total_overlap = 0
     total_crossings = 0
-    for svg_path in svgs:
+    for svg_path in fresh_svgs:
         m = extract_metrics_from_svg(svg_path.read_text(encoding="utf-8"))
         total_canvas += m.canvas_area
         total_overlap += m.overlap_pixel_area
@@ -138,11 +145,7 @@ def main() -> int:
     scores: list[float] = []
 
     for fx in FIXTURES:
-        sdir = _run_fixture(fx)
-        if sdir is None:
-            print(f"{args.label},{fx},N/A,N/A,N/A,N/A")
-            continue
-        m = _read_metrics(sdir, fx)
+        m = _run_and_measure(fx)
         if m is None:
             print(f"{args.label},{fx},N/A,N/A,N/A,N/A")
             continue
