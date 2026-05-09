@@ -18,6 +18,7 @@ from zabbix_automap.contracts import (
     TopologyLink,
 )
 from zabbix_automap.routing._bitmap import ObstacleBitmap
+from zabbix_automap.routing.base import RoutingPreconditionError
 from zabbix_automap.routing._waypoint import (
     build_obstacle_bitmap,
     make_waypoint,
@@ -44,7 +45,10 @@ class LaneTrackStrategy:
         tree = layout.tree
         root_grid = tree.root.metadata.lane_grid
         if root_grid is None:
-            return layout
+            raise RoutingPreconditionError(
+                "LaneTrackStrategy requires lane_strategy='reserved'; "
+                "got a layout with no populated lane_grid"
+            )
 
         nodes_by_id = {n.id: n for n in walk_nodes(tree.root)}
 

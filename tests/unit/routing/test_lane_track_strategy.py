@@ -112,6 +112,28 @@ def test_lanetrack_no_op_when_layout_has_no_lanegrid() -> None:
     assert len(layout.tree.links) == before
 
 
+def test_lane_track_raises_when_lane_grid_missing() -> None:
+    """LaneTrack on a layout without lane_grid must raise RoutingPreconditionError."""
+    from zabbix_automap.routing.base import RoutingPreconditionError
+
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[],
+        metadata=NodeMetadata(lane_grid=None),
+    )
+    layout = LayoutResult(
+        tree=TopologyTree(root=root, links=[]),
+        canvas=Geometry(x=0, y=0, width=100, height=100),
+        icon_size=24,
+        scale=1.0,
+    )
+
+    with pytest.raises(RoutingPreconditionError, match="lane_grid"):
+        LaneTrackStrategy().route(layout)
+
+
 # ---------------------------------------------------------------------------
 # _build_obstacle_bitmap helpers
 # ---------------------------------------------------------------------------
