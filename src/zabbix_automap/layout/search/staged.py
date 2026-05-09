@@ -47,9 +47,8 @@ CanvasStrategy = Literal["fit_to_content", "fit_to_screen"]
 
 def _pair_is_valid(lane_strategy: LaneStrategy, routing_name: str) -> bool:
     """LaneTrack requires lane_strategy='reserved'; AStar/GapFill accept either."""
-    if routing_name == "lane_track" and lane_strategy == "dense":
-        return False
-    return True
+    return not (routing_name == "lane_track" and lane_strategy == "dense")
+
 
 _TOP_K = 3
 _LANE_STRATEGIES: tuple[LaneStrategy, ...] = ("dense", "reserved")

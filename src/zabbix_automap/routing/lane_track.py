@@ -18,7 +18,6 @@ from zabbix_automap.contracts import (
     TopologyLink,
 )
 from zabbix_automap.routing._bitmap import ObstacleBitmap
-from zabbix_automap.routing.base import RoutingPreconditionError
 from zabbix_automap.routing._waypoint import (
     build_obstacle_bitmap,
     make_waypoint,
@@ -26,6 +25,7 @@ from zabbix_automap.routing._waypoint import (
     segment,
     walk_nodes,
 )
+from zabbix_automap.routing.base import RoutingPreconditionError
 
 logger = logging.getLogger(__name__)
 
