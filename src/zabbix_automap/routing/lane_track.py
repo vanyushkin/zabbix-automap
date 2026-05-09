@@ -188,6 +188,8 @@ class LaneTrackStrategy:
         """
         icon_size = layout.icon_size
         band = label_band_px if label_band_px is not None else icon_size * 2
+        # Per routing/_waypoint.build_obstacle_bitmap precision tradeoff:
+        # LaneTrack needs fine routing precision for polyline threading (ratio=8).
         cs = cell_size if cell_size is not None else max(2, icon_size // 8)
         return build_obstacle_bitmap(layout, cell_size=cs, label_band_px=band)
 

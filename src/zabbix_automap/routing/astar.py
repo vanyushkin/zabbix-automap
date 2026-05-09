@@ -46,6 +46,8 @@ logger = logging.getLogger(__name__)
 class AStarRoutingStrategy:
     """A* edge routing on a 4-connected grid."""
 
+    # Per the precision tradeoff in routing/_waypoint.build_obstacle_bitmap:
+    # AStar threads polylines and needs fine routing precision (ratio=8).
     cell_size_ratio: int = 8
     bend_penalty: int = 2
     crossing_penalty: int = 10

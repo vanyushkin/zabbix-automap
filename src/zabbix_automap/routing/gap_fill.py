@@ -26,7 +26,10 @@ logger = logging.getLogger(__name__)
 
 _LABEL_W = 96
 _LABEL_H = 56
-_CELL_RATIO = 4  # cell_size = icon_size // _CELL_RATIO
+# Per the precision tradeoff in routing/_waypoint.build_obstacle_bitmap:
+# GapFill needs only midpoint-rect placement, so a coarser grid (ratio=4)
+# is sufficient.
+_CELL_RATIO = 4
 
 
 class GapFillStrategy:
