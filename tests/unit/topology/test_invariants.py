@@ -27,11 +27,21 @@ from hypothesis import strategies as st
 
 from zabbix_automap.contracts import (
     EnrichedHost,
+    Geometry,
     HierarchyNode,
+    ItemRef,
+    LabelPlacement,
+    LaneGrid,
+    LaneSegment,
+    LayoutResult,
+    NodeMetadata,
     NodeType,
     RawHostFacts,
     ResolvedField,
+    TopologyLink,
+    TopologyTree,
 )
+from zabbix_automap.routing.lane_track import LaneTrackStrategy
 from zabbix_automap.topology.engine import RuleEntry, TopologyEngine
 from zabbix_automap.topology.rules import RULES
 
@@ -239,19 +249,6 @@ def test_localnet_clouds_have_at_least_two_host_links(
 
 
 # --- Waypoint invariants -------------------------------------------------
-
-from zabbix_automap.contracts import (  # noqa: E402 — append-style imports per existing file convention
-    Geometry,
-    ItemRef,
-    LabelPlacement,
-    LaneGrid,
-    LaneSegment,
-    LayoutResult,
-    NodeMetadata,
-    TopologyLink,
-    TopologyTree,
-)
-from zabbix_automap.routing.lane_track import LaneTrackStrategy  # noqa: E402
 
 
 def _make_routed_layout() -> LayoutResult:

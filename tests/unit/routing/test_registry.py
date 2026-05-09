@@ -16,4 +16,4 @@ def test_routers_registry_values_are_edgerouter_instances() -> None:
 
 def test_unknown_strategy_lookup_raises_keyerror() -> None:
     with pytest.raises(KeyError):
-        ROUTERS["does_not_exist"]
+        _ = ROUTERS["does_not_exist"]

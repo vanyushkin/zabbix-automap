@@ -9,7 +9,6 @@ pass through untouched (Zabbix draws straight lines).
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
 
 from zabbix_automap.contracts import (
     Geometry,
@@ -21,6 +20,7 @@ from zabbix_automap.contracts import (
     TopologyLink,
 )
 from zabbix_automap.routing._bitmap import ObstacleBitmap
+from zabbix_automap.routing._waypoint import segment, walk_nodes
 
 logger = logging.getLogger(__name__)
 
@@ -30,9 +30,15 @@ _CELL_RATIO = 4  # cell_size = icon_size // _CELL_RATIO
 
 
 class GapFillStrategy:
+    """One label-host waypoint per labeled link, placed in the nearest free canvas rectangle.
+
+    Unlabeled links stay straight (Zabbix draws them).
+    """
+
     name: str = "gap_fill"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
+        """Insert a label-host waypoint per labeled link near its midpoint; unlabeled links pass."""
         tree = layout.tree
         canvas = layout.canvas
         icon_size = layout.icon_size
@@ -40,7 +46,7 @@ class GapFillStrategy:
 
         bitmap = ObstacleBitmap(canvas_w=canvas.width, canvas_h=canvas.height, cell_size=cell_size)
         nodes_by_id: dict[str, HierarchyNode] = {}
-        for node in _walk(tree.root):
+        for node in walk_nodes(tree.root):
             nodes_by_id[node.id] = node
             if (
                 node.node_type
@@ -116,27 +122,8 @@ class GapFillStrategy:
                 wp.metadata.host_metrics["out"] = link.out_metric
             tree.root.children.append(wp)
 
-            new_links.append(_segment(link.source_id, wp_id, link))
-            new_links.append(_segment(wp_id, link.target_id, link))
+            new_links.append(segment(link.source_id, wp_id, link))
+            new_links.append(segment(wp_id, link.target_id, link))
 
         tree.links = new_links
         return layout
-
-
-def _segment(src: str, tgt: str, parent: TopologyLink) -> TopologyLink:
-    return TopologyLink(
-        source_id=src,
-        target_id=tgt,
-        lca_node_id=parent.lca_node_id,
-        in_metric=None,
-        out_metric=None,
-        label_placement=LabelPlacement.NONE,
-        label_override="",
-        applied_rules=[*parent.applied_rules, "edge_router"],
-    )
-
-
-def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
-    yield node
-    for c in node.children:
-        yield from _walk(c)

@@ -10,6 +10,8 @@ from dataclasses import dataclass
 
 @dataclass(frozen=True)
 class GridCoord:
+    """Integer cell coordinates ``(cx, cy)`` in the routing grid."""
+
     cx: int
     cy: int
 

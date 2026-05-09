@@ -10,33 +10,38 @@ that bend along the row/col channels. One waypoint per link is marked
 from __future__ import annotations
 
 import logging
-from collections.abc import Iterator
 
 from zabbix_automap.contracts import (
-    Geometry,
-    HierarchyNode,
     LabelPlacement,
     LaneGrid,
     LayoutResult,
-    NodeMetadata,
-    NodeType,
     TopologyLink,
 )
 from zabbix_automap.routing._bitmap import ObstacleBitmap
+from zabbix_automap.routing._waypoint import (
+    build_obstacle_bitmap,
+    make_waypoint,
+    migrate_label_to_waypoint,
+    segment,
+    walk_nodes,
+)
 
 logger = logging.getLogger(__name__)
 
 
 class LaneTrackStrategy:
+    """Manhattan polylines that bend along reserved row/column lanes set by the layout algorithm."""
+
     name: str = "lane_track"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
+        """Replace each labeled link with two waypoints aligned to the nearest reserved row lane."""
         tree = layout.tree
         root_grid = tree.root.metadata.lane_grid
         if root_grid is None:
             return layout
 
-        nodes_by_id = {n.id: n for n in _walk(tree.root)}
+        nodes_by_id = {n.id: n for n in walk_nodes(tree.root)}
 
         # Build obstacle bitmap once: icon bbox + label dead-zone for every leaf.
         # Subsequent labeled waypoints add their own label zones to this bitmap as
@@ -85,13 +90,13 @@ class LaneTrackStrategy:
                     wp_a_x,
                 )
 
-            wp_a = self._make_waypoint(
+            wp_a = make_waypoint(
                 wp_id=f"wp:{link.source_id}:{link.target_id}:a",
                 x=wp_a_x,
                 y=row_lane_y,
                 link=link,
             )
-            wp_b = self._make_waypoint(
+            wp_b = make_waypoint(
                 wp_id=f"wp:{link.source_id}:{link.target_id}:b",
                 x=tgt_cx,
                 y=row_lane_y,
@@ -101,7 +106,7 @@ class LaneTrackStrategy:
             tree.root.children.append(wp_b)
 
             # Pick label-host: deterministic choice — wp_a (segments are equal length).
-            self._migrate_label_to_waypoint(wp_a, link)
+            migrate_label_to_waypoint(wp_a, link)
 
             # Mark wp_a's own label zone as obstacle so subsequent labels don't collide.
             # _make_waypoint always sets geometry, so this assertion always holds.
@@ -114,9 +119,9 @@ class LaneTrackStrategy:
                 label_height=label_band,
             )
 
-            new_links.append(self._segment(src.id, wp_a.id, link))
-            new_links.append(self._segment(wp_a.id, wp_b.id, link))
-            new_links.append(self._segment(wp_b.id, tgt.id, link))
+            new_links.append(segment(src.id, wp_a.id, link))
+            new_links.append(segment(wp_a.id, wp_b.id, link))
+            new_links.append(segment(wp_b.id, tgt.id, link))
 
         tree.links = new_links
         return layout
@@ -176,31 +181,7 @@ class LaneTrackStrategy:
         icon_size = layout.icon_size
         band = label_band_px if label_band_px is not None else icon_size * 2
         cs = cell_size if cell_size is not None else max(2, icon_size // 8)
-
-        bm = ObstacleBitmap(
-            canvas_w=int(layout.canvas.width),
-            canvas_h=int(layout.canvas.height),
-            cell_size=cs,
-        )
-        for node in _walk(layout.tree.root):
-            # only mark nodes that have geometry AND are leaves (no children)
-            if node.geometry is None or node.children:
-                continue
-            # Skip waypoint nodes — they're not "physical" hosts and don't have
-            # labels to protect at bitmap build time. (Waypoints get added later
-            # by route().)
-            if node.node_type == NodeType.WAYPOINT:
-                continue
-            g = node.geometry
-            bm.mark_obstacle(g)
-            bm.mark_label_zone(
-                icon_x=g.x,
-                icon_y=g.y,
-                icon_w=g.width,
-                icon_h=g.height,
-                label_height=band,
-            )
-        return bm
+        return build_obstacle_bitmap(layout, cell_size=cs, label_band_px=band)
 
     @staticmethod
     def _nearest_row_lane_y(grid: LaneGrid, src_y: int, tgt_y: int) -> int:
@@ -208,49 +189,3 @@ class LaneTrackStrategy:
         if not grid.rows:
             return midpoint
         return min((seg.y for seg in grid.rows), key=lambda y: abs(y - midpoint))
-
-    @staticmethod
-    def _make_waypoint(*, wp_id: str, x: int, y: int, link: TopologyLink) -> HierarchyNode:
-        return HierarchyNode(
-            id=wp_id,
-            label="",
-            node_type=NodeType.WAYPOINT,
-            geometry=Geometry(x=x - 12, y=y - 12, width=24, height=24),
-            metadata=NodeMetadata(
-                kind="waypoint",
-                applied_rules=["edge_router"],
-                extra={
-                    "original_link": f"{link.source_id}->{link.target_id}",
-                    "hosts_label": "false",
-                },
-            ),
-        )
-
-    @staticmethod
-    def _migrate_label_to_waypoint(wp: HierarchyNode, link: TopologyLink) -> None:
-        wp.metadata.extra["hosts_label"] = "true"
-        if link.label_override:
-            wp.metadata.extra["label_text"] = link.label_override
-        if link.in_metric is not None:
-            wp.metadata.host_metrics["in"] = link.in_metric
-        if link.out_metric is not None:
-            wp.metadata.host_metrics["out"] = link.out_metric
-
-    @staticmethod
-    def _segment(src: str, tgt: str, parent: TopologyLink) -> TopologyLink:
-        return TopologyLink(
-            source_id=src,
-            target_id=tgt,
-            lca_node_id=parent.lca_node_id,
-            in_metric=None,
-            out_metric=None,
-            label_placement=LabelPlacement.NONE,
-            label_override="",
-            applied_rules=[*parent.applied_rules, "edge_router"],
-        )
-
-
-def _walk(node: HierarchyNode) -> Iterator[HierarchyNode]:
-    yield node
-    for c in node.children:
-        yield from _walk(c)

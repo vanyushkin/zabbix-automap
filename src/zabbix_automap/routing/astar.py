@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import heapq
 import logging
-from collections.abc import Iterator
 from dataclasses import dataclass
 
 from zabbix_automap.contracts import (
@@ -23,12 +22,22 @@ from zabbix_automap.contracts import (
     HierarchyNode,
     LabelPlacement,
     LayoutResult,
-    NodeMetadata,
-    NodeType,
     TopologyLink,
 )
 from zabbix_automap.routing._bitmap import ObstacleBitmap
+from zabbix_automap.routing._cache import (
+    compute_routing_hash,
+    load_polylines,
+    save_polylines,
+)
 from zabbix_automap.routing._grid import GridCoord, is_bend, neighbors_4
+from zabbix_automap.routing._waypoint import (
+    build_obstacle_bitmap,
+    make_waypoint,
+    migrate_label_to_waypoint,
+    segment,
+    walk_nodes,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -45,19 +54,13 @@ class AStarRoutingStrategy:
     name: str = "astar"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
+        """Route every labeled link as an A* orthogonal polyline; inserts waypoints."""
         if not layout.tree.links:
             return layout
 
         if not self.use_cache:
             polylines = self._compute_polylines(layout)
             return self._materialize_polylines(layout, polylines)
-
-        # cache path
-        from zabbix_automap.routing._cache import (
-            compute_routing_hash,
-            load_polylines,
-            save_polylines,
-        )
 
         h = compute_routing_hash(layout, strategy=self)
         cached = load_polylines(h)
@@ -73,7 +76,7 @@ class AStarRoutingStrategy:
     ) -> dict[str, list[tuple[int, int]]]:
         """Phase A: run A* per link; return {link_key: polyline_cells}."""
         bitmap = self._build_obstacle_bitmap(layout)
-        nodes_by_id = {n.id: n for n in _walk_astar(layout.tree.root)}
+        nodes_by_id = {n.id: n for n in walk_nodes(layout.tree.root)}
 
         # Greedy: longer Manhattan-distance links first
         def _link_dist(link: TopologyLink) -> int:
@@ -161,7 +164,7 @@ class AStarRoutingStrategy:
                 cx, cy = polyline[idx]
                 wp_x = cx * cs + cs // 2
                 wp_y = cy * cs + cs // 2
-                wp = self._make_waypoint(
+                wp = make_waypoint(
                     wp_id=f"wp:astar:{link.source_id}:{link.target_id}:{i}",
                     x=wp_x,
                     y=wp_y,
@@ -171,12 +174,12 @@ class AStarRoutingStrategy:
                 layout.tree.root.children.append(wp)
 
             # First waypoint hosts the label (matches LaneTrack convention)
-            self._migrate_label_to_waypoint(wps[0], link)
+            migrate_label_to_waypoint(wps[0], link)
 
             # Build the chain: src → wp[0] → wp[1] → ... → tgt
             chain = [link.source_id, *(w.id for w in wps), link.target_id]
             for s_id, t_id in zip(chain, chain[1:], strict=False):
-                new_links.append(self._segment(s_id, t_id, link))
+                new_links.append(segment(s_id, t_id, link))
 
         layout.tree.links = new_links
         return layout
@@ -187,36 +190,11 @@ class AStarRoutingStrategy:
         *,
         label_band_px: int | None = None,
     ) -> ObstacleBitmap:
-        """Rasterise leaf icons + label dead-zones into an ObstacleBitmap.
-
-        Mirrors LaneTrackStrategy._build_obstacle_bitmap. The label band
-        defaults to ``icon_size * 2`` heuristic; per-scope tuning is a
-        future task.
-        """
+        """Rasterise leaf icons + label dead-zones into an ObstacleBitmap."""
         icon_size = layout.icon_size
         band = label_band_px if label_band_px is not None else icon_size * 2
         cell_size = max(2, icon_size // self.cell_size_ratio)
-
-        bm = ObstacleBitmap(
-            canvas_w=int(layout.canvas.width),
-            canvas_h=int(layout.canvas.height),
-            cell_size=cell_size,
-        )
-        for node in _walk_astar(layout.tree.root):
-            if node.geometry is None or node.children:
-                continue
-            if node.node_type == NodeType.WAYPOINT:
-                continue
-            g = node.geometry
-            bm.mark_obstacle(g)
-            bm.mark_label_zone(
-                icon_x=g.x,
-                icon_y=g.y,
-                icon_w=g.width,
-                icon_h=g.height,
-                label_height=band,
-            )
-        return bm
+        return build_obstacle_bitmap(layout, cell_size=cell_size, label_band_px=band)
 
     def _astar_path(
         self,
@@ -284,46 +262,6 @@ class AStarRoutingStrategy:
 
         return None
 
-    @staticmethod
-    def _make_waypoint(*, wp_id: str, x: int, y: int, link: TopologyLink) -> HierarchyNode:
-        return HierarchyNode(
-            id=wp_id,
-            label="",
-            node_type=NodeType.WAYPOINT,
-            geometry=Geometry(x=x - 12, y=y - 12, width=24, height=24),
-            metadata=NodeMetadata(
-                kind="waypoint",
-                applied_rules=["edge_router"],
-                extra={
-                    "original_link": f"{link.source_id}->{link.target_id}",
-                    "hosts_label": "false",
-                },
-            ),
-        )
-
-    @staticmethod
-    def _migrate_label_to_waypoint(wp: HierarchyNode, link: TopologyLink) -> None:
-        wp.metadata.extra["hosts_label"] = "true"
-        if link.label_override:
-            wp.metadata.extra["label_text"] = link.label_override
-        if link.in_metric is not None:
-            wp.metadata.host_metrics["in"] = link.in_metric
-        if link.out_metric is not None:
-            wp.metadata.host_metrics["out"] = link.out_metric
-
-    @staticmethod
-    def _segment(src: str, tgt: str, parent: TopologyLink) -> TopologyLink:
-        return TopologyLink(
-            source_id=src,
-            target_id=tgt,
-            lca_node_id=parent.lca_node_id,
-            in_metric=None,
-            out_metric=None,
-            label_placement=LabelPlacement.NONE,
-            label_override="",
-            applied_rules=[*parent.applied_rules, "edge_router"],
-        )
-
 
 def _icon_edge_cell(g: Geometry, other_cx: int, other_cy: int, cs: int) -> tuple[int, int]:
     """Return the cell at the icon boundary facing ``(other_cx, other_cy)``.
@@ -349,12 +287,6 @@ def _icon_edge_cell(g: Geometry, other_cx: int, other_cy: int, cs: int) -> tuple
     if dy >= 0:
         return icon_cx, (g.y + g.height) // cs
     return icon_cx, max(0, g.y // cs - 1)
-
-
-def _walk_astar(node: HierarchyNode) -> Iterator[HierarchyNode]:
-    yield node
-    for c in node.children:
-        yield from _walk_astar(c)
 
 
 def _link_key(link: TopologyLink) -> str:

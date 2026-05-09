@@ -30,5 +30,6 @@ def test_lane_grid_holds_three_lane_groups() -> None:
 
 def test_lane_grid_is_frozen() -> None:
     grid = LaneGrid(rows=(), cols=(), outer=())
+    new_seg = LaneSegment(axis="horizontal", x=0, y=0, length=1, container_id="c")
     with pytest.raises(AttributeError):
-        grid.rows = (LaneSegment(axis="horizontal", x=0, y=0, length=1, container_id="c"),)  # type: ignore[misc]
+        grid.rows = (new_seg,)  # type: ignore[misc]
