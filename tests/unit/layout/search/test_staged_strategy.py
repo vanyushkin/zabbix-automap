@@ -171,6 +171,74 @@ def test_staged_never_proposes_dense_lane_track_pair() -> None:
             )
 
 
+def test_staged_plateau_disabled_when_zero() -> None:
+    """plateau_iterations=0 disables plateau detection in Staged."""
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[
+            HierarchyNode(
+                id=f"h{i}", label=f"h{i}", node_type=NodeType.HOST, metadata=NodeMetadata()
+            )
+            for i in range(4)
+        ],
+        metadata=NodeMetadata(),
+    )
+    tree = TopologyTree(root=root, links=[])
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(
+        weights=ScoreWeights(), canvas=canvas, growth_reference="iteration_baseline"
+    )
+
+    result = StagedSearchStrategy().search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=SearchBudget(max_iterations=8, plateau_iterations=0, early_exit_score=0.0),
+    )
+    assert result.stopped_reason != "plateau"
+
+
+def test_staged_plateau_enabled_when_positive() -> None:
+    """plateau_iterations=2 enables plateau detection in Staged.
+
+    With a small flat tree (4 hosts) and plateau_iterations=2, after the
+    second non-improving candidate the search exits with stopped_reason="plateau"
+    (assuming the early-exit threshold doesn't fire first; we set early_exit_score=0.0
+    so it doesn't).
+    """
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[
+            HierarchyNode(
+                id=f"h{i}", label=f"h{i}", node_type=NodeType.HOST, metadata=NodeMetadata()
+            )
+            for i in range(4)
+        ],
+        metadata=NodeMetadata(),
+    )
+    tree = TopologyTree(root=root, links=[])
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(
+        weights=ScoreWeights(), canvas=canvas, growth_reference="iteration_baseline"
+    )
+
+    result = StagedSearchStrategy().search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=SearchBudget(max_iterations=20, plateau_iterations=2, early_exit_score=0.0),
+    )
+    assert result.stopped_reason == "plateau"
+
+
 def test_staged_raises_on_none_budget() -> None:
     """Staged.search(budget=None) must raise ValueError."""
     import pytest
