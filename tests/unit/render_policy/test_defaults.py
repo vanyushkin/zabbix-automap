@@ -27,6 +27,14 @@ def test_default_icons_role_mapping() -> None:
     assert cfg.icons.fallback == "Server"
 
 
+def test_default_icons_role_mapping_includes_v1_7_role_icons() -> None:
+    """Proxy / RDP / Bastion roles route to their custom Automap_* assets."""
+    cfg = default_render_policy()
+    assert cfg.icons.by_role["proxy"] == "Automap_Proxy"
+    assert cfg.icons.by_role["rdp"] == "Automap_RDP"
+    assert cfg.icons.by_role["bastion"] == "Automap_Bastion"
+
+
 def test_default_element_rules_present() -> None:
     cfg = default_render_policy()
     rule_names = {r.name for r in cfg.element_rules}

@@ -96,6 +96,9 @@ def _default_icons() -> IconConfig:
             "hypervisor": "Server",
             "vm": "Server",
             "server": "Server",
+            "proxy": "Automap_Proxy",
+            "rdp": "Automap_RDP",
+            "bastion": "Automap_Bastion",
         },
         by_node_type={
             NodeType.INTERNET: "Cloud",
