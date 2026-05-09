@@ -19,10 +19,17 @@ StoppedReason = Literal[
 
 @dataclass(frozen=True)
 class SearchBudget:
-    """Stopping conditions for a layout search (iterations, plateau, wall clock)."""
+    """Stopping conditions for a layout search (iterations, plateau, wall clock).
+
+    ``early_exit_score`` semantics: a strategy exits early when any
+    candidate scores ``<= early_exit_score``. Lower scores are better
+    (the scorer sums weighted penalties; 0.0 is the unreachable perfect
+    layout). The default ``0.0`` therefore disables early-exit in
+    practice — pass a finite positive value to enable.
+    """
 
     max_iterations: int = 16
-    early_exit_score: float = float("inf")
+    early_exit_score: float = 0.0
     plateau_iterations: int = 5
     wall_clock_seconds: float | None = None
 
