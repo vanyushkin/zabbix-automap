@@ -32,6 +32,12 @@ from zabbix_automap.contracts.scoring import (
     ScoreWeights,
     ScoringGeometry,
 )
+from zabbix_automap.contracts.search import (
+    IterationCandidate,
+    SearchBudget,
+    SearchResult,
+    StoppedReason,
+)
 from zabbix_automap.contracts.topology import (
     HierarchyNode,
     ItemRef,
@@ -85,4 +91,9 @@ __all__ = [
     "ScoringGeometry",
     "ScoreWeights",
     "Metrics",
+    # search
+    "SearchBudget",
+    "IterationCandidate",
+    "SearchResult",
+    "StoppedReason",
 ]
