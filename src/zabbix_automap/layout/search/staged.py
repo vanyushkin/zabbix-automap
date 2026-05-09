@@ -24,7 +24,7 @@ from zabbix_automap.contracts import (
     StoppedReason,
     TopologyTree,
 )
-from zabbix_automap.contracts.scoring import CanvasTarget, ScoringGeometry
+from zabbix_automap.contracts.scoring import CanvasTarget
 from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
 from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
@@ -165,14 +165,12 @@ class StagedSearchStrategy:
         col_candidates = sorted({max(1, target_cols + delta) for delta in (-2, -1, 0, 1, 2)})
         canvas_strategy = _scope_canvas_strategy(ctx.scope)
         produced: list[IterationCandidate] = []
-        # Anchor candidate: matches NoSearchStrategy's per-scope choice. Evaluating
-        # this first sets the search self-baseline to the historical layout so
-        # subsequent candidates' canvas_growth_ratio is measured against a sane
-        # reference (not the first arbitrary corner of the parameter grid). On
-        # large fixtures (e.g. visual_topology_lane.yaml) the first
-        # (target_cols-2, dense) corner produces a degenerate skinny canvas,
-        # making every wider alternative blow past the canvas hard cap and
-        # collapsing the search to that corner.
+        # Anchor candidate: matches NoSearchStrategy's per-scope choice.
+        # Kept first so the score history begins at a known-reasonable
+        # historical layout — useful when reading iteration logs and as a
+        # safety net if every other corner of the parameter grid happens
+        # to score poorly. (Canvas-growth comparison is target-anchored
+        # since F-10, so the anchor no longer doubles as a self-baseline.)
         anchor_params = _LayoutParams(
             max_columns=_anchor_max_columns(ctx.scope, n_root),
             lane_strategy=_anchor_lane_strategy(ctx.scope),
@@ -256,7 +254,6 @@ class _SearchContext:
     budget: SearchBudget
     start_time: float
     history: list[IterationCandidate] = field(default_factory=list)
-    baseline: ScoringGeometry | None = None
     stop: _StopState = field(default_factory=_StopState)
     best_score: float = math.inf
     use_cache: bool = True
@@ -278,9 +275,7 @@ class _SearchContext:
         router = _make_router(routing_name, use_cache=self.use_cache)
         result = router.route(result)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
-        if self.baseline is None:
-            self.baseline = sg
-        score, metrics = self.scorer.score(sg, baseline=self.baseline)
+        score, metrics = self.scorer.score(sg)
         cand = IterationCandidate(
             layout=result,
             layout_params=params.as_tuple(),

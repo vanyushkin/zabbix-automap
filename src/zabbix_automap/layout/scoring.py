@@ -28,17 +28,21 @@ class GeometryScorer:
     def score(
         self,
         sg: ScoringGeometry,
-        baseline: ScoringGeometry,
     ) -> tuple[float, Metrics]:
-        # `baseline` is the very first ScoringGeometry the search produced
-        # for this map. Subsequent candidates' canvas growth is measured
-        # relative to it.
+        # ``canvas_growth_ratio`` is anchored to the *target* canvas area
+        # (``self.canvas.width * self.canvas.height``), not to a per-search
+        # self-baseline. Anchoring to a first-iteration baseline made wide
+        # initial layouts set the reference, with the result that every
+        # subsequent (smaller) candidate registered as "shrinkage" — search
+        # then had no compactness pressure. Target-anchored growth makes
+        # excessive horizontal stretching immediately expensive (F-10).
         crossings = _count_crossings(sg.polylines)
         overlap = _label_overlap(sg.label_rects, sg.polylines)
         target = self.canvas.aspect_ratio
         ratio = sg.aspect
         deviation = max(0.0, abs(ratio - target) - self.canvas.aspect_tolerance)
-        growth = sg.area / max(1, baseline.area)
+        target_area = max(1, self.canvas.width * self.canvas.height)
+        growth = sg.area / target_area
         over_cap = (growth - 1.0) > self.weights.canvas_hard_cap
         if over_cap:
             metrics = Metrics(

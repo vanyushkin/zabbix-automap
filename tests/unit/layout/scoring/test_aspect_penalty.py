@@ -12,16 +12,6 @@ from zabbix_automap.contracts.scoring import (
 from zabbix_automap.layout.scoring import GeometryScorer
 
 
-def _baseline(w: int, h: int) -> ScoringGeometry:
-    return ScoringGeometry(
-        icon_rects=(),
-        label_rects=(),
-        polylines=(),
-        canvas_width=w,
-        canvas_height=h,
-    )
-
-
 @pytest.mark.parametrize(
     "canvas_w, canvas_h, expected_deviation, expected_score",
     [
@@ -29,10 +19,10 @@ def _baseline(w: int, h: int) -> ScoringGeometry:
         (1500, 1000, 0.0, 0.0),  # 1.5 — inside band
         (1778, 1000, 0.0, 0.0),  # 1.778 — exact target
         (2000, 1000, 0.0, 0.0),  # 2.0 — inside band
-        (2500, 1000, 0.422, 844.0),  # 2.5 — 0.422 dev × 2000
-        (3500, 1000, 1.422, 2844.0),  # 3.5 — far stretched
-        (5000, 1000, 2.922, 5844.0),  # 5.0 — extreme
-        (500, 1000, 0.978, 1956.0),  # 0.5 — vertical, also penalised
+        (2500, 1000, 0.422, 1688.0),  # 2.5 — 0.422 dev × 4000
+        (3500, 1000, 1.422, 5688.0),  # 3.5 — far stretched
+        (5000, 1000, 2.922, 11688.0),  # 5.0 — extreme
+        (500, 1000, 0.978, 3912.0),  # 0.5 — vertical, also penalised
     ],
 )
 def test_aspect_penalty_table(
@@ -45,7 +35,7 @@ def test_aspect_penalty_table(
     weights = ScoreWeights(
         crossings=0.0,
         label_overlap=0.0,
-        aspect_penalty=2000.0,
+        aspect_penalty=4000.0,
         canvas_growth=0.0,
         canvas_growth_budget=10.0,
         canvas_hard_cap=10.0,  # disable canvas penalty
@@ -58,6 +48,6 @@ def test_aspect_penalty_table(
         canvas_height=canvas_h,
     )
     scorer = GeometryScorer(weights=weights, canvas=canvas)
-    score, metrics = scorer.score(sg, baseline=_baseline(canvas_w, canvas_h))
+    score, metrics = scorer.score(sg)
     assert metrics.aspect_deviation == pytest.approx(expected_deviation, abs=0.005)
     assert score == pytest.approx(expected_score, abs=10.0)

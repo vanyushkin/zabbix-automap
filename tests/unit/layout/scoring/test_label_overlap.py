@@ -21,16 +21,6 @@ def _scorer() -> GeometryScorer:
     )
 
 
-def _empty_baseline() -> ScoringGeometry:
-    return ScoringGeometry(
-        icon_rects=(),
-        label_rects=(),
-        polylines=(),
-        canvas_width=1000,
-        canvas_height=1000,
-    )
-
-
 def test_host_label_x_link_polyline() -> None:
     """A link polyline running through a host_label rect counts as overlap."""
     label = LabelBox(
@@ -45,7 +35,7 @@ def test_host_label_x_link_polyline() -> None:
         canvas_width=1000,
         canvas_height=1000,
     )
-    _, metrics = _scorer().score(sg, baseline=_empty_baseline())
+    _, metrics = _scorer().score(sg)
     assert metrics.label_overlap_px > 0
 
 
@@ -60,7 +50,7 @@ def test_link_label_x_link_label() -> None:
         canvas_width=1000,
         canvas_height=1000,
     )
-    _, metrics = _scorer().score(sg, baseline=_empty_baseline())
+    _, metrics = _scorer().score(sg)
     assert metrics.label_overlap_px == 30 * 20  # 30 px wide overlap, 20 tall
 
 
@@ -75,7 +65,7 @@ def test_host_label_x_host_label() -> None:
         canvas_width=1000,
         canvas_height=1000,
     )
-    _, metrics = _scorer().score(sg, baseline=_empty_baseline())
+    _, metrics = _scorer().score(sg)
     assert metrics.label_overlap_px == 10 * 15  # 10 wide, 15 tall
 
 
@@ -88,5 +78,5 @@ def test_icon_x_icon_not_counted() -> None:
         canvas_width=1000,
         canvas_height=1000,
     )
-    _, metrics = _scorer().score(sg, baseline=_empty_baseline())
+    _, metrics = _scorer().score(sg)
     assert metrics.label_overlap_px == 0

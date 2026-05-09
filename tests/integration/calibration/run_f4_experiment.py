@@ -205,7 +205,7 @@ class _F4OuterMultiplierStrategy:
         result = layout.compute(tree, capabilities=capabilities)
         result = router.route(result)
         sg = ScoringGeometryBuilder(capabilities).build(result)
-        score, metrics = scorer.score(sg, baseline=sg)
+        score, metrics = scorer.score(sg)
         candidate = IterationCandidate(
             layout=result,
             layout_params=(("strategy", self.name), ("outer_mult", str(self.multiplier))),
