@@ -22,7 +22,6 @@ import dataclasses
 import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field
-from dataclasses import replace as dc_replace
 from typing import Any, Literal
 
 from pydantic import BaseModel
@@ -49,8 +48,7 @@ from zabbix_automap.config.output import (
     VariantConfig,
 )
 from zabbix_automap.config.render_policy import RenderPolicyConfig
-from zabbix_automap.contracts import EnrichedHost, ItemRef, RenderedMap, SearchResult
-from zabbix_automap.contracts.enriched import ResolvedField
+from zabbix_automap.contracts import EnrichedHost, RenderedMap, SearchResult
 from zabbix_automap.contracts.render import RendererCapabilities
 from zabbix_automap.contracts.scoring import CanvasTarget, ScoreWeights
 from zabbix_automap.contracts.search import SearchBudget
@@ -91,15 +89,12 @@ from zabbix_automap.layout.search.base import LayoutSearchStrategy, Scope
 from zabbix_automap.layout.search.no_search import NoSearchStrategy
 from zabbix_automap.layout.search.smart import SmartSearchStrategy
 from zabbix_automap.layout.search.staged import StagedSearchStrategy
+from zabbix_automap.prefetch import apply_specs as apply_prefetch_specs
 from zabbix_automap.render_policy.policy import RenderPolicy
 from zabbix_automap.renderers import MapRenderer
 from zabbix_automap.renderers.zabbix_sysmap import RenderError, ZabbixSysmapRenderer
 from zabbix_automap.sources import MonitoringSource
 from zabbix_automap.sources.base import HostQuery
-from zabbix_automap.sources.host_traffic_items import resolve_host_traffic_item_keys
-from zabbix_automap.sources.router_lan_items import resolve_router_lan_item_keys
-from zabbix_automap.sources.vpn_traffic_items import resolve_vpn_traffic_item_keys
-from zabbix_automap.sources.wan_items import resolve_wan_item_keys
 from zabbix_automap.sources.zabbix import ZabbixMonitoringSource
 from zabbix_automap.topology.declarative import DeclarativeRule, DeclarativeRuleSpec
 from zabbix_automap.topology.engine import BuildReport, RuleEntry, TopologyEngine
@@ -113,10 +108,6 @@ logger = logging.getLogger(__name__)
 _KNOWN_SEMANTIC_FIELDS: frozenset[str] = frozenset(
     {"location", "city", "role", "segment", "clients", "networks"}
 )
-
-# Roles whose hosts receive LAN-interface item prefetch (vm, server, hypervisor).
-# Routers are excluded: they are handled by ``_prefetch_wan_items`` instead.
-_HOST_TRAFFIC_ROLES: frozenset[str] = frozenset({"vm", "server", "hypervisor"})
 
 # Exception types we treat as "expected, isolate per-map" failures during
 # the per-client / admin / unscoped render loop. Backend transport errors
@@ -312,10 +303,10 @@ class Pipeline:
             )
         return FieldResolver(sources=sources, multi=True)
 
-    def _maybe_resolver(self, cfg: EnrichmentConfig, field: str) -> FieldResolver | None:
-        if field not in cfg.resolvers:
+    def _maybe_resolver(self, cfg: EnrichmentConfig, field_name: str) -> FieldResolver | None:
+        if field_name not in cfg.resolvers:
             return None
-        return self._make_resolver(cfg.resolvers[field])
+        return self._make_resolver(cfg.resolvers[field_name])
 
     def _make_resolver(self, cfg: ResolverConfig) -> FieldResolver:
         return FieldResolver(
@@ -583,10 +574,7 @@ class Pipeline:
 
         raw = source.fetch_hosts(HostQuery())
         enriched = enricher.enrich(raw)
-        enriched = self._prefetch_wan_items(enriched, source)
-        enriched = self._prefetch_router_lan_items(enriched, source)
-        enriched = self._prefetch_host_traffic_items(enriched, source)
-        enriched = self._prefetch_vpn_traffic_items(enriched, source)
+        enriched = apply_prefetch_specs(enriched, source)
 
         rendered: list[RenderedMap] = []
         errors: list[str] = []
@@ -632,283 +620,6 @@ class Pipeline:
             errors=errors,
             search_history=search_history,
         )
-
-    @staticmethod
-    def _make_wan_resolved_field(
-        in_item_id: str,
-        out_item_id: str,
-        technical_name: str,
-        in_key: str,
-        out_key: str,
-        host_id: str,
-    ) -> ResolvedField[object]:
-        """Build a ``ResolvedField`` wrapping a ``(in_ref, out_ref)`` tuple."""
-        wan_refs: tuple[ItemRef, ItemRef] = (
-            ItemRef(item_id=in_item_id, technical_host=technical_name, key=in_key),
-            ItemRef(item_id=out_item_id, technical_host=technical_name, key=out_key),
-        )
-        return ResolvedField[object](
-            value=wan_refs,
-            source="zabbix.fetch_items",
-            confidence=1.0,
-            detail=f"prefetch for router {host_id}",
-        )
-
-    @staticmethod
-    def _prefetch_wan_items(
-        enriched: list[EnrichedHost],
-        source: MonitoringSource,
-    ) -> list[EnrichedHost]:
-        """Fetch WAN items for routers, returning a new list with extras populated.
-
-        Failures (network/auth) leave ``extras['wan_items']`` unset so
-        ``metric_stamping`` simply skips that link silently.
-        """
-        per_router_keys: dict[str, tuple[str, str]] = {}
-        all_keys: set[str] = set()
-        for h in enriched:
-            if h.role is None or h.role.value != "router":
-                continue
-            in_key, out_key = resolve_wan_item_keys(h)
-            per_router_keys[h.raw.host_id] = (in_key, out_key)
-            all_keys.update({in_key, out_key})
-        if not per_router_keys:
-            return enriched
-
-        try:
-            items_by_host = source.fetch_items(
-                host_ids=list(per_router_keys.keys()),
-                key_prefixes=sorted(all_keys),
-            )
-        except (APIRequestError, ProcessingError, OSError) as exc:
-            logger.warning("WAN item prefetch failed: %s", exc)
-            return enriched
-
-        new_enriched: list[EnrichedHost] = []
-        for h in enriched:
-            keys = per_router_keys.get(h.raw.host_id)
-            if keys is None:
-                new_enriched.append(h)
-                continue
-            in_key, out_key = keys
-            host_items = items_by_host.get(h.raw.host_id, [])
-            in_item = next((i for i in host_items if i.key == in_key), None)
-            out_item = next((i for i in host_items if i.key == out_key), None)
-            if in_item is None or out_item is None:
-                new_enriched.append(h)
-                continue
-            wan_field = Pipeline._make_wan_resolved_field(
-                in_item_id=in_item.item_id,
-                out_item_id=out_item.item_id,
-                technical_name=h.raw.technical_name,
-                in_key=in_key,
-                out_key=out_key,
-                host_id=h.raw.host_id,
-            )
-            new_extras: dict[str, ResolvedField[object]] = dict(h.extras)
-            new_extras["wan_items"] = wan_field
-            new_enriched.append(dc_replace(h, extras=new_extras))
-        return new_enriched
-
-    @staticmethod
-    def _prefetch_router_lan_items(
-        enriched: list[EnrichedHost],
-        source: MonitoringSource,
-    ) -> list[EnrichedHost]:
-        """Fetch LAN-side in/out items for routers, populate extras.
-
-        Symmetric to ``_prefetch_wan_items``: WAN items (eth0 / wan_if) cover
-        router→Internet:wan throughput; LAN items (eth1 / lan_if) cover
-        router→localnet throughput so each link shows the bytes that actually
-        ride it. Failures (auth, network) leave the extras unset and the
-        downstream ``metric_stamping`` rule silently skips those routers.
-        """
-        per_router_keys: dict[str, tuple[str, str]] = {}
-        all_keys: set[str] = set()
-        for h in enriched:
-            if h.role is None or h.role.value != "router":
-                continue
-            in_key, out_key = resolve_router_lan_item_keys(h)
-            per_router_keys[h.raw.host_id] = (in_key, out_key)
-            all_keys.update({in_key, out_key})
-        if not per_router_keys:
-            return enriched
-
-        try:
-            items_by_host = source.fetch_items(
-                host_ids=list(per_router_keys.keys()),
-                key_prefixes=sorted(all_keys),
-            )
-        except (APIRequestError, ProcessingError, OSError) as exc:
-            logger.warning("router LAN item prefetch failed: %s", exc)
-            return enriched
-
-        new_enriched: list[EnrichedHost] = []
-        for h in enriched:
-            keys = per_router_keys.get(h.raw.host_id)
-            if keys is None:
-                new_enriched.append(h)
-                continue
-            in_key, out_key = keys
-            host_items = items_by_host.get(h.raw.host_id, [])
-            in_item = next((i for i in host_items if i.key == in_key), None)
-            out_item = next((i for i in host_items if i.key == out_key), None)
-            if in_item is None or out_item is None:
-                new_enriched.append(h)
-                continue
-            in_ref = ItemRef(
-                item_id=in_item.item_id,
-                technical_host=h.raw.technical_name,
-                key=in_key,
-            )
-            out_ref = ItemRef(
-                item_id=out_item.item_id,
-                technical_host=h.raw.technical_name,
-                key=out_key,
-            )
-            rf: ResolvedField[object] = ResolvedField[object](
-                value=(in_ref, out_ref),
-                source="zabbix.fetch_items",
-                confidence=1.0,
-                detail=f"router lan prefetch for {h.raw.host_id}",
-            )
-            new_extras: dict[str, ResolvedField[object]] = dict(h.extras)
-            new_extras["router_lan_items"] = rf
-            new_enriched.append(dc_replace(h, extras=new_extras))
-        return new_enriched
-
-    @staticmethod
-    def _prefetch_host_traffic_items(
-        enriched: list[EnrichedHost],
-        source: MonitoringSource,
-    ) -> list[EnrichedHost]:
-        """Fetch eth0 in/out items for non-router hosts, populate extras.
-
-        Mirrors ``_prefetch_wan_items`` but targets vm/server/hypervisor roles
-        (the producers of NODE-placement one-hop links). Failures (auth,
-        network) leave the extras unset and downstream stamping silently skips
-        those hosts — same pattern as ``wan_items``.
-        """
-        per_host_keys: dict[str, tuple[str, str]] = {}
-        all_keys: set[str] = set()
-        for h in enriched:
-            if h.role is None or h.role.value not in _HOST_TRAFFIC_ROLES:
-                continue
-            in_key, out_key = resolve_host_traffic_item_keys(h)
-            per_host_keys[h.raw.host_id] = (in_key, out_key)
-            all_keys.update({in_key, out_key})
-        if not per_host_keys:
-            return enriched
-
-        try:
-            items_by_host = source.fetch_items(
-                host_ids=list(per_host_keys.keys()),
-                key_prefixes=sorted(all_keys),
-            )
-        except (APIRequestError, ProcessingError, OSError) as exc:
-            logger.warning("host traffic item prefetch failed: %s", exc)
-            return enriched
-
-        new_enriched: list[EnrichedHost] = []
-        for h in enriched:
-            keys = per_host_keys.get(h.raw.host_id)
-            if keys is None:
-                new_enriched.append(h)
-                continue
-            in_key, out_key = keys
-            host_items = items_by_host.get(h.raw.host_id, [])
-            in_item = next((i for i in host_items if i.key == in_key), None)
-            out_item = next((i for i in host_items if i.key == out_key), None)
-            if in_item is None or out_item is None:
-                new_enriched.append(h)
-                continue
-            in_ref = ItemRef(
-                item_id=in_item.item_id,
-                technical_host=h.raw.technical_name,
-                key=in_key,
-            )
-            out_ref = ItemRef(
-                item_id=out_item.item_id,
-                technical_host=h.raw.technical_name,
-                key=out_key,
-            )
-            rf: ResolvedField[object] = ResolvedField[object](
-                value=(in_ref, out_ref),
-                source="zabbix.fetch_items",
-                confidence=1.0,
-                detail=f"host traffic prefetch for {h.raw.host_id}",
-            )
-            new_extras: dict[str, ResolvedField[object]] = dict(h.extras)
-            new_extras["host_traffic_items"] = rf
-            new_enriched.append(dc_replace(h, extras=new_extras))
-        return new_enriched
-
-    @staticmethod
-    def _prefetch_vpn_traffic_items(
-        enriched: list[EnrichedHost],
-        source: MonitoringSource,
-    ) -> list[EnrichedHost]:
-        """Fetch tun0 in/out items for VPN-tagged servers, populate extras.
-
-        Mirrors ``_prefetch_host_traffic_items`` but targets only hosts
-        carrying the ``automap.vpn_localnet`` tag (set by
-        ``ServerGroupFactory`` when ``primitive.vpn_localnet`` is declared).
-        Failures (auth, network) leave the extras unset and downstream
-        stamping silently skips those hosts.
-        """
-        per_host_keys: dict[str, tuple[str, str]] = {}
-        all_keys: set[str] = set()
-        for h in enriched:
-            if "automap.vpn_localnet" not in h.raw.tags:
-                continue
-            in_key, out_key = resolve_vpn_traffic_item_keys(h)
-            per_host_keys[h.raw.host_id] = (in_key, out_key)
-            all_keys.update({in_key, out_key})
-        if not per_host_keys:
-            return enriched
-
-        try:
-            items_by_host = source.fetch_items(
-                host_ids=list(per_host_keys.keys()),
-                key_prefixes=sorted(all_keys),
-            )
-        except (APIRequestError, ProcessingError, OSError) as exc:
-            logger.warning("VPN traffic item prefetch failed: %s", exc)
-            return enriched
-
-        new_enriched: list[EnrichedHost] = []
-        for h in enriched:
-            keys = per_host_keys.get(h.raw.host_id)
-            if keys is None:
-                new_enriched.append(h)
-                continue
-            in_key, out_key = keys
-            host_items = items_by_host.get(h.raw.host_id, [])
-            in_item = next((i for i in host_items if i.key == in_key), None)
-            out_item = next((i for i in host_items if i.key == out_key), None)
-            if in_item is None or out_item is None:
-                new_enriched.append(h)
-                continue
-            in_ref = ItemRef(
-                item_id=in_item.item_id,
-                technical_host=h.raw.technical_name,
-                key=in_key,
-            )
-            out_ref = ItemRef(
-                item_id=out_item.item_id,
-                technical_host=h.raw.technical_name,
-                key=out_key,
-            )
-            rf: ResolvedField[object] = ResolvedField[object](
-                value=(in_ref, out_ref),
-                source="zabbix.fetch_items",
-                confidence=1.0,
-                detail=f"vpn traffic prefetch for {h.raw.host_id}",
-            )
-            new_extras: dict[str, ResolvedField[object]] = dict(h.extras)
-            new_extras["vpn_traffic_items"] = rf
-            new_enriched.append(dc_replace(h, extras=new_extras))
-        return new_enriched
 
     def _safe_render(
         self,

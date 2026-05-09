@@ -59,12 +59,12 @@ def test_map_missing_config_file_exits_nonzero() -> None:
     assert result.exit_code != 0
 
 
-def test_generate_help_lists_seed_and_cleanup() -> None:
+def test_generate_help_lists_cleanup_and_tag_prefix() -> None:
     result = runner.invoke(app, ["generate", "--help"])
     assert result.exit_code == 0
     out = result.output.lower()
-    assert "seed" in out
     assert "cleanup" in out
+    assert "tag-prefix" in out
 
 
 # ── map command — uses new Pipeline ──────────────────────────────────────
