@@ -145,9 +145,12 @@ def test_skips_router_with_no_subnets() -> None:
     assert parent.id == "root/Russia/Moscow"
 
 
-def test_skips_when_subnet_has_multiple_parents() -> None:
+def test_moves_into_same_city_subnet_when_other_city_uses_same_cidr() -> None:
     """Two VMs in different cities both on 10.0.0.0/24 yield two distinct
-    subnet containers — router should NOT be moved (ambiguous target)."""
+    subnet containers — the router must be moved into ITS OWN city's
+    container, not the other city's. The cross-city candidate is filtered
+    out by the tenant-ancestor check that prevents
+    ``internet.clouds`` from later misattributing a third Internet cloud."""
     router = build_enriched(
         host_id="100",
         location="Russia",
@@ -181,7 +184,7 @@ def test_skips_when_subnet_has_multiple_parents() -> None:
 
     parent = ctx.parent_of("host:100")
     assert parent is not None
-    assert parent.id == "root/Russia/Moscow"
+    assert parent.id == "root/Russia/Moscow/vm/10.0.0.0%2F24"
 
 
 def test_skips_when_no_vms_on_subnet() -> None:

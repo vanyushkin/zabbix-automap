@@ -408,20 +408,24 @@ def test_link_uses_link_line_placement() -> None:
 
 def test_cross_city_same_cidr_links_only_to_local_router() -> None:
     """When two cities use the same /24, each subnet's localnet must only be
-    linked to its own city's router — not to the other city's router."""
+    linked to its own city's router — not to the other city's router.
+
+    Each router is multi-subnet so ``router.inner_placement`` keeps it at
+    city level — exercising ``router.subnet_references`` rather than the
+    inner-router path through ``localnet.placement``."""
     router_a = build_enriched(
         host_id="100",
         location="Russia",
         city="Moscow",
         role="router",
-        networks=["10.0.0.0/24"],
+        networks=["10.0.0.0/24", "10.99.0.0/24"],
     )
     router_b = build_enriched(
         host_id="200",
         location="Germany",
         city="Frankfurt",
         role="router",
-        networks=["10.0.0.0/24"],
+        networks=["10.0.0.0/24", "10.99.1.0/24"],
     )
     vm_a1 = build_enriched(
         host_id="1",

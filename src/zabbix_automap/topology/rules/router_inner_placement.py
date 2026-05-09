@@ -22,6 +22,7 @@ class RouterInnerPlacementParams(BaseModel):
     vm_role: str = "vm"
     only_when_single_subnet: bool = True
     only_when_single_hyp_container: bool = True
+    tenant_ancestor_kind: str = "city"
 
 
 class RouterInnerPlacementRule:
@@ -51,7 +52,14 @@ class RouterInnerPlacementRule:
                 continue
 
             subnet = networks[0]
-            target_parents = self._collect_vm_parents(ctx, subnet, cfg.vm_role)
+            router_node_id = f"host:{router.raw.host_id}"
+            router_node = ctx.get_node(router_node_id)
+            if router_node is None:
+                continue
+
+            target_parents = self._collect_vm_parents(
+                ctx, subnet, cfg.vm_role, router_node_id, cfg.tenant_ancestor_kind
+            )
 
             if cfg.only_when_single_hyp_container and len(target_parents) != 1:
                 continue
@@ -59,21 +67,31 @@ class RouterInnerPlacementRule:
                 continue
 
             target = next(iter(target_parents.values()))
-            router_node_id = f"host:{router.raw.host_id}"
-            router_node = ctx.get_node(router_node_id)
-            if router_node is None:
-                continue
 
             ctx.move_node(router_node_id, target.id)
 
     def _collect_vm_parents(
-        self, ctx: TopologyContext, subnet: str, vm_role: str
+        self,
+        ctx: TopologyContext,
+        subnet: str,
+        vm_role: str,
+        router_node_id: str,
+        tenant_ancestor_kind: str,
     ) -> dict[str, HierarchyNode]:
         """Return the unique parent containers of VMs whose only network is ``subnet``.
+
+        Cross-city safety: only VMs that share a tenant (city) ancestor with
+        the router are considered. Two cities can legitimately use the same
+        /24 — without this filter, the router from city A would be moved
+        into city B's subnet sub-container, which then poisons every
+        downstream rule that walks ``parent_of`` from the router (e.g.
+        ``internet.clouds`` would create a third Internet cloud in city B
+        labelled with city A's name).
 
         Keyed by node id — HierarchyNode is a non-frozen dataclass and therefore
         unhashable, so a dict is the simplest dedup container.
         """
+        router_ancestors = self._ancestors_with_kind(ctx, router_node_id, tenant_ancestor_kind)
         result: dict[str, HierarchyNode] = {}
         for vm in ctx.hosts:
             if vm.role is None or vm.role.value != vm_role:
@@ -82,6 +100,38 @@ class RouterInnerPlacementRule:
                 continue
             vm_node_id = f"host:{vm.raw.host_id}"
             parent = ctx.parent_of(vm_node_id)
-            if parent is not None and parent.id not in result:
+            if parent is None:
+                continue
+            if not self._shares_ancestor_set(
+                ctx, vm_node_id, router_ancestors, tenant_ancestor_kind
+            ):
+                continue
+            if parent.id not in result:
                 result[parent.id] = parent
         return result
+
+    @staticmethod
+    def _ancestors_with_kind(ctx: TopologyContext, node_id: str, ancestor_kind: str) -> set[str]:
+        found: set[str] = set()
+        parent = ctx.parent_of(node_id)
+        while parent is not None and parent.id != "root":
+            if parent.metadata.kind == ancestor_kind:
+                found.add(parent.id)
+            parent = ctx.parent_of(parent.id)
+        return found
+
+    @staticmethod
+    def _shares_ancestor_set(
+        ctx: TopologyContext,
+        node_id: str,
+        other_ancestors: set[str],
+        ancestor_kind: str,
+    ) -> bool:
+        """True iff ``node_id``'s ancestors (of ``ancestor_kind``) intersect
+        ``other_ancestors``. When neither side has any ancestor of that kind,
+        returns True so single-tenant deployments behave identically to the
+        pre-check shape."""
+        own = RouterInnerPlacementRule._ancestors_with_kind(ctx, node_id, ancestor_kind)
+        if not own and not other_ancestors:
+            return True
+        return bool(own & other_ancestors)
