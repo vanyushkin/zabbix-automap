@@ -126,3 +126,63 @@ def test_clean_test_data_records_image_delete_error() -> None:
     report = clean_test_data(z, image_name_prefix="Automap_")
     assert report.images_removed == 0
     assert report.errors and "image.delete failed" in report.errors[0]
+
+
+def test_clean_test_data_accepts_iterable_of_markers() -> None:
+    """Passing multiple markers wipes maps that match any of them — the
+    calibration sweep relies on this to clear maps from fixtures with
+    different ``automap_description_marker`` values."""
+    z = _fake_zapi(
+        maps=[
+            {"sysmapid": "10", "name": "a", "description": "[automap-managed-test] x"},
+            {"sysmapid": "11", "name": "b", "description": "[automap-managed-test-50] x"},
+            {"sysmapid": "12", "name": "c", "description": "[automap-managed-test-gap] x"},
+            {"sysmapid": "13", "name": "d", "description": "unrelated map"},
+        ],
+    )
+    report = clean_test_data(
+        z,
+        map_marker=[
+            "[automap-managed-test]",
+            "[automap-managed-test-50]",
+            "[automap-managed-test-gap]",
+        ],
+    )
+    z.map.delete.assert_called_once_with("10", "11", "12")
+    assert report.maps_removed == 3
+
+
+def test_clean_test_data_name_prefix_fallback_catches_orphan_maps() -> None:
+    """``map_name_prefix`` matches maps left without a description marker —
+    typically orphans from aborted runs that the renderer never finished
+    annotating."""
+    z = _fake_zapi(
+        maps=[
+            # Marker present — should match via marker.
+            {"sysmapid": "10", "name": "test-automap-x", "description": "[automap-managed-test]"},
+            # Empty description but matches name prefix — should match via fallback.
+            {"sysmapid": "11", "name": "test-automap-orphan", "description": ""},
+            # No marker, no name match — must NOT be deleted.
+            {"sysmapid": "12", "name": "production-map", "description": ""},
+        ],
+    )
+    report = clean_test_data(
+        z,
+        map_marker="[automap-managed-test]",
+        map_name_prefix="test-automap-",
+    )
+    z.map.delete.assert_called_once_with("10", "11")
+    assert report.maps_removed == 2
+
+
+def test_clean_test_data_name_prefix_default_off() -> None:
+    """Without an explicit ``map_name_prefix``, an unmarked map matching the
+    test name shape is preserved — defensive default for shared infra."""
+    z = _fake_zapi(
+        maps=[
+            {"sysmapid": "11", "name": "test-automap-orphan", "description": ""},
+        ],
+    )
+    report = clean_test_data(z, map_marker="[automap-managed-test]")
+    z.map.delete.assert_not_called()
+    assert report.maps_removed == 0

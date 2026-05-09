@@ -18,16 +18,48 @@ services:
 
   zabbix-server:
     image: zabbix/zabbix-server-mysql:ubuntu-7.2-latest
+    # Auto-restart on crash. The synthetic-metrics workload bursts a lot
+    # of history/trend writes; if a cache overflows the server exits and
+    # everything downstream (zabbix-web → DNS resolution from PHP) breaks
+    # silently. ``unless-stopped`` lets it self-heal instead of leaving
+    # the stack in a half-dead "web up, server gone" state.
+    restart: unless-stopped
     environment:
       DB_SERVER_HOST: mysql
       MYSQL_DATABASE: zabbix
       MYSQL_USER: zabbix
       MYSQL_PASSWORD: zabbix_password
+      # Enlarged caches for synthetic-metrics workloads. Defaults are
+      # tuned for a tiny demo install; this stack pushes hundreds of
+      # hosts × dozens of items × frequent metric updates from the
+      # generator's push job, which exhausts ``TrendCacheSize``
+      # within ~2 hours and crashes the server with
+      # ``out of memory (requested 72 bytes) please increase
+      # TrendCacheSize``. Cache values are conservative (single-digit
+      # multiples of the defaults) — fits easily on a dev laptop.
+      ZBX_CACHESIZE: 128M           # config cache (default 8M)
+      ZBX_HISTORYCACHESIZE: 64M     # history insert buffer (default 16M)
+      ZBX_HISTORYINDEXCACHESIZE: 32M  # default 4M
+      ZBX_TRENDCACHESIZE: 128M      # default 4M — root cause of the crash
+      ZBX_VALUECACHESIZE: 64M       # value cache (default 8M)
     depends_on:
       mysql:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "zabbix_server -R ha_status 2>/dev/null | grep -q 'active' || exit 1"]
+      # Verify the main zabbix_server process is alive. Catches the
+      # specific failure mode that motivated this file's hardening: when
+      # ``TrendCacheSize`` overflows, the main process exits with code
+      # 1 ("One child process died... Exiting") and the container goes
+      # away — which orphans zabbix-web and breaks Docker's name-based
+      # DNS resolution. ``pgrep`` returns non-zero only when the main
+      # process is gone, so the container is correctly marked unhealthy
+      # and Docker's restart policy can act. The previous
+      # ``zabbix_server -R ha_status`` check needed HA mode configured
+      # to ever return ``active`` — on a standalone server it always
+      # failed and the container was permanently flagged unhealthy,
+      # masking real crashes and blocking ``service_healthy`` dependents
+      # from starting.
+      test: ["CMD", "pgrep", "-x", "zabbix_server"]
       interval: 15s
       timeout: 5s
       retries: 10
@@ -35,6 +67,7 @@ services:
 
   zabbix-web:
     image: zabbix/zabbix-web-nginx-mysql:ubuntu-7.2-latest
+    restart: unless-stopped
     ports:
       - "8081:8080"
     environment:
@@ -47,8 +80,12 @@ services:
     depends_on:
       mysql:
         condition: service_healthy
+      # Wait for zabbix-server to be FULLY healthy (not just started).
+      # Otherwise PHP starts, caches a stale "no such host" DNS resolve
+      # response (PHP DNS cache), and even after zabbix-server comes up
+      # the web container keeps reporting the failed name resolution.
       zabbix-server:
-        condition: service_started
+        condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8080/api_jsonrpc.php"]
       interval: 15s

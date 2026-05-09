@@ -73,8 +73,13 @@ case "$SUBCMD" in
         LATEST_DIR="tests/integration/screenshots/latest"
         if [ -d "$LATEST_DIR" ] && ls "$LATEST_DIR"/*.png 2>/dev/null | head -1 > /dev/null; then
             echo ""
-            echo "==> Opening screenshots from $LATEST_DIR/"
-            open "$LATEST_DIR"/*.png 2>/dev/null || true
+            echo "==> Screenshots saved to $LATEST_DIR/"
+            # Auto-open is opt-in (set OPEN_SCREENSHOTS=1) — opening N PNGs in
+            # Preview steals focus from the user's IDE, which is disruptive
+            # during long calibration sweeps.
+            if [ "${OPEN_SCREENSHOTS:-0}" = "1" ]; then
+                open "$LATEST_DIR"/*.png 2>/dev/null || true
+            fi
         fi
         ;;
     clean-state)

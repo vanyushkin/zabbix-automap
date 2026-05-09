@@ -1,12 +1,12 @@
 {
   "visual_topology.yaml": {
-    "canvas_area": 22564512,
+    "canvas_area": 16215424,
     "crossing_count": 25,
     "overlap_pixel_area": 0
   },
   "visual_topology_astar.yaml": {
-    "canvas_area": 30279392,
-    "crossing_count": 27,
+    "canvas_area": 24145664,
+    "crossing_count": 11,
     "overlap_pixel_area": 0
   },
   "visual_topology_gap.yaml": {
@@ -14,9 +14,24 @@
     "crossing_count": 0,
     "overlap_pixel_area": 0
   },
+  "visual_topology_iterative.yaml": {
+    "canvas_area": 11735808,
+    "crossing_count": 13,
+    "overlap_pixel_area": 0
+  },
   "visual_topology_lane.yaml": {
-    "canvas_area": 12221040,
-    "crossing_count": 1,
+    "canvas_area": 25565280,
+    "crossing_count": 12,
+    "overlap_pixel_area": 0
+  },
+  "visual_topology_multivariant.yaml": {
+    "canvas_area": 35207424,
+    "crossing_count": 39,
+    "overlap_pixel_area": 0
+  },
+  "visual_topology_ultrawide.yaml": {
+    "canvas_area": 11735808,
+    "crossing_count": 13,
     "overlap_pixel_area": 0
   }
 }
