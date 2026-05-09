@@ -92,6 +92,9 @@ _ALL_FIXTURES = [
     pytest.param("visual_topology_lane.yaml", id="lane_track"),
     pytest.param("visual_topology_gap.yaml", id="gap_fill"),
     pytest.param("visual_topology_astar.yaml", id="astar"),
+    pytest.param("visual_topology_iterative.yaml", id="iterative"),
+    pytest.param("visual_topology_ultrawide.yaml", id="ultrawide"),
+    pytest.param("visual_topology_multivariant.yaml", id="multivariant"),
 ]
 
 
