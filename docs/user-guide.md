@@ -76,8 +76,11 @@ Behavior:
 4. `TopologyEngine` runs every rule in `topology.rules` in priority
    order, producing a `TopologyTree`.
 5. `AdaptiveLayoutAlgorithm` assigns geometry to every node.
-6. `RenderPolicy` decides icons, colors, and label templates.
-7. `ZabbixSysmapRenderer` upserts the maps via the Zabbix API.
+6. The selected `EdgeRouter` (`LaneTrack` / `GapFill` / `AStar`, picked
+   per scope) injects waypoints to bend links and place link labels
+   off-collision.
+7. `RenderPolicy` decides icons, colors, and label templates.
+8. `ZabbixSysmapRenderer` upserts the maps via the Zabbix API.
 
 Maps carry a `[automap-managed]` marker in their description so cleanup
 can safely remove only its own maps.
@@ -120,6 +123,25 @@ python -m zabbix_automap metrics [OPTIONS]
 
 Synthetic metrics exist for visual / builder tuning — they are NOT
 production-quality data. `--snapshot` and `--loop` may be combined.
+
+### `clean-test-state` — pure-API test-data cleanup
+
+```
+python -m zabbix_automap clean-test-state [OPTIONS]
+```
+
+| Option | Default | Description |
+|--------|---------|-------------|
+| `--config`, `-c` | `config.yaml` | Path to the YAML config |
+| `--tag-prefix` | `test-` | Tag value prefix marking test hosts |
+
+Deletes test-tagged hosts, marker-described maps, and orphan `Automap_*`
+images via the Zabbix API. No Docker actions; safe to run at any time
+against any environment. Useful between test runs without paying the
+container-restart cost of a Docker volume reset.
+
+`scripts/test clean-state` is the script wrapper around this command and
+is the recommended way to invoke it during local development.
 
 ## Configuration reference
 
@@ -200,6 +222,7 @@ topology:
     - rule: initial_placement
       params:
         grouping_field_path: ["location", "city", "role"]
+    - rule: dedicated_servers
     - rule: hypervisor.subnet_subblocks
     - rule: router.inner_placement
     - rule: internet.clouds
@@ -207,11 +230,14 @@ topology:
     - rule: router.outer_connectivity
     - rule: localnet.placement
     - rule: router.subnet_references
+    - rule: vpn_localnet_links
+    - rule: metric_stamping
+    - rule: host_metric_stamping
 ```
 
 The engine sorts entries by each rule's registered `priority`, so list
 order is informational only. `enabled: false` skips a rule without
-removing it. The 8 built-ins are registered in
+removing it. The 12 built-ins are registered in
 `src/zabbix_automap/topology/rules/__init__.py::RULES`.
 
 ### `topology_spec` — declarative test topology
@@ -246,7 +272,7 @@ Block types:
 |---|---|---|
 | `router` | `index` (default 0), `peer_cities`, `os_type` (`linux`/`snmp`, default `linux`), `networks` | One router host; sets `{$AUTOMAP_PEER}` / `{$AUTOMAP_PEER_2}` … macros |
 | `hypervisor_cluster` | `mode` (`small`/`large`/`shared`), `vms_per_subnet`, `subnet_count`, `internet_facing_vms`, `hypervisor_count` | One hypervisor + N VMs per subnet |
-| `server_group` | `count`, `role` | N generic server hosts |
+| `server_group` | `count`, `role`, `addressing` (`public`/`private`, default `public`), `vpn_localnet` | N server hosts. `addressing=public` allocates from `203.0.113.0/24` (TEST-NET-3) and creates a city-level `:edge` Internet cloud link; `addressing=private` keeps the private rack scenario. `vpn_localnet=<segment>` adds a dashed link to the matching localnet cloud (or the serving router if the cloud isn't created). When `count > 1`, hosts are grouped in a `Dedicated <Role>s` container. |
 
 ### `render_policy` — visual rules
 

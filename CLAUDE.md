@@ -32,7 +32,7 @@ YAML config
     │
     ▼
 ZabbixMonitoringSource → MetadataEnricher → ClientScope → TopologyEngine
-    → AdaptiveLayoutAlgorithm → RenderPolicy → ZabbixSysmapRenderer
+    → AdaptiveLayoutAlgorithm → EdgeRouter → RenderPolicy → ZabbixSysmapRenderer
 ```
 
 Every layer takes a typed input from `contracts/` and produces a typed output. Layer
@@ -46,9 +46,10 @@ boundaries are enforced by mypy in strict mode. The whole pipeline is wired up b
 | `sources/` | Fetch raw host facts from a monitoring system (Zabbix adapter); resolve macros and items in batch | Topology decisions; business logic |
 | `enrichment/` | Resolve semantic fields (`location`/`city`/`role`/`clients`/`networks`) from multiple metadata sources, with provenance | Know about topology or layout |
 | `client_scope.py` | Filter `EnrichedHost` lists by client membership for per-client rendering | Source/render concerns |
-| `topology/` | Apply the rule pipeline (8 built-in rules) to build `HierarchyTree` + links; finalise LCA on every link | Pixels, icons, monitoring specifics |
+| `topology/` | Apply the rule pipeline (12 built-in rules) to build `HierarchyTree` + links; finalise LCA on every link | Pixels, icons, monitoring specifics |
 | `topology/rules/` | One-rule-per-file plugin point; each rule implements the `TopologyRule` Protocol | Direct tree manipulation; renderer concerns |
-| `layout/` | Compute geometry (x/y/w/h, icon size, scale) via a pluggable `LayoutAlgorithm` | Don't know what a hypervisor is |
+| `layout/` | Compute geometry (x/y/w/h, icon size, scale) via a pluggable `LayoutAlgorithm`; `layout/search/` enumerates layout/routing combos and scores them via `GeometryScorer` (`off`/`staged`/`smart`) | Don't know what a hypervisor is |
+| `routing/` | Post-layout `EdgeRouter` strategies (`LaneTrack`/`GapFill`/`AStar`) inject `NodeType.WAYPOINT` nodes to bend links and place link labels off-collision | Touch host metadata; topology decisions |
 | `render_policy/` | Decide visuals (icons, colors, label templates) per matching rules | API calls |
 | `renderers/` | Translate `RenderPlan` to target-system API (Zabbix sysmap); idempotent via `automap_marker` | Topology decisions |
 | `contracts/` | Typed dataclasses + pydantic models flowing between layers | Logic |
@@ -263,9 +264,11 @@ hosts → cloud target, 1 host → router target.
   The `SOURCES` and `RENDERERS` registries select the backend from
   `config.source.type` / `config.renderer.type`.
 - **Plugin-first extensibility.** `TopologyRule`, `MetadataSource`,
-  `PrimitiveFactory`, `MonitoringSource`, `MapRenderer`, and `LayoutAlgorithm` all
-  live in registries; adding one is one new file plus a one-line registration. See
-  `docs/plugins.md`.
+  `PrimitiveFactory`, `MonitoringSource`, `MapRenderer`, `EdgeRouter`,
+  `LayoutSearchStrategy`, and `LayoutAlgorithm` all have Protocol definitions;
+  the first seven live in central registries (`RULES`, `METADATA_SOURCES`,
+  `FACTORIES`, `SOURCES`, `RENDERERS`, `ROUTERS`, `SEARCHES`). Adding a plugin
+  is one new file plus a one-line registration. See `docs/plugins.md`.
 - **NO suppressions.** `# type: ignore`, `# noqa`, `# pylint: disable`, `# nosec`,
   `# pragma: no cover` are all forbidden in source code (`src/`). If a tool
   complains, fix the underlying issue or update the rule globally in

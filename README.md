@@ -8,11 +8,12 @@ can each be swapped independently.
 ## Features
 
 - **Layered pipeline** — `MonitoringSource → Enrichment → ClientScope →
-  TopologyEngine → Layout → RenderPolicy → MapRenderer`, every boundary
-  typed and statically checked by mypy in strict mode.
-- **Plugin extension points** — five `Protocol` classes (`MonitoringSource`,
-  `MetadataSource`, `TopologyRule`, `MapRenderer`, `PrimitiveFactory`)
-  each with a one-line registry; new plugins are typically a single file.
+  TopologyEngine → Layout → EdgeRouter → RenderPolicy → MapRenderer`, every
+  boundary typed and statically checked by mypy in strict mode.
+- **Plugin extension points** — seven `Protocol` classes
+  (`MonitoringSource`, `MetadataSource`, `TopologyRule`, `MapRenderer`,
+  `PrimitiveFactory`, `EdgeRouter`, `LayoutSearchStrategy`) each with a
+  one-line registry; new plugins are typically a single file.
 - **Multi-tenant** — `ClientScope` slices the same enriched-host list per
   client to produce per-tenant maps plus an admin overview, with a single
   consistent visual style across them.
@@ -67,6 +68,7 @@ pushes synthetic metrics, builds the maps, and tears down on Ctrl+C.
 | `python -m zabbix_automap generate --cleanup --yes` | Remove generated hosts + automap-managed maps |
 | `python -m zabbix_automap metrics --snapshot` | Push one synthetic metrics snapshot |
 | `python -m zabbix_automap metrics --loop --interval 60` | Push metrics continuously |
+| `python -m zabbix_automap clean-test-state` | Pure-API cleanup of test-tagged hosts, marker maps, and orphan images (no Docker) |
 
 Full option reference: [docs/user-guide.md](docs/user-guide.md).
 
@@ -89,7 +91,7 @@ mirror `AppConfig` (`src/zabbix_automap/config/app.py`):
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Pipeline diagram, layer responsibilities, plugin extension points |
 | [docs/contracts.md](docs/contracts.md) | Reference for every typed contract (`RawHostFacts`, `EnrichedHost`, `TopologyTree`, `RenderPlan`, …) |
-| [docs/plugins.md](docs/plugins.md) | Copy-paste authoring guide for the 5 plugin Protocols |
+| [docs/plugins.md](docs/plugins.md) | Copy-paste authoring guide for the 6 primary plugin Protocols (`EdgeRouter` is documented in `architecture.md`) |
 | [docs/user-guide.md](docs/user-guide.md) | Install, configure, run; full `AppConfig` reference |
 | [docs/developer-guide.md](docs/developer-guide.md) | Contributor onboarding, testing strategy, no-suppressions hard rule |
 

@@ -152,33 +152,49 @@ src/zabbix_automap/
 ├── contracts/                   # ALL typed dataclasses + pydantic models
 │   ├── facts.py                 #   RawHostFacts, HostInterface, HostItem
 │   ├── enriched.py              #   EnrichedHost, ResolvedField
-│   ├── topology.py              #   HierarchyNode, TopologyLink, TopologyTree
+│   ├── topology.py              #   HierarchyNode, NodeMetadata, TopologyLink, TopologyTree
 │   ├── layout.py                #   LayoutResult, Geometry
-│   ├── render.py                #   RenderPlan, RenderedMap, *Visual
-│   └── primitives.py            #   RouterPrimitive, HypervisorClusterPrimitive, …
+│   ├── lanes.py                 #   LaneGrid (reserved row/col lanes for routing)
+│   ├── scoring.py               #   CanvasTarget, GeometryScore, scoring-related contracts
+│   ├── search.py                #   SearchBudget, SearchResult (layout-search outputs)
+│   ├── render.py                #   RenderPlan, RenderedMap, *Visual, CleanupReport
+│   └── primitives.py            #   RouterPrimitive, HypervisorClusterPrimitive, ServerGroupPrimitive
 ├── config/                      # pydantic schemas for AppConfig + sub-configs
 ├── sources/                     # MonitoringSource Protocol + Zabbix adapter
 │   ├── base.py
 │   ├── zabbix.py                #   ZabbixMonitoringSource
+│   ├── wan_items.py             #   WAN interface item resolver (uplink)
+│   ├── router_lan_items.py      #   LAN interface item resolver (downlink)
+│   ├── host_traffic_items.py    #   per-host eth0 item resolver
+│   ├── vpn_traffic_items.py     #   VPN tunnel item resolver
 │   └── _testing.py              #   FakeMonitoringSource (no Docker)
 ├── enrichment/
 │   ├── pipeline.py              #   EnrichmentPipeline
 │   ├── resolver.py              #   FieldResolver (chained MetadataSources)
-│   ├── peers.py                 #   PeerResolver (peer-macro chasing)
 │   └── sources/                 #   MetadataSource implementations
+├── client_scope.py              # ClientScope multi-tenant filter
 ├── topology/
 │   ├── engine.py                #   TopologyEngine (priority-ordered rules)
 │   ├── context.py               #   TopologyContext (the rule DSL)
 │   ├── lca.py                   #   finalize_links / prune_empty_containers
 │   ├── declarative.py           #   declarative-mode tree from TopologySpec
-│   └── rules/                   #   TopologyRule implementations (8 built-in)
+│   └── rules/                   #   TopologyRule implementations (12 built-in)
 ├── layout/
 │   ├── base.py                  #   LayoutAlgorithm Protocol
-│   └── adaptive.py              #   AdaptiveLayoutAlgorithm
+│   ├── adaptive.py              #   AdaptiveLayoutAlgorithm
+│   ├── scoring.py               #   GeometryScorer (used by layout/search)
+│   ├── scoring_builder.py       #   builders for scoring inputs
+│   └── search/                  #   LayoutSearchStrategy plugins
+│       ├── base.py              #     Protocol + SEARCHES registry
+│       ├── no_search.py         #     NoSearchStrategy (single-shot default)
+│       ├── staged.py            #     StagedSearchStrategy (deterministic 2-stage)
+│       └── smart.py             #     SmartSearchStrategy (anneal-lite warm-start)
 ├── routing/
 │   ├── base.py                  #   EdgeRouter Protocol + ROUTERS registry
 │   ├── _bitmap.py               #   shared bitmap obstacle helper
 │   ├── _grid.py                 #   pure grid-coord helpers (cells, neighbors, bend detection)
+│   ├── _cache.py                #   per-run obstacle/path caches
+│   ├── _label_relocate.py       #   label relocation helper for crowded waypoints
 │   ├── lane_track.py            #   LaneTrackStrategy (reserved-lane Manhattan)
 │   ├── gap_fill.py              #   GapFillStrategy (free-zone bitmap search)
 │   └── astar.py                 #   AStarRoutingStrategy (4-connected A* + greedy multi-link)
@@ -189,16 +205,20 @@ src/zabbix_automap/
 │   └── defaults.py              #   built-in policy
 ├── renderers/
 │   ├── base.py                  #   MapRenderer Protocol
-│   └── zabbix_sysmap.py         #   ZabbixSysmapRenderer
+│   ├── zabbix_sysmap.py         #   ZabbixSysmapRenderer
+│   ├── _assets.py               #   image upload + automap_marker plumbing
+│   ├── escaping.py              #   sysmap-name / label escaping
+│   └── _testing.py              #   CapturingMapRenderer (no Docker)
 ├── generator/
 │   ├── orchestrator.py          #   TopologyGenerator (drives factories)
 │   ├── host_writer.py           #   MonitoringHostWriter Protocol
 │   ├── zabbix_host_writer.py    #   ZabbixHostWriter
 │   ├── factories/               #   PrimitiveFactory implementations
-│   ├── metrics/                 #   Synthetic metrics pusher
+│   ├── metrics/                 #   Synthetic metrics pusher (pusher / scenario / schema / template_manager)
 │   └── templates/               #   Bundled YAML templates + import logic
 └── cleanup/
-    └── automap_cleanup.py       #   Safe map + host cleanup
+    ├── automap_cleanup.py       #   Safe map + host cleanup
+    └── data.py                  #   API-only test-data cleanup (clean-test-state)
 ```
 
 Tests mirror this structure under `tests/unit/`. Integration tests live in
@@ -220,29 +240,6 @@ position the probe right next to the cloud so the visual story is unambiguous.
 A future spec may introduce `NodeType.UPLINK_PROBE` to formalise this
 pattern. Until then, operators handle it via the standard
 `role: probe` + `extras.uplink_for: <cloud-id>` convention.
-
-## Definition of done — topology follow-ups (2026-05-08)
-
-`feat/topology-followups` shipped when:
-
-- [x] Every review finding from the post-refactor audit (T1–T11, L1–L7,
-      R1–R3, Z1–Z5, E1–E3, P1–P3, Q1–Q2) is closed or explicitly deferred
-      (Z5 is documentation-only — workaround documented above; future spec
-      may introduce `NodeType.UPLINK_PROBE`).
-- [x] `scripts/qa` exits 0, including the visual smoke case.
-- [x] `pytest --cov-fail-under=90` holds (final coverage 93.30%).
-- [x] No suppressions added to source code (`# type: ignore`, `# noqa`,
-      `# pylint: disable`, `# nosec`, `# pragma: no cover` are all
-      forbidden).
-- [x] `docs/plugins.md`, `docs/architecture.md`, `docs/contracts.md`
-      reflect:
-    - declarative rules section in `plugins.md` (Phase D),
-    - LOCALNET/INTERNET healthstate workaround in `architecture.md` (Phase G5),
-    - `NodeMetadata.kind` / `NodeMetadata.extra` / `geometry_hint`
-      conventions in `contracts.md`,
-    - `LinkVisual.metric_template` placeholder syntax in `contracts.md`.
-- [ ] Branch merged to `main` via `--no-ff`, single merge commit, worktree
-      removed. *(checked at merge time)*
 
 ## Internet cloud model (post 2026-05)
 
@@ -277,11 +274,12 @@ through those waypoints. A waypoint can also carry the link's label,
 shifting the label off-collision while the dashed/colored segments
 preserve the visual chain.
 
-Two strategies ship out of the box and are selected per render scope by
+Three strategies ship out of the box and are selected per render scope by
 `Pipeline`:
 
-- **`LaneTrackStrategy`** — admin overview + unscoped maps. Consumes the
-  `LaneGrid` emitted by `AdaptiveLayoutAlgorithm` when configured with
+- **`LaneTrackStrategy`** — admin overview + unscoped maps with
+  ≤ `output.astar_host_threshold` hosts. Consumes the `LaneGrid` emitted
+  by `AdaptiveLayoutAlgorithm` when configured with
   `lane_strategy="reserved"`: row/col gaps are widened so every container
   perimeter is bordered by a free lane, and waypoints snap to the
   midpoints of those lanes for crisp Manhattan polylines. Works best on
@@ -295,7 +293,13 @@ Two strategies ship out of the box and are selected per render scope by
   reserved lanes would just shrink the icons. The strategy gracefully
   degrades to "no waypoint, straight link" when no free zone is found.
 
-Both strategies inherit a single bitmap-obstacle helper
+- **`AStarRoutingStrategy`** — admin overview + unscoped maps over
+  `output.astar_host_threshold`. 4-connected stdlib A* over a coarse grid
+  with bend and crossing penalties, plus greedy multi-link ordering so
+  long-range edges are routed before short-range ones. Used when the
+  reserved-lane budget runs out on dense maps.
+
+All three strategies inherit a single bitmap-obstacle helper
 (`routing/_bitmap.py`) so they agree on what counts as a collision. The
 renderer (`renderers/zabbix_sysmap.py`) handles waypoint elements by
 uploading a transparent `Automap_Waypoint` PNG once per session and using

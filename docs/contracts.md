@@ -18,6 +18,9 @@ reference: skim once when onboarding, return whenever you write a plugin.
 | `contracts/enriched.py` | `ResolvedField[T]`, `EnrichedHost` |
 | `contracts/topology.py` | `NodeType`, `LabelPlacement`, `NodeMetadata`, `HierarchyNode`, `ItemRef`, `TopologyLink`, `TopologyTree` |
 | `contracts/layout.py` | `Geometry`, `LayoutResult` |
+| `contracts/lanes.py` | `LaneGrid` (reserved row/col lanes for routing) |
+| `contracts/scoring.py` | `CanvasTarget`, `GeometryScore`, scoring inputs/outputs |
+| `contracts/search.py` | `SearchBudget`, `SearchResult` (layout-search outputs) |
 | `contracts/render.py` | `ElementVisual`, `LinkVisual`, `MapDescriptor`, `RenderPlan`, `RenderedMap`, `RendererCapabilities`, `CleanupReport` |
 | `contracts/primitives.py` | `ClientClaim`, `TopologyPrimitive`, `RouterPrimitive`, `HypervisorClusterPrimitive`, `ServerGroupPrimitive`, `TopologyPrimitiveUnion` |
 
@@ -417,6 +420,8 @@ type: Literal["server_group"] = "server_group"
 |---|---|---|
 | `count` | `int` | Number of server hosts to create (required) |
 | `role` | `str` | Role tag/label assigned to each server; default `"server"` |
+| `addressing` | `Literal["public", "private"]` | Default `"public"` (TEST-NET-3 IPs + city `:edge` Internet link); `"private"` keeps the legacy private-rack scenario |
+| `vpn_localnet` | `str \| None` | Optional segment id; when set, adds a dashed link to the matching localnet cloud (or the serving router fallback) |
 
 ### `TopologyPrimitiveUnion`
 
@@ -440,7 +445,7 @@ central registry — `AdaptiveLayoutAlgorithm` is the only built-in.
 |---|---|---|---|
 | `SOURCES` | `sources/__init__.py` | `config.source.type` | `zabbix` |
 | `RENDERERS` | `renderers/__init__.py` | `config.renderer.type` | `zabbix_sysmap` |
-| `RULES` | `topology/rules/__init__.py` | each `config.topology.rules[].rule` | 8 built-ins (see `RULES` dict) |
+| `RULES` | `topology/rules/__init__.py` | each `config.topology.rules[].rule` | 12 built-ins (see `RULES` dict) |
 | `FACTORIES` | `generator/factories/__init__.py` | each block's `type` in `topology_spec` | `router`, `hypervisor_cluster`, `server_group` |
 | `METADATA_SOURCES` | `enrichment/sources/__init__.py` | (used by tests / extension; built-ins are wired via `pipeline.py::_METADATA_SOURCE_BUILDERS`) | empty by default |
 

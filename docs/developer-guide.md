@@ -11,9 +11,11 @@ Read these three docs in order:
    each layer does. ~190 lines.
 2. [`docs/contracts.md`](contracts.md) — every typed dataclass / pydantic
    model that flows between layers. Reference doc; skim once, return often.
-3. [`docs/plugins.md`](plugins.md) — copy-paste authoring guide for the five
-   plugin Protocols (`MonitoringSource`, `MetadataSource`, `TopologyRule`,
-   `MapRenderer`, `PrimitiveFactory`).
+3. [`docs/plugins.md`](plugins.md) — copy-paste authoring guide for the six
+   primary plugin Protocols (`MonitoringSource`, `MetadataSource`,
+   `TopologyRule`, `MapRenderer`, `PrimitiveFactory`,
+   `LayoutSearchStrategy`). The `EdgeRouter` Protocol is a seventh
+   extension point — see `architecture.md` for its registry.
 
 `CLAUDE.md` at the repo root is the operational summary (commands, scripts,
 QA gates) and is the canonical source of truth for tooling.
@@ -52,7 +54,8 @@ AppConfig
     → MetadataEnricher               (enrichment/)
     → ClientScope                    (client_scope.py)
     → TopologyEngine                 (topology/)
-    → AdaptiveLayoutAlgorithm        (layout/)
+    → AdaptiveLayoutAlgorithm        (layout/, scored by layout/search/)
+    → EdgeRouter                     (routing/  — LaneTrack / GapFill / AStar)
     → RenderPolicy                   (render_policy/)
     → ZabbixSysmapRenderer           (renderers/)
 ```
