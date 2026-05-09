@@ -8,12 +8,15 @@ step at a time; acceptance is greedy with a small Boltzmann tail.
 
 from __future__ import annotations
 
+import hashlib
 import math
 import random
+import struct
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from zabbix_automap.contracts import (
+    HierarchyNode,
     IterationCandidate,
     RendererCapabilities,
     SearchBudget,
@@ -37,12 +40,43 @@ _ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar")
 _PLATEAU_LIMIT = 5
 
 
+def _topology_signature(tree: TopologyTree) -> str:
+    """Stable string fingerprint of the tree's topology (ids + parent links).
+
+    Geometry is not part of the signature — only structural identity.
+    """
+    parts: list[str] = []
+
+    def _walk(node: HierarchyNode, path: str) -> None:
+        parts.append(f"{path}/{node.id}:{node.node_type.value}")
+        for child in node.children:
+            _walk(child, f"{path}/{node.id}")
+
+    _walk(tree.root, "")
+    parts.append(f"links:{len(tree.links)}")
+    return "|".join(parts)
+
+
+def _default_rng(canvas: CanvasTarget, tree: TopologyTree) -> random.Random:
+    """Deterministic seed derived from canvas + topology signature.
+
+    Same (canvas, topology) inputs always yield the same RNG, making
+    SmartSearchStrategy reproducible by default. Callers who want
+    different exploration paths pass an explicit rng= override.
+    """
+    sig = hashlib.sha256()
+    sig.update(struct.pack("ii", canvas.width, canvas.height))
+    sig.update(_topology_signature(tree).encode("utf-8"))
+    seed = int.from_bytes(sig.digest()[:8], "big")
+    return random.Random(seed)
+
+
 @dataclass
 class SmartSearchStrategy:
     """Warm-started simulated-annealing-lite layout search."""
 
     name: str = "smart"
-    rng: random.Random = field(default_factory=random.Random)
+    rng: random.Random | None = None
     initial_temperature: float = 1000.0
     cooling: float = 0.85
     use_cache: bool = True
@@ -57,6 +91,7 @@ class SmartSearchStrategy:
         scorer: GeometryScorer,
         budget: SearchBudget,
     ) -> SearchResult:
+        rng = self.rng if self.rng is not None else _default_rng(canvas, tree)
         # Warm-start from staged: guarantees smart.score <= staged.score.
         staged = StagedSearchStrategy(use_cache=self.use_cache).search(
             tree,
@@ -96,10 +131,10 @@ class SmartSearchStrategy:
             if ctx.should_stop():
                 stop_reason = ctx.stop_reason
                 break
-            params, routing_name = self._perturb(best)
+            params, routing_name = self._perturb(best, rng)
             cand = ctx.evaluate(params=params, routing_name=routing_name)
             delta = cand.score - best.score
-            accept = delta < 0 or self.rng.random() < math.exp(-delta / max(temperature, 1.0))
+            accept = delta < 0 or rng.random() < math.exp(-delta / max(temperature, 1.0))
             if accept:
                 best = cand
                 no_accept_streak = 0
@@ -112,12 +147,16 @@ class SmartSearchStrategy:
 
         return _build_result(ctx.history, stopped=stop_reason or "exhausted")
 
-    def _perturb(self, current: IterationCandidate) -> tuple[_LayoutParams, str]:
+    def _perturb(
+        self,
+        current: IterationCandidate,
+        rng: random.Random,
+    ) -> tuple[_LayoutParams, str]:
         params = _params_from_tuple(current.layout_params)
         routing = current.routing_strategy
-        choice = self.rng.choice(("max_cols", "lane", "routing"))
+        choice = rng.choice(("max_cols", "lane", "routing"))
         if choice == "max_cols":
-            new_cols = max(1, params.max_columns + self.rng.choice((-1, 1)))
+            new_cols = max(1, params.max_columns + rng.choice((-1, 1)))
             params = _LayoutParams(
                 max_columns=new_cols,
                 lane_strategy=params.lane_strategy,
@@ -134,7 +173,7 @@ class SmartSearchStrategy:
             idx = _ROUTING_NAMES.index(routing) if routing in _ROUTING_NAMES else 0
             new_idx = max(
                 0,
-                min(len(_ROUTING_NAMES) - 1, idx + self.rng.choice((-1, 1))),
+                min(len(_ROUTING_NAMES) - 1, idx + rng.choice((-1, 1))),
             )
             routing = _ROUTING_NAMES[new_idx]
         return params, routing

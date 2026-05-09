@@ -1,4 +1,5 @@
 """F-6 regression: SmartSearchStrategy() without explicit rng= must be deterministic."""
+
 from __future__ import annotations
 
 from zabbix_automap.contracts import (

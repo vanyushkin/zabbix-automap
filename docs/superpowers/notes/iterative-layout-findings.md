@@ -91,12 +91,10 @@ the same config produce different `SearchResult`s.
 **Reproducer:** Run `Pipeline(cfg).run()` twice with `strategy: smart`;
 compare `RenderPlan.descriptor` element coordinates — they differ.
 **Priority:** P2 followup
-**Status:** documented — caller can pass `rng=random.Random(seed)` to
-`SmartSearchStrategy(...)` for deterministic runs.
-**Resolution:** TBD — derive a default seed from
-`(canvas.width, canvas.height, topology_hash)` so repeated runs of the
-same config produce identical maps without forcing every caller to
-plumb a seed through.
+**Status:** done
+**Resolution:** default RNG derived from canvas (width, height) +
+topology signature; explicit rng= still overrides for callers who
+want different exploration paths.
 
 ## F-7 — `Pipeline.use_routing_cache` parameter is now a no-op
 
@@ -147,7 +145,7 @@ thin orchestrator.
 | F-3 (routing-cache strategy params) | done |
 | F-4 (`outer_lane_width_px` effect) | rejected — hypothesis disproved on rebaselined data |
 | F-5 (`compute()` tree mutation) | done — `compute()` deep-copies input; caller-side deepcopy removed |
-| F-6 (smart strategy time-seeded RNG) | documented — P2 followup for default seed derivation |
+| F-6 (smart strategy time-seeded RNG) | done — default RNG derived from canvas + topology signature |
 | F-7 (`use_routing_cache` no-op) | done — `use_cache` plumbed through search strategies, regression test added |
 | F-8 (`_compute_size` R0914) | pending — P2 refactor into helpers |
 
