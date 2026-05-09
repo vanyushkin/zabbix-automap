@@ -111,6 +111,7 @@ def _make_search_result(score: float = 1234.0) -> SearchResult:
         winner=candidate,
         history=(candidate,),
         stopped_reason="early_exit",
+        pareto_front=(candidate,),
     )
 
 

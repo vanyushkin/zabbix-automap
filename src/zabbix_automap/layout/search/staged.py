@@ -29,6 +29,7 @@ from zabbix_automap.contracts import (
     StoppedReason,
     TopologyTree,
 )
+from zabbix_automap.contracts.pareto import pareto_front
 from zabbix_automap.contracts.scoring import CanvasTarget, ScoringGeometry
 from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
@@ -498,4 +499,5 @@ def _build_result(history: list[IterationCandidate], *, stopped: StoppedReason) 
         winner=winner,
         history=tuple(history),
         stopped_reason=stopped,
+        pareto_front=pareto_front(history),
     )

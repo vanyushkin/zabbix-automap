@@ -54,3 +54,4 @@ class SearchResult:
     winner: IterationCandidate
     history: tuple[IterationCandidate, ...]
     stopped_reason: StoppedReason
+    pareto_front: tuple[IterationCandidate, ...]

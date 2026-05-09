@@ -219,6 +219,7 @@ class _F4OuterMultiplierStrategy:
             winner=candidate,
             history=(candidate,),
             stopped_reason="exhausted",
+            pareto_front=(candidate,),
         )
 
     def _historical_choice(

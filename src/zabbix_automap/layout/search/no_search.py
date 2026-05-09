@@ -11,6 +11,7 @@ from zabbix_automap.contracts import (
     SearchResult,
     TopologyTree,
 )
+from zabbix_automap.contracts.pareto import pareto_front
 from zabbix_automap.contracts.scoring import CanvasTarget
 from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
@@ -82,6 +83,7 @@ class NoSearchStrategy:
             winner=candidate,
             history=(candidate,),
             stopped_reason="no_search",
+            pareto_front=pareto_front((candidate,)),
         )
 
     def _historical_choice(
