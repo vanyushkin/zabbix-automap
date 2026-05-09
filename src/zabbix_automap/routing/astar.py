@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 class AStarRoutingStrategy:
     """A* edge routing on a 4-connected grid."""
 
-    cell_size_ratio: int = 4
+    cell_size_ratio: int = 8
     bend_penalty: int = 2
     crossing_penalty: int = 10
     max_search_iters: int = 50_000

@@ -58,7 +58,7 @@ def test_astar_route_passthrough_when_no_links() -> None:
 
 def test_astar_constructor_defaults() -> None:
     s = AStarRoutingStrategy()
-    assert s.cell_size_ratio == 4
+    assert s.cell_size_ratio == 8
     assert s.bend_penalty == 2
     assert s.crossing_penalty == 10
     assert s.max_search_iters == 50_000

@@ -84,11 +84,7 @@ def _run_and_measure(name: str) -> Metrics | None:
     if result.returncode not in (0, 1):
         return None
     stem = name.replace(".yaml", "")
-    fresh_svgs = [
-        p
-        for p in base.glob(f"*/{stem}.*.svg")
-        if p.stat().st_mtime >= start_time
-    ]
+    fresh_svgs = [p for p in base.glob(f"*/{stem}.*.svg") if p.stat().st_mtime >= start_time]
     if not fresh_svgs:
         return None
     total_canvas = 0
