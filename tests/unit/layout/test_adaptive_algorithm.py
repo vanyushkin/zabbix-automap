@@ -164,10 +164,12 @@ def test_children_within_parent_bounds() -> None:
     for h in hosts:
         out_h = _by_id(result.tree.root, h.id)
         assert out_h.geometry is not None
-        assert out_h.geometry.x >= out_russia.geometry.x
-        assert out_h.geometry.y >= out_russia.geometry.y
-        assert out_h.geometry.x + out_h.geometry.width <= out_russia.geometry.x + out_russia.geometry.width
-        assert out_h.geometry.y + out_h.geometry.height <= out_russia.geometry.y + out_russia.geometry.height
+        oh = out_h.geometry
+        orr = out_russia.geometry
+        assert oh.x >= orr.x
+        assert oh.y >= orr.y
+        assert oh.x + oh.width <= orr.x + orr.width
+        assert oh.y + oh.height <= orr.y + orr.height
 
 
 def test_fit_to_content_canvas_matches_root_dimensions() -> None:
@@ -453,7 +455,8 @@ def test_layout_no_overlap_among_leaves(root: HierarchyNode) -> None:
     layout = AdaptiveLayoutAlgorithm(host_size=24, canvas_strategy="fit_to_content")
     result = layout.compute(TopologyTree(root=root), _caps())
     leaves = [
-        n for n in _walk_all(result.tree.root)
+        n
+        for n in _walk_all(result.tree.root)
         if n.node_type == NodeType.HOST and n.geometry is not None
     ]
     for i, a in enumerate(leaves):

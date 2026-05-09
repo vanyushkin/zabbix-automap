@@ -56,8 +56,11 @@ def test_right_edge_node_lays_at_right_of_parent() -> None:
     assert out_wan.geometry is not None
     assert out_middle.geometry is not None
     assert out_city.geometry is not None
-    assert out_wan.geometry.x + out_wan.geometry.width > out_middle.geometry.x + out_middle.geometry.width
-    assert out_wan.geometry.x + out_wan.geometry.width <= out_city.geometry.x + out_city.geometry.width
+    wan_right = out_wan.geometry.x + out_wan.geometry.width
+    middle_right = out_middle.geometry.x + out_middle.geometry.width
+    city_right = out_city.geometry.x + out_city.geometry.width
+    assert wan_right > middle_right
+    assert wan_right <= city_right
 
 
 def test_right_node_sits_to_the_left_of_right_edge_node() -> None:

@@ -1,4 +1,5 @@
 """F-5 reproducer: AdaptiveLayoutAlgorithm.compute() must not mutate input tree."""
+
 from __future__ import annotations
 
 import copy
@@ -31,16 +32,27 @@ def _two_city_tree() -> TopologyTree:
     cities = []
     for i in range(2):
         host = HierarchyNode(
-            id=f"h{i}", label=f"h{i}", node_type=NodeType.HOST,
-            children=[], metadata=NodeMetadata(),
+            id=f"h{i}",
+            label=f"h{i}",
+            node_type=NodeType.HOST,
+            children=[],
+            metadata=NodeMetadata(),
         )
-        cities.append(HierarchyNode(
-            id=f"c{i}", label=f"c{i}", node_type=NodeType.CONTAINER,
-            children=[host], metadata=NodeMetadata(),
-        ))
+        cities.append(
+            HierarchyNode(
+                id=f"c{i}",
+                label=f"c{i}",
+                node_type=NodeType.CONTAINER,
+                children=[host],
+                metadata=NodeMetadata(),
+            )
+        )
     root = HierarchyNode(
-        id="root", label="root", node_type=NodeType.CONTAINER,
-        children=list(cities), metadata=NodeMetadata(),
+        id="root",
+        label="root",
+        node_type=NodeType.CONTAINER,
+        children=list(cities),
+        metadata=NodeMetadata(),
     )
     return TopologyTree(root=root, links=[])
 
@@ -50,7 +62,8 @@ def test_compute_does_not_mutate_input_tree() -> None:
     tree = _two_city_tree()
     snapshot = copy.deepcopy(tree)
     algo = AdaptiveLayoutAlgorithm(
-        lane_strategy="reserved", canvas_strategy="fit_to_content",
+        lane_strategy="reserved",
+        canvas_strategy="fit_to_content",
     )
     algo.compute(tree, capabilities=_caps())
 
@@ -61,9 +74,7 @@ def test_compute_does_not_mutate_input_tree() -> None:
         assert a.metadata.lane_grid == b.metadata.lane_grid, (
             f"node {a.id}: metadata.lane_grid mutated"
         )
-        assert a.metadata.extra == b.metadata.extra, (
-            f"node {a.id}: metadata.extra mutated"
-        )
+        assert a.metadata.extra == b.metadata.extra, f"node {a.id}: metadata.extra mutated"
         assert len(a.children) == len(b.children)
         for ac, bc in zip(a.children, b.children, strict=True):
             _walk(ac, bc)
