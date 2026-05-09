@@ -90,6 +90,13 @@ def build_map(
     dry_run: Annotated[
         bool, typer.Option("--dry-run", help="Print actions without writing")
     ] = False,
+    no_cache: Annotated[
+        bool,
+        typer.Option(
+            "--no-cache",
+            help="Disable A* routing-decision cache (recompute every link)",
+        ),
+    ] = False,
 ) -> None:
     """Build network maps via the Pipeline."""
     cfg = _load_app_config(config)
@@ -101,7 +108,7 @@ def build_map(
             typer.echo("Dry-run not yet implemented for new pipeline; skipping.")
             return
 
-        pipeline = Pipeline(cfg, zapi=zapi)
+        pipeline = Pipeline(cfg, zapi=zapi, use_routing_cache=not no_cache)
         report = pipeline.run()
 
         typer.echo(f"Rendered {len(report.rendered)} maps")

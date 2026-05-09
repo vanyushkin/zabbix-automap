@@ -192,11 +192,13 @@ class Pipeline:
         zapi: ZabbixAPI | None = None,
         source: MonitoringSource | None = None,
         renderer: MapRenderer | None = None,
+        use_routing_cache: bool = True,
     ) -> None:
         self._config = config
         self._zapi = zapi
         self._explicit_source = source
         self._explicit_renderer = renderer
+        self._use_routing_cache = use_routing_cache
 
     # ── Construction helpers ─────────────────────────────────────────────
 
@@ -407,7 +409,7 @@ class Pipeline:
             )
             threshold = self._config.output.astar_host_threshold
             if host_count > threshold:
-                router = AStarRoutingStrategy()
+                router = AStarRoutingStrategy(use_cache=self._use_routing_cache)
             else:
                 # Existing behavior: respect output.unscoped_routing for backwards compat
                 router_strategy = self._config.output.unscoped_routing
@@ -421,7 +423,10 @@ class Pipeline:
                 canvas_strategy="fit_to_content",
             )
             threshold = self._config.output.astar_host_threshold
-            router = AStarRoutingStrategy() if host_count > threshold else LaneTrackStrategy()
+            if host_count > threshold:
+                router = AStarRoutingStrategy(use_cache=self._use_routing_cache)
+            else:
+                router = LaneTrackStrategy()
 
         caps = dataclasses.replace(
             base_capabilities,
