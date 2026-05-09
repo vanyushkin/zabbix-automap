@@ -104,14 +104,6 @@ def test_lanetrack_segments_have_label_placement_none() -> None:
         assert link.label_placement == LabelPlacement.NONE
 
 
-def test_lanetrack_no_op_when_layout_has_no_lanegrid() -> None:
-    layout = _make_layout_with_two_hosts()
-    layout.tree.root.metadata.lane_grid = None
-    before = len(layout.tree.links)
-    LaneTrackStrategy().route(layout)
-    assert len(layout.tree.links) == before
-
-
 def test_lane_track_raises_when_lane_grid_missing() -> None:
     """LaneTrack on a layout without lane_grid must raise RoutingPreconditionError."""
     from zabbix_automap.routing.base import RoutingPreconditionError

@@ -44,6 +44,13 @@ from zabbix_automap.routing.lane_track import LaneTrackStrategy
 LaneStrategy = Literal["dense", "reserved"]
 CanvasStrategy = Literal["fit_to_content", "fit_to_screen"]
 
+
+def _pair_is_valid(lane_strategy: LaneStrategy, routing_name: str) -> bool:
+    """LaneTrack requires lane_strategy='reserved'; AStar/GapFill accept either."""
+    if routing_name == "lane_track" and lane_strategy == "dense":
+        return False
+    return True
+
 _TOP_K = 3
 _LANE_STRATEGIES: tuple[LaneStrategy, ...] = ("dense", "reserved")
 
@@ -323,6 +330,8 @@ class StagedSearchStrategy:
         for routing_name in _ROUTING_ESCALATION:
             if ctx.should_stop():
                 return
+            if not _pair_is_valid(params.lane_strategy, routing_name):
+                continue
             # F-14: when escalating to A*, try the non-default cell-size-ratio
             # too. F-17: also probe the non-default bend_penalty so the
             # search can find more-zigzag routes that avoid co-linear

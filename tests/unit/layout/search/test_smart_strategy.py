@@ -99,3 +99,26 @@ def test_smart_history_includes_staged_warmstart() -> None:
         budget=SearchBudget(max_iterations=20),
     )
     assert len(smart.history) >= 1
+
+
+def test_smart_never_proposes_dense_lane_track_pair() -> None:
+    """The (lane_strategy=dense, routing=lane_track) pair must not appear in history."""
+    tree = _tree(4)
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
+
+    result = SmartSearchStrategy(rng=random.Random(42)).search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=SearchBudget(max_iterations=40, plateau_iterations=0),
+    )
+
+    for cand in result.history:
+        params = dict(cand.layout_params)
+        if params.get("lane_strategy") == "dense":
+            assert cand.routing_strategy != "lane_track", (
+                f"invalid pair (dense, lane_track) appeared in history: {cand}"
+            )

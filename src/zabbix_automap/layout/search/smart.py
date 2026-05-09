@@ -38,6 +38,7 @@ from zabbix_automap.layout.search.staged import (
     StagedSearchStrategy,
     _build_result,
     _LayoutParams,
+    _pair_is_valid,
     _params_from_tuple,
     _scope_canvas_choices,
     _SearchContext,
@@ -194,6 +195,10 @@ class SmartSearchStrategy:
             )
         elif choice == "lane":
             new_lane: LaneStrategy = "reserved" if params.lane_strategy == "dense" else "dense"
+            if not _pair_is_valid(new_lane, routing):
+                # switching lane_strategy produces an invalid pair; fall back to
+                # the safe direction (reserved is always valid with any routing)
+                new_lane = "reserved"
             params = _LayoutParams(
                 max_columns=params.max_columns,
                 lane_strategy=new_lane,
@@ -202,6 +207,18 @@ class SmartSearchStrategy:
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=params.astar_bend_penalty,
             )
+        elif choice == "routing":
+            idx = _ROUTING_NAMES.index(routing) if routing in _ROUTING_NAMES else 0
+            new_idx = max(
+                0,
+                min(len(_ROUTING_NAMES) - 1, idx + rng.choice((-1, 1))),
+            )
+            new_routing = _ROUTING_NAMES[new_idx]
+            if not _pair_is_valid(params.lane_strategy, new_routing):
+                # skip the invalid routing mutation; keep current routing unchanged
+                pass
+            else:
+                routing = new_routing
         elif choice == "padding_mult":
             new_padding = _next_in_cycle(_PADDING_MULTIPLIER_CHOICES, params.padding_multiplier)
             params = _LayoutParams(
@@ -242,13 +259,6 @@ class SmartSearchStrategy:
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=params.astar_bend_penalty,
             )
-        else:
-            idx = _ROUTING_NAMES.index(routing) if routing in _ROUTING_NAMES else 0
-            new_idx = max(
-                0,
-                min(len(_ROUTING_NAMES) - 1, idx + rng.choice((-1, 1))),
-            )
-            routing = _ROUTING_NAMES[new_idx]
         return params, routing
 
 

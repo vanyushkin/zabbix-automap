@@ -131,3 +131,41 @@ def test_staged_respects_max_iterations() -> None:
     )
     assert len(result.history) <= 3
     assert result.stopped_reason in {"budget", "plateau", "exhausted"}
+
+
+def test_staged_never_proposes_dense_lane_track_pair() -> None:
+    """The (lane_strategy=dense, routing=lane_track) pair must not appear in history."""
+    root = HierarchyNode(
+        id="root",
+        label="",
+        node_type=NodeType.CONTAINER,
+        children=[
+            HierarchyNode(
+                id=f"h{i}",
+                label=f"h{i}",
+                node_type=NodeType.HOST,
+                metadata=NodeMetadata(),
+            )
+            for i in range(4)
+        ],
+        metadata=NodeMetadata(),
+    )
+    tree = TopologyTree(root=root, links=[])
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
+
+    result = StagedSearchStrategy().search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=SearchBudget(max_iterations=20, plateau_iterations=0),
+    )
+
+    for cand in result.history:
+        params = dict(cand.layout_params)
+        if params.get("lane_strategy") == "dense":
+            assert cand.routing_strategy != "lane_track", (
+                f"invalid pair (dense, lane_track) appeared in history: {cand}"
+            )
