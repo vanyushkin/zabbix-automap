@@ -1,0 +1,108 @@
+"""NoSearchStrategy: preserves pre-iterative pipeline behaviour exactly."""
+
+from __future__ import annotations
+
+from zabbix_automap.contracts import (
+    HierarchyNode,
+    IterationCandidate,
+    NodeType,
+    RendererCapabilities,
+    SearchBudget,
+    SearchResult,
+    TopologyTree,
+)
+from zabbix_automap.contracts.scoring import CanvasTarget
+from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
+from zabbix_automap.layout.scoring import GeometryScorer
+from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
+from zabbix_automap.layout.search.base import Scope
+from zabbix_automap.routing.astar import AStarRoutingStrategy
+from zabbix_automap.routing.base import EdgeRouter
+from zabbix_automap.routing.gap_fill import GapFillStrategy
+from zabbix_automap.routing.lane_track import LaneTrackStrategy
+
+
+class NoSearchStrategy:
+    name = "off"
+
+    def __init__(
+        self,
+        *,
+        astar_host_threshold: int = 80,
+        unscoped_routing: str = "lane_track",
+    ) -> None:
+        self._astar_threshold = astar_host_threshold
+        self._unscoped_routing = unscoped_routing
+
+    def search(
+        self,
+        tree: TopologyTree,
+        *,
+        scope: Scope,
+        capabilities: RendererCapabilities,
+        canvas: CanvasTarget,
+        scorer: GeometryScorer,
+        budget: SearchBudget,
+    ) -> SearchResult:
+        host_count = _count_leaves(tree)
+        layout, router_name, router = self._historical_choice(
+            scope,
+            host_count,
+            canvas,
+        )
+        result = layout.compute(tree, capabilities=capabilities)
+        result = router.route(result)
+        sg = ScoringGeometryBuilder(capabilities).build(result)
+        score, metrics = scorer.score(sg, baseline=sg)
+        candidate = IterationCandidate(
+            layout=result,
+            layout_params=(("strategy", "off"),),
+            routing_strategy=router_name,
+            score=score,
+            metrics=metrics,
+        )
+        return SearchResult(
+            winner=candidate,
+            history=(candidate,),
+            stopped_reason="exhausted",
+        )
+
+    def _historical_choice(
+        self,
+        scope: Scope,
+        host_count: int,
+        canvas: CanvasTarget,
+    ) -> tuple[AdaptiveLayoutAlgorithm, str, EdgeRouter]:
+        if scope == "client":
+            layout = AdaptiveLayoutAlgorithm(
+                lane_strategy="dense",
+                canvas_strategy="fit_to_screen",
+                map_width=canvas.width,
+                map_height=canvas.height,
+            )
+            return layout, "gap_fill", GapFillStrategy()
+        layout = AdaptiveLayoutAlgorithm(
+            lane_strategy="reserved",
+            canvas_strategy="fit_to_content",
+            map_width=canvas.width,
+            map_height=canvas.height,
+        )
+        if host_count > self._astar_threshold:
+            return layout, "astar", AStarRoutingStrategy()
+        if scope == "unscoped" and self._unscoped_routing == "gap_fill":
+            return layout, "gap_fill", GapFillStrategy()
+        return layout, "lane_track", LaneTrackStrategy()
+
+
+def _count_leaves(tree: TopologyTree) -> int:
+    count = 0
+
+    def _walk(n: HierarchyNode) -> None:
+        nonlocal count
+        if n.node_type == NodeType.HOST:
+            count += 1
+        for c in n.children:
+            _walk(c)
+
+    _walk(tree.root)
+    return count
