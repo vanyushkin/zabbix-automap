@@ -7,6 +7,32 @@ parity with `NoSearchStrategy` and removed the cross-iteration tree
 mutation that was poisoning every Stage 1 enumeration on large
 fixtures.
 
+## Final stabilization sweep (after F-5 / F-6 / F-7 / F-8 closed)
+
+Re-run on `fix/iterative-layout-followups` after the deepcopy
+relocation (F-5: `compute()` now isolates its input internally),
+deterministic smart RNG (F-6), `--no-cache` plumbing (F-7), and
+`_compute_size` refactor (F-8). All numbers identical to the post-27a
+baseline — the followup work is **behaviorally transparent**:
+
+| fixture | off | staged | smart | Δ vs off |
+|---|---:|---:|---:|---|
+| `visual_topology.yaml` | 21 | **9** | **9** | -57 % |
+| `visual_topology_lane.yaml` | 2 | 2 | 2 | parity |
+| `visual_topology_gap.yaml` | 1 | **0** | **0** | -100 % |
+| `visual_topology_astar.yaml` | **65** | **0** | **0** | **-100 %** |
+| **Sum** | 89 | 11 | 11 | **-87.6 %** |
+
+Headline: 65 crossings on the 100+ host astar fixture become **zero**,
+fully automatically, with no user tuning. `staged` is the production
+default. `smart` is now deterministic by default (F-6) — same input
+yields the same output run-to-run; explicit `rng=` still overrides for
+exploration. `--no-cache` honors A\* cache opt-out end-to-end (F-7).
+`_compute_size` is no longer a 33-local pylint trip-wire (F-8). Full
+`scripts/qa` gate passes for everything in the new code; one
+pre-existing flake in `test_metrics_snapshot_pushes_values` is a
+Docker DNS issue inside the local tests stack and unrelated.
+
 ## What Task 27a actually fixed
 
 The original Task 27 sweep showed staged/smart regressing catastrophically
