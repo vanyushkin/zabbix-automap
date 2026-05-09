@@ -51,9 +51,7 @@ class WeightSearchSpace:
                     f"WeightSearchSpace.{name} lower bound must be non-negative, got {lo}"
                 )
             if hi <= lo:
-                raise ValueError(
-                    f"WeightSearchSpace.{name} bounds inverted: ({lo}, {hi})"
-                )
+                raise ValueError(f"WeightSearchSpace.{name} bounds inverted: ({lo}, {hi})")
 
     @classmethod
     def axis_names(cls) -> tuple[str, ...]:
