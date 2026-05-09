@@ -24,7 +24,7 @@ def _city_prefix(city: str) -> str:
     return city.lower()[:3]
 
 
-_PUBLIC_SUBNET = "203.0.113.0/24"
+_PUBLIC_SUBNET = "100.64.0.0/10"
 _PRIVATE_SUBNET = "10.99.99.0/24"
 
 

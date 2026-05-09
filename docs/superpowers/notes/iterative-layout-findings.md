@@ -139,6 +139,25 @@ three calls to `_edge_children_dims`. Behavior unchanged — calibration
 sweep matches pre-refactor numbers (visual_topology=9, lane=2, gap=0,
 astar=0).
 
+## F-9 — public_ip exhausts TEST-NET-3 past .254
+
+**Hypothesis:** Original.
+**Confidence:** High (reproduced with `python -c` and observed in
+visual test failures during stabilization sweep).
+**Reproducer:**
+`tests/unit/generator/factories/test_ip_alloc.py::test_public_ip_handles_large_group_index`
+**Priority:** P1
+**Status:** done
+**Resolution:** switched public addressing from 203.0.113.0/24
+(RFC 5737 TEST-NET-3, 254 addresses) to 100.64.0.0/10 (RFC 6598 CGN
+shared-address-space, ~4M addresses); layout
+`100.{64 + gi // 256}.{gi % 256}.{hi + 1}`. Raises ValueError when
+host_index would push the fourth octet past 254 within a group.
+`router.py` and `hypervisor_cluster.py` keep their stable
+`203.0.113.{primitive.index + 1}` / `203.0.113.{50 + idx}` layouts —
+they use small-domain indices (max ~10) and never accumulate across
+generator runs, so they cannot overflow.
+
 ## Summary
 
 | Finding | Final Status |
@@ -152,6 +171,7 @@ astar=0).
 | F-6 (smart strategy time-seeded RNG) | done — default RNG derived from canvas + topology signature |
 | F-7 (`use_routing_cache` no-op) | done — `use_cache` plumbed through search strategies, regression test added |
 | F-8 (`_compute_size` R0914) | done — split into `_edge_children_dims` / `_grid_dims` / `_gateway_dims` helpers; pylint clean |
+| F-9 (public_ip TEST-NET-3 overflow) | done — switched to 100.64.0.0/10 (RFC 6598 CGN), raises on per-group host overflow |
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined

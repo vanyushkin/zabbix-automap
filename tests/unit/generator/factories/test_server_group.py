@@ -288,12 +288,12 @@ def test_server_group_factory_registered_in_factories_dict() -> None:
     assert FACTORIES["server_group"] is ServerGroupFactory
 
 
-def test_server_group_default_public_uses_test_net_3() -> None:
+def test_server_group_default_public_uses_cgn_pool() -> None:
     ctx, writer = _ctx()
     p = ServerGroupPrimitive(count=3, role="app")
     ServerGroupFactory().generate(ctx, p)
     ips = [c["ip"] for c in writer.create_calls]
-    assert all(ip.startswith("203.0.113.") for ip in ips)
+    assert all(ip.startswith("100.64.") for ip in ips)
 
 
 def test_server_group_addressing_private_uses_legacy() -> None:
@@ -328,12 +328,12 @@ def test_server_group_vpn_localnet_tag_absent_when_unset() -> None:
     assert "automap.vpn_localnet" not in tags
 
 
-def test_server_group_public_inventory_advertises_test_net_3_subnet() -> None:
+def test_server_group_public_inventory_advertises_cgn_subnet() -> None:
     ctx, writer = _ctx()
     p = ServerGroupPrimitive(count=1, role="app", addressing="public")
     ServerGroupFactory().generate(ctx, p)
     inv = writer.create_calls[0]["inventory"]
-    assert inv["host_networks"] == "203.0.113.0/24"
+    assert inv["host_networks"] == "100.64.0.0/10"
 
 
 def test_server_group_private_inventory_advertises_rfc1918_subnet() -> None:

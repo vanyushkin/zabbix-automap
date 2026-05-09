@@ -1,4 +1,4 @@
-"""Deterministic IP allocator: TEST-NET-3 for public, RFC 1918 for private."""
+"""Deterministic IP allocator: CGN (RFC 6598) for public, RFC 1918 for private."""
 
 from __future__ import annotations
 
@@ -12,9 +12,9 @@ from zabbix_automap.generator.factories._ip_alloc import (
 )
 
 
-def test_public_ip_in_test_net_3() -> None:
+def test_public_ip_in_cgn_pool() -> None:
     ip = public_ip(group_index=0, host_index=0)
-    assert ip.startswith("203.0.113.")
+    assert ip.startswith("100.64.")
 
 
 def test_public_ip_deterministic_per_group_and_host() -> None:
