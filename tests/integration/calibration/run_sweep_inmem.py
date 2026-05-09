@@ -187,9 +187,7 @@ def _load_baseline(path: Path) -> dict[str, dict[str, int]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(
-        description="Docker-free iterative-search calibration sweep."
-    )
+    parser = argparse.ArgumentParser(description="Docker-free iterative-search calibration sweep.")
     parser.add_argument("--baseline", required=True, type=Path)
     parser.add_argument(
         "--strategy",
@@ -250,8 +248,7 @@ def main() -> int:
         s = score(m, baseline=base)
         scores.append(s)
         print(
-            f"{args.label},{fx},{m.canvas_area},{m.overlap_pixel_area}"
-            f",{m.crossing_count},{s:.1f}"
+            f"{args.label},{fx},{m.canvas_area},{m.overlap_pixel_area},{m.crossing_count},{s:.1f}"
         )
 
     if scores:
@@ -259,9 +256,7 @@ def main() -> int:
         print(f"{args.label},WORST,-,-,-,{max(scores):.1f}")
 
     if args.save is not None:
-        args.save.write_text(
-            json.dumps(captured, indent=2, sort_keys=True), encoding="utf-8"
-        )
+        args.save.write_text(json.dumps(captured, indent=2, sort_keys=True), encoding="utf-8")
         print(f"# wrote {len(captured)} fixtures to {args.save}", file=sys.stderr)
     return 0
 

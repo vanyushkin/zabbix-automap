@@ -353,9 +353,7 @@ def _run_one(cfg: AppConfig, hosts: list[RawHostFacts], multiplier: float) -> _P
     """
     source = FakeMonitoringSource(hosts=hosts)
     renderer = CapturingMapRenderer()
-    pipeline = _F4Pipeline(
-        cfg, outer_multiplier=multiplier, source=source, renderer=renderer
-    )
+    pipeline = _F4Pipeline(cfg, outer_multiplier=multiplier, source=source, renderer=renderer)
     report = pipeline.run()
     if report.errors:
         # Errors are per-map; surface them so the experiment doesn't

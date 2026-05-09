@@ -44,6 +44,7 @@ class NoSearchStrategy:
         scorer: GeometryScorer,
         budget: SearchBudget,
     ) -> SearchResult:
+        del budget  # NoSearch never iterates; budget is part of the Protocol contract only.
         host_count = _count_leaves(tree)
         layout, router_name, router = self._historical_choice(
             scope,

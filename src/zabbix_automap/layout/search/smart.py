@@ -74,6 +74,7 @@ class SmartSearchStrategy:
 
         ctx = _SearchContext(
             tree=tree,
+            scope=scope,
             capabilities=capabilities,
             canvas=canvas,
             scorer=scorer,

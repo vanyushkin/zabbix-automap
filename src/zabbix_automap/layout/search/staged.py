@@ -9,6 +9,7 @@ budget.plateau_iterations consecutive non-improving candidates.
 
 from __future__ import annotations
 
+import copy
 import math
 import time
 from dataclasses import dataclass, field
@@ -71,6 +72,43 @@ def _make_router(name: str) -> EdgeRouter:
 _ROUTING_ESCALATION: tuple[str, ...] = ("lane_track", "astar")
 
 
+def _scope_canvas_strategy(scope: Scope) -> CanvasStrategy:
+    """Pick canvas_strategy per scope (mirrors NoSearchStrategy historical defaults).
+
+    - ``client``: ``fit_to_screen`` — per-client maps stay compact so many of
+      them fit on one viewport.
+    - ``admin`` / ``unscoped``: ``fit_to_content`` — overview maps need the
+      canvas to grow with the topology, otherwise large fixtures get clamped
+      into a too-small box and exhibit icon overlap + crossing explosions.
+    """
+    if scope == "client":
+        return "fit_to_screen"
+    return "fit_to_content"
+
+
+# AdaptiveLayoutAlgorithm's default ``max_columns`` (kept in sync with
+# ``adaptive.AdaptiveLayoutAlgorithm.__init__``). Used as the anchor candidate's
+# column count — matches what ``NoSearchStrategy`` would have picked.
+_ADAPTIVE_DEFAULT_MAX_COLUMNS = 6
+
+
+def _anchor_max_columns(scope: Scope, n_root: int) -> int:
+    """Anchor candidate column count — mirrors ``AdaptiveLayoutAlgorithm`` defaults."""
+    del scope, n_root  # both scopes use the adaptive default; included for future tuning
+    return _ADAPTIVE_DEFAULT_MAX_COLUMNS
+
+
+def _anchor_lane_strategy(scope: Scope) -> LaneStrategy:
+    """Anchor candidate lane strategy — mirrors ``NoSearchStrategy._historical_choice``.
+
+    Per-client maps were historically rendered with ``dense`` lanes for
+    compactness; admin/unscoped overviews used ``reserved`` to give links room.
+    """
+    if scope == "client":
+        return "dense"
+    return "reserved"
+
+
 class StagedSearchStrategy:
     name: str = "staged"
 
@@ -84,19 +122,27 @@ class StagedSearchStrategy:
         scorer: GeometryScorer,
         budget: SearchBudget,
     ) -> SearchResult:
-        del scope  # scope-specific defaults handled by NoSearchStrategy; staged is scope-agnostic
         ctx = _SearchContext(
             tree=tree,
+            scope=scope,
             capabilities=capabilities,
             canvas=canvas,
             scorer=scorer,
             budget=budget,
             start_time=time.monotonic(),
         )
-        # Stage 1: enumerate layout candidates with gap_fill routing.
-        # Stage 1 always enumerates the full grid (subject to budget/plateau);
-        # early-exit only applies during Stage 2 routing escalation.
+        # Stage 1: enumerate layout candidates with gap_fill routing. Plateau
+        # detection is suppressed during Stage 1 — its purpose is to populate
+        # the layout-space sample so Stage 2 has something to escalate.
+        # Without this guard, a strong anchor candidate followed by a few
+        # naturally worse parameter-grid corners would trip the 3-iteration
+        # plateau threshold and skip Stage 2 entirely (the escalation pass
+        # is where most crossings improvements happen on lane_track / astar
+        # fixtures). Plateau and early_exit semantics still apply to Stage 2.
+        ctx.plateau_enabled = False
         stage1 = self._stage1(ctx)
+        ctx.plateau_enabled = True
+        ctx.plateau_streak = 0
         # Pick top-K layouts (best score first).
         top = sorted(stage1, key=lambda c: c.score)[:_TOP_K]
         # Stage 2: escalate routing for each top-K layout.
@@ -115,7 +161,22 @@ class StagedSearchStrategy:
             n_root = 1
         target_cols = max(1, math.ceil(math.sqrt(n_root * ctx.canvas.aspect_ratio)))
         col_candidates = sorted({max(1, target_cols + delta) for delta in (-2, -1, 0, 1, 2)})
+        canvas_strategy = _scope_canvas_strategy(ctx.scope)
         produced: list[IterationCandidate] = []
+        # Anchor candidate: matches NoSearchStrategy's per-scope choice. Evaluating
+        # this first sets the search self-baseline to the historical layout so
+        # subsequent candidates' canvas_growth_ratio is measured against a sane
+        # reference (not the first arbitrary corner of the parameter grid). On
+        # large fixtures (e.g. visual_topology_lane.yaml) the first
+        # (target_cols-2, dense) corner produces a degenerate skinny canvas,
+        # making every wider alternative blow past the canvas hard cap and
+        # collapsing the search to that corner.
+        anchor_params = _LayoutParams(
+            max_columns=_anchor_max_columns(ctx.scope, n_root),
+            lane_strategy=_anchor_lane_strategy(ctx.scope),
+            canvas_strategy=canvas_strategy,
+        )
+        produced.append(ctx.evaluate(params=anchor_params, routing_name="gap_fill"))
         for cols in col_candidates:
             for lane in _LANE_STRATEGIES:
                 if ctx.should_stop():
@@ -123,8 +184,10 @@ class StagedSearchStrategy:
                 params = _LayoutParams(
                     max_columns=cols,
                     lane_strategy=lane,
-                    canvas_strategy="fit_to_screen",
+                    canvas_strategy=canvas_strategy,
                 )
+                if params == anchor_params:
+                    continue  # already evaluated as the baseline anchor
                 cand = ctx.evaluate(
                     params=params,
                     routing_name="gap_fill",
@@ -168,6 +231,7 @@ def _params_from_tuple(
 @dataclass
 class _SearchContext:
     tree: TopologyTree
+    scope: Scope
     capabilities: RendererCapabilities
     canvas: CanvasTarget
     scorer: GeometryScorer
@@ -178,6 +242,7 @@ class _SearchContext:
     early_exited: bool = False
     stop_reason: StoppedReason | None = None
     plateau_streak: int = 0
+    plateau_enabled: bool = True
     best_score: float = math.inf
 
     def evaluate(
@@ -193,7 +258,16 @@ class _SearchContext:
             map_width=self.canvas.width,
             map_height=self.canvas.height,
         )
-        result: LayoutResult = layout_algo.compute(self.tree, capabilities=self.capabilities)
+        # AdaptiveLayoutAlgorithm mutates the tree: it stamps geometry on every
+        # HierarchyNode and (for ``lane_strategy='reserved'``) populates
+        # ``metadata.lane_grid`` and spreads node positions to make room for
+        # lanes. NoSearchStrategy compute()s once so the mutation is invisible,
+        # but staged/smart re-compute many times on the SAME tree, accumulating
+        # state that warps later iterations (e.g. lane reservations from a
+        # previous candidate inflate the canvas of the next). Each evaluation
+        # therefore needs a fresh tree; deepcopy is the cheap, correct guard.
+        tree_for_layout = copy.deepcopy(self.tree)
+        result: LayoutResult = layout_algo.compute(tree_for_layout, capabilities=self.capabilities)
         router = _make_router(routing_name)
         result = router.route(result)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
@@ -219,7 +293,7 @@ class _SearchContext:
         if len(self.history) >= self.budget.max_iterations:
             self.stop_reason = "budget"
             return True
-        if self.plateau_streak >= self.budget.plateau_iterations:
+        if self.plateau_enabled and self.plateau_streak >= self.budget.plateau_iterations:
             self.stop_reason = "plateau"
             return True
         if self.budget.wall_clock_seconds is not None:

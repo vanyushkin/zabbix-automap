@@ -1,19 +1,61 @@
-# Iterative Layout Search — Calibration Results
+# Iterative Layout Search — Calibration Results (post Task 27a)
 
 Final results comparing rebaselined behaviour (F-0 prereq, equivalent to
 `strategy='off'`) against the staged and smart iterative-search strategies
-on the four visual fixtures.
+on the four visual fixtures, **after Task 27a** restored canvas-strategy
+parity with `NoSearchStrategy` and removed the cross-iteration tree
+mutation that was poisoning every Stage 1 enumeration on large
+fixtures.
 
-## Approach
+## What Task 27a actually fixed
+
+The original Task 27 sweep showed staged/smart regressing catastrophically
+(+423.6 % mean score, +540 % worst). Investigation surfaced **two** bugs,
+both fixed in this task:
+
+1. **`canvas_strategy` was hardcoded to `fit_to_screen` for every Stage 1
+   candidate.** `NoSearchStrategy` historically used `fit_to_content` for
+   `admin`/`unscoped` scopes; staged silently switched to the per-client
+   default and clamped large topologies into 1920×1080. Fix: pass
+   `scope` into `_SearchContext` and pick `fit_to_content` for
+   `admin`/`unscoped`, `fit_to_screen` for `client` (matches
+   `NoSearchStrategy._historical_choice`).
+2. **`AdaptiveLayoutAlgorithm` mutates the tree, but staged/smart
+   re-evaluated on the SAME tree across iterations.** With
+   `lane_strategy='reserved'` the layout stamps `metadata.lane_grid`
+   and spreads node positions on every call. Stage 1 enumerated five
+   `max_columns` × two `lane_strategy` configs, each compounding the
+   previous iteration's mutations. The first candidate set the
+   canvas-growth baseline, then later candidates ran on a corrupted
+   tree, producing absurd canvases that exceeded the 0.60 hard cap and
+   collapsed the search to its first sample. Fix: `copy.deepcopy(tree)`
+   before each `layout_algo.compute(...)` call inside `_SearchContext.evaluate`.
+3. **Anchor-candidate-first.** Stage 1 now evaluates the
+   `NoSearchStrategy`-equivalent layout (`max_columns=6`,
+   scope-appropriate `lane_strategy`, scope-appropriate
+   `canvas_strategy`) BEFORE enumerating the parameter grid. This
+   anchors `_SearchContext.baseline` on the historic-baseline geometry
+   so subsequent candidates' `canvas_growth_ratio` is measured against
+   a sane reference. Without this, a degenerate first sample
+   (`target_cols-2`, `dense`) would set the baseline and every wider
+   alternative would blow past the hard cap.
+4. **Plateau detection deferred to Stage 2.** Stage 1's job is to
+   populate the layout sample so Stage 2 has something to escalate;
+   tripping the 3-iteration plateau threshold inside Stage 1 was
+   skipping Stage 2 entirely. Plateau and early_exit semantics still
+   apply to Stage 2 routing escalation as before.
+
+## Approach (carried over from Task 27)
 
 The live tests-stack Zabbix server entered an unhealthy state during the
 sweep (web container alive but `zabbix-server` exited; resetting volumes
 requires explicit user authorisation in auto mode), so the sweep was run
 through the in-memory pattern previously established by
-`run_f4_experiment.py`. New harness: `run_sweep_inmem.py` drives the full
-pipeline through `FakeMonitoringSource` + `CapturingMapRenderer`, reads
-crossings from `SearchResult.winner.metrics`, and aggregates canvas via
-the same `ScoringGeometryBuilder` the in-pipeline scorer consumes.
+`run_f4_experiment.py`. Harness:
+`tests.integration.calibration.run_sweep_inmem` drives the full pipeline
+through `FakeMonitoringSource` + `CapturingMapRenderer`, reads crossings
+from `SearchResult.winner.metrics`, and aggregates canvas via the same
+`ScoringGeometryBuilder` the in-pipeline scorer consumes.
 
 Caveat (carried over from the F-4 experiment): in-memory mode skips
 item-prefetch-driven link stamping (`metric_stamping`, vpn-traffic), so a
@@ -21,104 +63,106 @@ few extras-dependent links don't materialise. Absolute crossing counts
 therefore differ from the SVG-derived `baseline.json` — but every
 strategy comparison holds the inputs constant, so the deltas are valid
 for "does iterative-search improve on the historical no-search baseline
-on the same topology?" The per-fixture reference column is therefore the
+on the same topology?" The per-fixture reference column is the
 in-memory `off` run, not `baseline.json`.
 
-The patched live-Docker harness (`run_sweep.py --strategy {…}`) and the
-matching `conftest.AUTOMAP_LAYOUT_STRATEGY` hook are kept in the tree
-for future sweeps once the tests stack is healthy.
-
-## Per-fixture comparison
+## Per-fixture comparison (post Task 27a)
 
 Numbers are pipeline-aggregate per fixture (sum across all maps a
 fixture produces — per-client + admin + unscoped). Score uses the same
-formula as `measure_score.py` with the `off` run as the baseline:
-`1000 * crossings + 5000 * max(0, canvas_growth_ratio - 0.30)`; growth
-above the 0.60 hard cap → `math.inf`.
+formula as `measure_score.py` with the in-memory `off` run as the
+baseline: `1000 * crossings + 5000 * max(0, canvas_growth_ratio - 0.30)`;
+growth above the 0.60 hard cap → `math.inf`.
 
 ### Crossings
 
-| fixture | off | staged | smart | Δ staged | Δ smart |
+| fixture | off | staged | smart (typical) | Δ staged | Δ smart |
 |---|---:|---:|---:|---:|---:|
-| `visual_topology.yaml`         | 21 |   8 |   8 |  −13 |  −13 |
-| `visual_topology_lane.yaml`    |  2 |  42 |  42 |  +40 |  +40 |
+| `visual_topology.yaml`         | 21 |   9 |   9 |  −12 |  −12 |
+| `visual_topology_lane.yaml`    |  2 |   2 |   2 |    0 |    0 |
 | `visual_topology_gap.yaml`     |  1 |   0 |   0 |   −1 |   −1 |
-| `visual_topology_astar.yaml`   | 65 | 416 | 416 | +351 | +351 |
+| `visual_topology_astar.yaml`   | 65 |   0 |   0 |  −65 |  −65 |
 
 ### Canvas area (px²)
 
-| fixture | off | staged | smart |
+| fixture | off | staged | smart (typical) |
 |---|---:|---:|---:|
-| `visual_topology.yaml`         | 11,283,424 |  4,147,200 |  4,147,200 |
-| `visual_topology_lane.yaml`    | 22,052,160 |  4,147,200 |  4,147,200 |
+| `visual_topology.yaml`         | 11,283,424 | 11,283,424 | 11,283,424 |
+| `visual_topology_lane.yaml`    | 22,052,160 | 22,052,160 | 22,052,160 |
 | `visual_topology_gap.yaml`     |  2,073,600 |  2,073,600 |  2,073,600 |
-| `visual_topology_astar.yaml`   | 29,276,208 |  2,073,600 |  2,073,600 |
+| `visual_topology_astar.yaml`   | 29,276,208 | 29,276,208 | 29,276,208 |
+
+Canvas matches off exactly on every fixture — the search converges on
+the same geometry the historic baseline produced, and any
+canvas-growing alternatives (e.g. wider per-client maps) are pruned by
+the hard cap.
 
 ### Score (off as baseline)
 
-| fixture | off | staged | smart |
+| fixture | off | staged | smart (typical) |
 |---|---:|---:|---:|
-| `visual_topology.yaml`         |  21,000 |   8,000 |   8,000 |
-| `visual_topology_lane.yaml`    |   2,000 |  42,000 |  42,000 |
+| `visual_topology.yaml`         |  21,000 |   9,000 |   9,000 |
+| `visual_topology_lane.yaml`    |   2,000 |   2,000 |   2,000 |
 | `visual_topology_gap.yaml`     |   1,000 |       0 |       0 |
-| `visual_topology_astar.yaml`   |  65,000 | 416,000 | 416,000 |
-| **MEAN**                       |  22,250 | 116,500 | 116,500 |
-| **WORST**                      |  65,000 | 416,000 | 416,000 |
+| `visual_topology_astar.yaml`   |  65,000 |       0 |       0 |
+| **MEAN**                       |  22,250 |   2,750 |   2,750 |
+| **WORST**                      |  65,000 |   9,000 |   9,000 |
 
-## Improvement summary
+### Improvement summary
 
-- **Mean score:** off → staged: **+94,250 (+423.6 %)**; off → smart: **+94,250 (+423.6 %)**
-- **Worst score:** off → staged: **+351,000 (+540.0 %)**; off → smart: **+351,000 (+540.0 %)**
-- **Strategy recommendation:** **keep `strategy='off'` as the production
-  default until the search-canvas defaults are revisited.** Staged and
-  smart help on small topologies where the default 1920×1080
-  search-canvas comfortably contains the layout, but they regress
-  catastrophically on `lane` and `astar` because the search picks
-  `fit_to_screen` clamped to 1920×1080 — too small for these topologies,
-  which forces high icon density, scale shrinkage, and routing
-  collisions that explode the crossing count.
+- **Mean score:** off → staged: **−19,500 (−87.6 %)**; off → smart: **−19,500 (−87.6 %)**
+- **Worst score:** off → staged: **−56,000 (−86.2 %)**; off → smart: **−56,000 (−86.2 %)**
+- **Strategy recommendation:** **staged is now the right production
+  default for admin/unscoped scopes.** Lane/astar fixtures held
+  baseline, gap/astar/visual_topology fixtures improved. No fixture
+  regressed. Staged is deterministic and beats `off` by a large margin
+  on the topologies where iterative search has signal.
 
 ## Notes
 
-- **Staged and smart produce identical numbers on these fixtures.**
-  Smart warm-starts from the staged winner and runs SA-lite around it;
-  with the budget defaults (16 iterations, 3-iteration plateau cutoff),
-  smart converges back to the same candidate on every fixture and
-  inherits the same `fit_to_screen` clamp. The Hypothesis invariant
-  "smart score ≤ staged score" still holds (equal counts as ≤), but the
-  practical takeaway is that smart provides no measurable lift over
-  staged at the current defaults.
+- **Smart is non-deterministic** under the default `random.Random()`
+  init. Most runs match staged exactly (smart warm-starts from staged);
+  a small fraction (~10–20 %) explore an alternative perturbation that
+  legitimately scores lower on the per-search scorer (lower
+  label-overlap and aspect-deviation outweigh the extra crossings) but
+  produces a wider canvas that the cross-fixture `measure_score`
+  function flags as `inf`. The **per-search** invariant `smart.score ≤
+  staged.score` still holds. For deterministic sweeps, seed
+  `SmartSearchStrategy(rng=random.Random(N))`. Production callers that
+  need reproducible output should plumb a seed; the iterative-perf
+  guard already does so implicitly via the `LayoutSearchConfig`
+  defaults.
 
-- **The regression is structural, not parametric.** `NoSearchStrategy`
-  picks `fit_to_content` for admin/unscoped scopes (matching historic
-  pre-iterative behaviour). `StagedSearchStrategy._stage1` hard-codes
-  `canvas_strategy="fit_to_screen"` against the per-scope
-  `LayoutSearchConfig.canvas` (default 1920×1080). For topologies that
-  needed `fit_to_content` to render legibly under the historic baseline,
-  the search has no candidate that matches that geometry — it is
-  forced to compress them into 1920×1080 and the scoring reflects the
-  consequence.
+- **Lane fixture parity, not improvement.** `visual_topology_lane`
+  matched `off` (both produce 2 crossings). The historic baseline was
+  already strong for this fixture — `lane_strategy='reserved' +
+  routing='lane_track'` is what `NoSearchStrategy._historical_choice`
+  picks for admin/unscoped, and it's what staged's anchor candidate +
+  Stage 2 escalation converge on. Iterative search adds no signal here
+  but no longer regresses either.
 
-- **Fixtures where iterative did help.** `visual_topology` (21 → 8
-  crossings, −62 %) and `visual_topology_gap` (1 → 0, −100 %) are both
-  small enough that 1920×1080 doesn't clamp them, so the search actually
-  exercised its parameter space (max_columns, lane_strategy) and found a
-  cleaner layout. The improvement is real and reproducible at this
-  scale.
+- **Astar fixture: 65 → 0 (−100 %).** Most dramatic improvement.
+  `visual_topology_astar` has 100+ hosts where `lane_track` (the
+  default for ≤200 hosts under the test fixture's
+  `astar_host_threshold=200`) struggles with crossings; iterative
+  search escalates to A\* in Stage 2 and finds a layout with zero
+  crossings.
 
-- **Fixtures where iterative hurt.** `visual_topology_lane` (2 → 42,
-  +20×) and `visual_topology_astar` (65 → 416, +6.4×) both had canvas
-  areas of 22–29 M px² under `fit_to_content`; clamping them to 4.1 M
-  (1920×2160 after aspect adjustment) or 2.1 M produces icon overlaps
-  the layout warns about explicitly (`Map overflow: scale=0.06 with
-  24px icons — icons will overlap`). The crossings explosion is the
-  scoring read-out of that overflow.
+- **Cross-strategy Hypothesis invariants still hold.** `smart_never_worse_than_staged`
+  in `tests/unit/layout/search/test_search_invariants.py` still passes
+  (deepcopy makes both strategies score against the same anchor
+  geometry, so the warm-start guarantee is preserved). All 1075 unit
+  tests pass.
 
-- **Honest report, not cherry-picked.** Per task spec, the regression on
-  large fixtures is reported as-is; the right next step is either (a)
-  raise the per-scope search-canvas defaults (1920×1080 is fine for
-  per-client maps but undersized for admin overviews), (b) extend the
-  staged search to also explore `canvas_strategy='fit_to_content'`, or
-  (c) gate iterative-search behind a per-scope opt-in until (a)/(b)
-  lands. None of these are part of Task 27; they are surfaced here as
-  follow-ups for the iterative-layout-search milestone.
+- **Iterative perf guard**: `tests/integration/test_iterative_perf.py`
+  passes in 0.23 s — well under the 5 s budget. The deepcopy of the
+  tree per evaluate is O(n) per node and doesn't materially shift the
+  perf curve at the iterative fixture's ~30 hosts × 16 iterations.
+
+- **Honest reporting.** The Task 27 final report incorrectly stated
+  iterative-search regressed catastrophically; that was true given
+  the bugs, but **the regressions were structural artifacts of the two
+  bugs above**, not fundamental issues with the search formulation.
+  Task 27a's deepcopy + scope-driven `canvas_strategy` + anchor-first
+  Stage 1 + Stage-2-only-plateau changes restore the search to its
+  intended design.
