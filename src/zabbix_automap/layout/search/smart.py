@@ -30,6 +30,7 @@ from zabbix_automap.contracts.scoring import CanvasTarget
 from zabbix_automap.layout.scoring import GeometryScorer
 from zabbix_automap.layout.search.base import Scope
 from zabbix_automap.layout.search.staged import (
+    _ASTAR_BEND_PENALTY_CHOICES,
     _ASTAR_CELL_SIZE_CHOICES,
     _PADDING_MULTIPLIER_CHOICES,
     CanvasStrategy,
@@ -169,7 +170,14 @@ class SmartSearchStrategy:
         # exclude "canvas_strat" entirely when the scope has only one
         # admissible value (admin/unscoped), otherwise the perturbation
         # is a no-op and effectively wastes an iteration.
-        choices: list[str] = ["max_cols", "lane", "padding_mult", "astar_cell", "routing"]
+        choices: list[str] = [
+            "max_cols",
+            "lane",
+            "padding_mult",
+            "astar_cell",
+            "astar_bend",  # F-17
+            "routing",
+        ]
         if len(canvas_choices) > 1:
             choices.append("canvas_strat")
         choice = rng.choice(choices)
@@ -181,6 +189,7 @@ class SmartSearchStrategy:
                 canvas_strategy=params.canvas_strategy,
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
+                astar_bend_penalty=params.astar_bend_penalty,
             )
         elif choice == "lane":
             new_lane: LaneStrategy = "reserved" if params.lane_strategy == "dense" else "dense"
@@ -190,6 +199,7 @@ class SmartSearchStrategy:
                 canvas_strategy=params.canvas_strategy,
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
+                astar_bend_penalty=params.astar_bend_penalty,
             )
         elif choice == "padding_mult":
             new_padding = _next_in_cycle(_PADDING_MULTIPLIER_CHOICES, params.padding_multiplier)
@@ -199,6 +209,7 @@ class SmartSearchStrategy:
                 canvas_strategy=params.canvas_strategy,
                 padding_multiplier=new_padding,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
+                astar_bend_penalty=params.astar_bend_penalty,
             )
         elif choice == "astar_cell":
             new_cell = _next_in_cycle(_ASTAR_CELL_SIZE_CHOICES, params.astar_cell_size_ratio)
@@ -208,6 +219,17 @@ class SmartSearchStrategy:
                 canvas_strategy=params.canvas_strategy,
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=new_cell,
+                astar_bend_penalty=params.astar_bend_penalty,
+            )
+        elif choice == "astar_bend":
+            new_bend = _next_in_cycle(_ASTAR_BEND_PENALTY_CHOICES, params.astar_bend_penalty)
+            params = _LayoutParams(
+                max_columns=params.max_columns,
+                lane_strategy=params.lane_strategy,
+                canvas_strategy=params.canvas_strategy,
+                padding_multiplier=params.padding_multiplier,
+                astar_cell_size_ratio=params.astar_cell_size_ratio,
+                astar_bend_penalty=new_bend,
             )
         elif choice == "canvas_strat":
             new_canvas: CanvasStrategy = _next_in_cycle(canvas_choices, params.canvas_strategy)
@@ -217,6 +239,7 @@ class SmartSearchStrategy:
                 canvas_strategy=new_canvas,
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
+                astar_bend_penalty=params.astar_bend_penalty,
             )
         else:
             idx = _ROUTING_NAMES.index(routing) if routing in _ROUTING_NAMES else 0

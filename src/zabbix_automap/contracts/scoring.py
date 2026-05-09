@@ -54,12 +54,42 @@ class ScoringGeometry:
 
 @dataclass(frozen=True)
 class ScoreWeights:
-    crossings: float = 1000.0
+    # F-16 rebalance — user feedback: "пересечение полезное, просто
+    # важность опустим пониже". Transversal X-crossings remain a useful
+    # signal (a tiebreaker between otherwise-equivalent layouts) but
+    # they are no longer the dominant penalty term. ``edge_overlap``
+    # below carries the real visual cost: when two links lie on top of
+    # each other the viewer cannot tell them apart, which is strictly
+    # worse than letting them cross at a point.
+    #
+    # Calibration target: at default weights, 4 px of co-linear sharing
+    # equals one X-crossing (200 = 50 × 4). Anything beyond a 4 px cell
+    # of overlap costs more than letting the lines cross — the
+    # iterative search naturally trades a few crossings for clean
+    # corridor separation.
+    crossings: float = 200.0
     label_overlap: float = 1.0
     aspect_penalty: float = 4000.0
     canvas_growth: float = 5000.0
     canvas_growth_budget: float = 0.30
     canvas_hard_cap: float = 0.60
+    # F-16: per-pixel cost of co-linear edge overlap (two segments lying
+    # on top of each other for some length). Pure transversal crossings
+    # are scored separately by ``crossings`` — this dimension catches the
+    # "lines running inside one another" case the crossing test misses.
+    # Default 50.0 is calibrated so 20 px of overlap costs as much as a
+    # single crossing under default ``crossings=1000.0`` — i.e. anything
+    # longer than ~20 px of co-linear sharing is worse than just letting
+    # the lines cross transversally.
+    edge_overlap: float = 50.0
+    # F-16: tolerances for the co-linear test. ``angle_tol_deg`` admits
+    # near-parallel segments (production routers emit axis-aligned paths
+    # but gap_fill emits diagonals — tolerate a few degrees of float
+    # drift on the diagonal case). ``dist_tol_px`` tolerates segments
+    # offset by a few pixels (default 4 ≈ A* default cell size, so
+    # adjacent-cell parallel runs still register as overlap).
+    edge_overlap_angle_tol_deg: float = 5.0
+    edge_overlap_dist_tol_px: float = 4.0
 
 
 @dataclass(frozen=True)
@@ -71,6 +101,12 @@ class Metrics:
     1.0 means the candidate matches the target; >1.0 means it exceeds
     the target (and is penalised once it goes past
     ``ScoreWeights.canvas_growth_budget``).
+
+    ``edge_overlap_px`` (F-16) is the total length, in pixels, of
+    co-linear (parallel + close) segments belonging to *different*
+    polylines. Visual cost: when two links share a segment, the viewer
+    cannot tell which goes where — strictly worse than a transversal
+    X crossing.
     """
 
     crossings: int
@@ -78,4 +114,5 @@ class Metrics:
     canvas_aspect: float
     aspect_deviation: float
     canvas_growth_ratio: float
+    edge_overlap_px: int = 0
     over_hard_cap: bool = False

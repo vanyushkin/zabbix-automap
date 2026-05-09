@@ -52,6 +52,11 @@ class GeometryScorer:
         """
         crossings = _count_crossings(sg.polylines)
         overlap = _label_overlap(sg.label_rects, sg.polylines)
+        edge_ov = _edge_overlap(
+            sg.polylines,
+            angle_tol_deg=self.weights.edge_overlap_angle_tol_deg,
+            dist_tol_px=self.weights.edge_overlap_dist_tol_px,
+        )
         target = self.canvas.aspect_ratio
         ratio = sg.aspect
         deviation = max(0.0, abs(ratio - target) - self.canvas.aspect_tolerance)
@@ -70,6 +75,7 @@ class GeometryScorer:
                 canvas_aspect=ratio,
                 aspect_deviation=deviation,
                 canvas_growth_ratio=growth,
+                edge_overlap_px=edge_ov,
                 over_hard_cap=True,
             )
             return math.inf, metrics
@@ -79,6 +85,7 @@ class GeometryScorer:
             + self.weights.label_overlap * overlap
             + self.weights.aspect_penalty * deviation
             + self.weights.canvas_growth * growth_over_budget
+            + self.weights.edge_overlap * edge_ov
         )
         metrics = Metrics(
             crossings=crossings,
@@ -86,6 +93,7 @@ class GeometryScorer:
             canvas_aspect=ratio,
             aspect_deviation=deviation,
             canvas_growth_ratio=growth,
+            edge_overlap_px=edge_ov,
             over_hard_cap=False,
         )
         return score, metrics
@@ -114,6 +122,85 @@ def _count_crossings(
             if _segments_cross(sa[1], sa[2], sb[1], sb[2]):
                 count += 1
     return count
+
+
+def _edge_overlap(
+    polys: tuple[tuple[tuple[int, int], ...], ...],
+    *,
+    angle_tol_deg: float,
+    dist_tol_px: float,
+) -> int:
+    """Sum of co-linear overlap length (px) across pairs of segments.
+
+    Two segments overlap co-linearly when (a) their direction vectors
+    are parallel within ``angle_tol_deg`` and (b) the perpendicular
+    distance between them is within ``dist_tol_px``. The contribution
+    is the projection-overlap length (i.e. how much of segment B's
+    length, projected onto segment A's axis, lies inside segment A).
+
+    Pairs from the same polyline are skipped (mirrors
+    ``_count_crossings``); adjacent chain segments meeting at a bend
+    are perpendicular by construction so this filter is mainly a
+    defence against future routers that emit straight multi-segment
+    chains. F-16.
+    """
+    segs: list[tuple[int, tuple[int, int], tuple[int, int]]] = []
+    for idx, poly in enumerate(polys):
+        for a, b in zip(poly, poly[1:], strict=False):
+            if a == b:
+                continue
+            segs.append((idx, a, b))
+    sin_tol = math.sin(math.radians(angle_tol_deg))
+    total = 0.0
+    for i, sa in enumerate(segs):
+        for sb in segs[i + 1 :]:
+            if sa[0] == sb[0]:
+                continue
+            total += _pair_collinear_overlap(
+                sa[1], sa[2], sb[1], sb[2], sin_tol=sin_tol, dist_tol=dist_tol_px
+            )
+    return int(total)
+
+
+def _pair_collinear_overlap(
+    a1: tuple[int, int],
+    a2: tuple[int, int],
+    b1: tuple[int, int],
+    b2: tuple[int, int],
+    *,
+    sin_tol: float,
+    dist_tol: float,
+) -> float:
+    """Co-linear overlap length between two segments. 0 if not parallel
+    within tolerance OR perp distance > dist_tol OR projection disjoint."""
+    vax, vay = a2[0] - a1[0], a2[1] - a1[1]
+    vbx, vby = b2[0] - b1[0], b2[1] - b1[1]
+    la2 = vax * vax + vay * vay
+    lb2 = vbx * vbx + vby * vby
+    if la2 == 0 or lb2 == 0:
+        return 0.0
+    la = math.sqrt(la2)
+    lb = math.sqrt(lb2)
+    # |sin(angle)| via cross-product magnitude / (|va| |vb|)
+    cross_mag = abs(vax * vby - vay * vbx)
+    if cross_mag > sin_tol * la * lb:
+        return 0.0
+    # Perpendicular distance from b1 to the infinite line through a1 a2
+    # = |va × (b1 - a1)| / |va|
+    dx, dy = b1[0] - a1[0], b1[1] - a1[1]
+    perp = abs(vax * dy - vay * dx) / la
+    if perp > dist_tol:
+        return 0.0
+    # Project b1 and b2 onto a's parametric axis (t in [0, 1] = inside A).
+    inv_la2 = 1.0 / la2
+    t_b1 = (dx * vax + dy * vay) * inv_la2
+    dx2, dy2 = b2[0] - a1[0], b2[1] - a1[1]
+    t_b2 = (dx2 * vax + dy2 * vay) * inv_la2
+    t_lo = max(0.0, min(t_b1, t_b2))
+    t_hi = min(1.0, max(t_b1, t_b2))
+    if t_hi <= t_lo:
+        return 0.0
+    return (t_hi - t_lo) * la
 
 
 def _segments_cross(

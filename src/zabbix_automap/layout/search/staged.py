@@ -51,6 +51,13 @@ _LANE_STRATEGIES: tuple[LaneStrategy, ...] = ("dense", "reserved")
 # the grid further (see :func:`StagedSearchStrategy._stage1`).
 _PADDING_MULTIPLIER_CHOICES: tuple[float, ...] = (1.0, 1.5)
 _ASTAR_CELL_SIZE_CHOICES: tuple[int, ...] = (8, 16)
+# F-17: A* bend-penalty choices. Lower bend_penalty → more zigzag →
+# more waypoints → diverse paths that sidestep co-linear sharing
+# (the F-16 ``edge_overlap`` penalty pushes the scorer to prefer these).
+# Default 2 matches AStarRoutingStrategy.bend_penalty's historical value;
+# adding 1 gives the search a knob to bend more freely when corridor
+# congestion is the dominant cost.
+_ASTAR_BEND_PENALTY_CHOICES: tuple[int, ...] = (1, 2)
 
 # AdaptiveLayoutAlgorithm's default ``padding`` (kept in sync with
 # ``adaptive.AdaptiveLayoutAlgorithm.__init__``). Multiplied by
@@ -74,6 +81,12 @@ class _LayoutParams:
     # F-14: A* grid cell-size ratio. Smaller ratio = finer grid = more
     # waypoints and more diverse paths (at higher search cost).
     astar_cell_size_ratio: int = 8
+    # F-17: A* bend penalty. Lower = more zigzag (more waypoints) which
+    # the F-16 edge_overlap term often prefers because parallel routes
+    # are less likely to lie on top of each other when forced to bend
+    # around obstacles. Default 2 matches the historical
+    # AStarRoutingStrategy default.
+    astar_bend_penalty: int = 2
 
     def as_tuple(self) -> tuple[tuple[str, object], ...]:
         return (
@@ -82,6 +95,7 @@ class _LayoutParams:
             ("canvas_strategy", self.canvas_strategy),
             ("padding_multiplier", self.padding_multiplier),
             ("astar_cell_size_ratio", self.astar_cell_size_ratio),
+            ("astar_bend_penalty", self.astar_bend_penalty),
         )
 
 
@@ -98,6 +112,7 @@ def _make_router(
     if name == "astar":
         return AStarRoutingStrategy(
             cell_size_ratio=params.astar_cell_size_ratio,
+            bend_penalty=params.astar_bend_penalty,
             use_cache=use_cache,
         )
     raise ValueError(f"unknown routing strategy: {name}")
@@ -304,13 +319,18 @@ class StagedSearchStrategy:
             if ctx.should_stop():
                 return
             # F-14: when escalating to A*, try the non-default cell-size-ratio
-            # too. lane_track has no equivalent dimension (fixed grid).
-            astar_cells = (
-                _ASTAR_CELL_SIZE_CHOICES
-                if routing_name == "astar"
-                else (params.astar_cell_size_ratio,)
-            )
-            for cell_ratio in astar_cells:
+            # too. F-17: also probe the non-default bend_penalty so the
+            # search can find more-zigzag routes that avoid co-linear
+            # sharing. lane_track has neither dimension (fixed grid).
+            if routing_name == "astar":
+                astar_combos = tuple(
+                    (cell, bend)
+                    for cell in _ASTAR_CELL_SIZE_CHOICES
+                    for bend in _ASTAR_BEND_PENALTY_CHOICES
+                )
+            else:
+                astar_combos = ((params.astar_cell_size_ratio, params.astar_bend_penalty),)
+            for cell_ratio, bend_penalty in astar_combos:
                 if ctx.should_stop():
                     return
                 routed_params = _LayoutParams(
@@ -319,6 +339,7 @@ class StagedSearchStrategy:
                     canvas_strategy=params.canvas_strategy,
                     padding_multiplier=params.padding_multiplier,
                     astar_cell_size_ratio=cell_ratio,
+                    astar_bend_penalty=bend_penalty,
                 )
                 cand = ctx.evaluate(params=routed_params, routing_name=routing_name)
                 if cand.score <= ctx.budget.early_exit_score:
@@ -347,18 +368,23 @@ def _params_from_tuple(
     canvas: CanvasStrategy = "fit_to_content" if canvas_raw == "fit_to_content" else "fit_to_screen"
     # F-14: padding_multiplier and astar_cell_size_ratio default if absent
     # (backward-compat for tuples produced before F-14).
+    # F-17: same backward-compat for astar_bend_penalty.
     padding_mult_raw = items.get("padding_multiplier", 1.0)
     if not isinstance(padding_mult_raw, int | float):
         raise TypeError(f"padding_multiplier must be number, got {type(padding_mult_raw)}")
     astar_cell_raw = items.get("astar_cell_size_ratio", 8)
     if not isinstance(astar_cell_raw, int):
         raise TypeError(f"astar_cell_size_ratio must be int, got {type(astar_cell_raw)}")
+    astar_bend_raw = items.get("astar_bend_penalty", 2)
+    if not isinstance(astar_bend_raw, int):
+        raise TypeError(f"astar_bend_penalty must be int, got {type(astar_bend_raw)}")
     return _LayoutParams(
         max_columns=max_cols_raw,
         lane_strategy=lane,
         canvas_strategy=canvas,
         padding_multiplier=float(padding_mult_raw),
         astar_cell_size_ratio=astar_cell_raw,
+        astar_bend_penalty=astar_bend_raw,
     )
 
 

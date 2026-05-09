@@ -167,7 +167,8 @@ output:
   # visual fixtures; tune up `crossings` if your topology suffers
   # from edge crossings, or up `canvas_growth` to keep maps tight.
   layout_search:
-    strategy: off
+    # Quoted to avoid YAML 1.1 → false coercion of unquoted `off`.
+    strategy: "off"
     max_iterations: 16
     plateau_iterations: 3
     canvas:

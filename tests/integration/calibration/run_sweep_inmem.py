@@ -152,6 +152,7 @@ class _FixtureResult:
     crossings: int
     canvas_area: int
     map_count: int
+    edge_overlap_px: int
 
 
 def _run_one(cfg: AppConfig, hosts: list[RawHostFacts]) -> _FixtureResult:
@@ -165,17 +166,20 @@ def _run_one(cfg: AppConfig, hosts: list[RawHostFacts]) -> _FixtureResult:
 
     total_crossings = 0
     total_canvas = 0
+    total_edge_overlap = 0
     caps = renderer.capabilities()
     for _map_name, search_result in report.search_history:
         candidate = search_result.winner
         sg = ScoringGeometryBuilder(caps).build(candidate.layout)
         total_crossings += candidate.metrics.crossings
         total_canvas += sg.canvas_width * sg.canvas_height
+        total_edge_overlap += candidate.metrics.edge_overlap_px
 
     return _FixtureResult(
         crossings=total_crossings,
         canvas_area=total_canvas,
         map_count=len(report.search_history),
+        edge_overlap_px=total_edge_overlap,
     )
 
 
@@ -220,7 +224,7 @@ def main() -> int:
         return 2
 
     captured: dict[str, dict[str, int]] = {}
-    print("label,fixture,canvas,overlap,crossings,score")
+    print("label,fixture,canvas,overlap,crossings,edge_overlap_px,score")
     scores: list[float] = []
     for fx in _FIXTURES:
         cfg = _load_fixture(fx, args.strategy)
@@ -233,22 +237,30 @@ def main() -> int:
             canvas_area=result.canvas_area,
             overlap_pixel_area=0,
             crossing_count=result.crossings,
+            edge_overlap_px=result.edge_overlap_px,
         )
         captured[fx] = {
             "canvas_area": m.canvas_area,
             "overlap_pixel_area": m.overlap_pixel_area,
             "crossing_count": m.crossing_count,
+            "edge_overlap_px": m.edge_overlap_px,
         }
+        base_dict = baselines.get(
+            fx,
+            {"canvas_area": 0, "overlap_pixel_area": 0, "crossing_count": 0},
+        )
+        # Tolerate baselines saved before F-16 (no edge_overlap_px field).
         base = Metrics(
-            **baselines.get(
-                fx,
-                {"canvas_area": 0, "overlap_pixel_area": 0, "crossing_count": 0},
-            )
+            canvas_area=base_dict.get("canvas_area", 0),
+            overlap_pixel_area=base_dict.get("overlap_pixel_area", 0),
+            crossing_count=base_dict.get("crossing_count", 0),
+            edge_overlap_px=base_dict.get("edge_overlap_px", 0),
         )
         s = score(m, baseline=base)
         scores.append(s)
         print(
-            f"{args.label},{fx},{m.canvas_area},{m.overlap_pixel_area},{m.crossing_count},{s:.1f}"
+            f"{args.label},{fx},{m.canvas_area},{m.overlap_pixel_area},"
+            f"{m.crossing_count},{m.edge_overlap_px},{s:.1f}"
         )
 
     if scores:

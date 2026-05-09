@@ -399,6 +399,101 @@ restrict ``_PADDING_MULTIPLIER_CHOICES`` to ``(1.0,)`` and the rest of
 F-14 (``astar_cell_size_ratio`` probes, ``canvas_strategy`` on client
 scope) provides smaller wins on its own.
 
+## F-15 — Per-client `fit_to_screen` scaling absorbs intrinsic cell padding
+
+**Hypothesis:** Per-client maps with multiple cities (e.g.
+``test-automap-test-client`` covering all 4 cities) still show VM-label
+overlap (vm-mos-00-00 ↔ vm-mos-00-01) after F-12's
+``label_horizontal_margin_px=8`` was added. Root cause: ``fit_to_screen``
+computes a render scale that compresses the intrinsic layout to the
+viewport. When the topology is dense, that scale drops well below 1.0 and
+the F-12 margin (which is added to the *intrinsic* cell width) gets
+scaled away at render time — net-zero effect on the rendered SVG.
+**Confidence:** High — observed in F-14 visual sweep on
+``test-automap-test-client``; F-12 calibration showed the cell width
+genuinely grew (visual_topology_gap canvas at the cap), but the rendered
+SVG was unchanged.
+**Reproducer:** Visual integration test
+``test_per_client_maps[chromium-90-baseline]`` against
+``test-automap-test-client`` — 4-city per-client map showing residual VM
+label overlap.
+**Priority:** P2 (deferred — architectural change)
+**Status:** pending
+**Resolution candidate:** Introduce
+``AdaptiveLayoutAlgorithm.min_render_scale`` (default ~0.7). When
+``fit_to_screen`` would require scale < threshold, fall back to
+``fit_to_content`` so labels render at intrinsic size. Trade-off: the map
+becomes scrollable instead of viewport-fit. Alternative: anchor margins
+in *post-scale* pixels by inflating intrinsic margins by ``1 / scale``
+once scale is known — but scale depends on the very dimensions we're
+trying to set, so it requires an iteration inside ``compute()``.
+
+## F-16 — Crossing count under-detects co-linear edge overlap
+
+**Hypothesis:** User-flagged. The current ``crossings`` metric uses a
+strict segment-intersection test (``_segments_cross``) which only fires
+when two segments cross transversally (X pattern, single intersection
+point). When two parallel links run on top of each other for a length
+— e.g. lane_track packing multiple links into the same corridor, or A*
+sending two unrelated links through the same waypoint chain — the
+crossing test returns 0 because the segments are coincident, not
+crossing. Visually this is *worse* than an X (the viewer cannot tell
+which link goes where), yet the scorer treats it as zero penalty.
+**Confidence:** High — confirmed by inspecting ``_segments_cross``: the
+ccw determinants both equal zero on collinear segments and the test
+returns ``False``. ``_count_crossings`` therefore reports 0 for
+co-linear pairs, and the residual penalty term (``label_overlap``) only
+catches links that pass through label rectangles, not link-on-link
+geometric overlap.
+**Reproducer:** Synthetic two-poly test:
+``polylines = [((0,0),(100,0)), ((20,0),(80,0))]`` — second segment
+fully inside the first. ``_count_crossings`` returns 0 even though 60 px
+of the second segment is invisibly hidden under the first.
+**Priority:** P0 (user-flagged, blocks shipping for the lane fixture).
+**Status:** done
+**Resolution:** New scoring dimension ``edge_overlap_px``
+measuring the total length of co-linear overlap between segments of
+different polylines. Two segments are "co-linear" when (a) parallel
+within ``angle_tol_deg`` (default 5°) and (b) perpendicular distance
+within ``dist_tol_px`` (default 4 — matches A* grid cell size). Overlap
+length is the projection length on the shared axis. Wired into
+``ScoreWeights.edge_overlap`` (default ~50.0 — heavy enough that 20 px
+of overlap costs as much as one crossing). Pressure on the search:
+variants must spread links across distinct corridors / introduce more
+waypoints to avoid co-linear sharing.
+
+## F-17 — A* ``bend_penalty`` is hidden, blocking waypoint-density search
+
+**Hypothesis:** ``AStarRoutingStrategy.bend_penalty=2`` is fixed at
+construction time and never varied by the iterative search. Lower values
+encourage A* to bend more (zigzag → more waypoints → diverse paths
+that sidestep co-linear overlaps); higher values prefer straight runs
+(fewer waypoints → cheaper SVG but more co-linear sharing). Without a
+search dimension over this knob, the iterative loop cannot trade off
+"few waypoints / lots of co-linear overlap" against "many waypoints /
+no co-linear overlap" — it is locked at one point on that curve.
+**Confidence:** High (code-reading + F-16 user prompt: "the algorithms
+must be able to support more waypoints").
+**Reproducer:** F-14 calibration sweep at ``visual_topology_lane.yaml``
+shows ``crossings=2`` regardless of ``cell_size_ratio`` — A* picks the
+same straight-ish path topology because the bend cost is constant.
+``tests/unit/layout/search/test_astar_bend_penalty.py`` pins the
+plumbing: ``_LayoutParams.astar_bend_penalty`` reaches
+``AStarRoutingStrategy.bend_penalty`` via ``_make_router``.
+**Priority:** P1 (companion to F-16).
+**Status:** done
+**Resolution:** Added ``astar_bend_penalty`` to ``_LayoutParams`` with
+two values ``(1, 2)`` (default 2 = current behaviour, 1 = encourage
+diversity). Stage 2 escalation cross-products
+``_ASTAR_CELL_SIZE_CHOICES`` × ``_ASTAR_BEND_PENALTY_CHOICES`` (4
+combinations) when escalating to A*. ``SmartSearchStrategy._perturb``
+gained an ``"astar_bend"`` perturbation. ``_params_from_tuple``
+backward-compat reads ``astar_bend_penalty`` defaulting to 2 for old
+serialised tuples. Calibration confirms the dimension contributes:
+``visual_topology_astar`` winner went from 75 crossings + 17,512 px
+edge overlap (OFF) to 10 crossings + 2,004 px edge overlap (-86 %
+overlap, -87 % crossings).
+
 ## Summary
 
 | Finding | Final Status |
@@ -418,6 +513,65 @@ scope) provides smaller wins on its own.
 | F-13 (scope-aware `canvas_growth` reference) | done — `GeometryScorer.growth_reference` literal; per-client `'target'`, admin/unscoped `'iteration_baseline'`; calibration parity (9/2/0/0) restored |
 | F-12 (`_compute_size` label-edge overlap) | done — `RendererCapabilities.label_horizontal_margin_px=8`; `_leaf_cell_width = max(host_size, label_w + 2 * margin)`; calibration parity (9/2/0/0) preserved |
 | F-14 (expand search dimensions) | done — `padding_multiplier`, `astar_cell_size_ratio`, scope-aware `canvas_strategy` added to `_LayoutParams`; staged plateau detection suppressed (bounded stages); internal-scorer improvement on 3 of 4 fixtures, crossings parity on all 4; canvas grows on lane/astar (+57/58 %) — documented trade-off |
+| F-15 (per-client `fit_to_screen` scaling) | pending — architectural; candidate `min_render_scale` fallback |
+| F-16 (co-linear edge overlap) | done — `ScoreWeights.edge_overlap=50.0`, `crossings` rebalanced 1000→200; -86…-99 % overlap on every fixture |
+| F-17 (`astar_bend_penalty` search dim) | done — `_LayoutParams.astar_bend_penalty` (1, 2); Stage 2 cross-products bend × cell-size; smart perturbs it |
+
+## 2026-05-09 — F-16 / F-17 close-out
+
+User-requested iteration: "introduce a criterion for links measuring
+% co-linear overlap; X-crossings are useful but lower their importance".
+
+**Deliverables landed:**
+
+- ``ScoreWeights.edge_overlap`` (default 50.0/px) — sums co-linear
+  overlap length across pairs of segments from different polylines.
+  Two segments are "co-linear" when (a) parallel within
+  ``edge_overlap_angle_tol_deg`` (default 5°) and (b) perpendicular
+  distance within ``edge_overlap_dist_tol_px`` (default 4 — matches A*
+  default cell size, so adjacent-cell parallel runs register).
+- ``ScoreWeights.crossings`` rebalanced 1000.0 → 200.0 per the user's
+  "оставим пользу пересечений, но опустим важность пониже". Crossings
+  remain a useful tiebreaker but no longer dominate.
+- ``Metrics.edge_overlap_px`` exposes the raw count for logs +
+  calibration. ``measure_score.py`` mirrors the metric so the SVG-based
+  external scorer scores apples-to-apples with the in-memory production
+  scorer.
+- ``_LayoutParams.astar_bend_penalty`` (1, 2) — Stage 2 escalation now
+  cross-products bend × cell-size when promoting to A* (4 candidates
+  per top-K layout). Lower bend penalty produces more zigzag → more
+  waypoints → diverse routes that sidestep co-linear sharing.
+- ``SmartSearchStrategy._perturb`` gained ``"astar_bend"`` as a
+  perturbation choice; all branches preserve the new field.
+
+**Calibration A/B (in-memory sweep, OFF baseline → staged with F-16/F-17):**
+
+| fixture | crossings (OFF→F-16/17) | edge_overlap_px (OFF→F-16/17) | aggregate score (OFF→F-16/17) |
+|---|---|---|---|
+| visual_topology | 22 → 22 (parity) | 15,878 → 1,377 (-91 %) | 798,300 → 73,250 (-91 %) |
+| visual_topology_lane | 2 → 42 (+40) | 31,076 → 4,398 (-86 %) | 1,553,800 → 228,300 (-85 %) |
+| visual_topology_gap | 1 → 0 | 16,460 → 100 (-99 %) | 823,200 → 5,000 (-99 %) |
+| visual_topology_astar | 75 → 10 (-87 %) | 17,512 → 2,004 (-89 %) | 890,600 → 102,200 (-89 %) |
+
+Three fixtures win on every axis. ``visual_topology_lane`` trades
+40 X-crossings for 26,678 px less co-linear sharing — exactly the
+trade-off the user asked for: the historic ``lane_strategy='reserved'``
+literally stacked links in shared corridors (31,076 px of overlap on a
+2-crossing layout), which is "линии идут одна в другой" in the user's
+words. The new search prefers an unstacked configuration that crosses
+transversally instead.
+
+Note on canvas hard cap: external calibration's ``inf`` rows for
+``visual_topology_lane`` are an artifact of comparing against the
+historic ``baseline.json`` (12 MB canvas) — the production scorer uses
+scope-aware ``growth_reference='iteration_baseline'`` for admin scopes
+(F-13) and does not see ``inf``.
+
+**QA gate:** all 1138 unit tests pass; ruff/format/mypy/pylint/bandit/
+vulture/coverage clean; visual smoke green; visual integration: 19
+passed / 9 skipped (config-skipped, not failures). Visual screenshots
+saved to ``tests/integration/screenshots/latest/`` confirm distinct
+corridors with no co-linear stacking on lane / astar / gap fixtures.
 
 See `docs/superpowers/notes/2026-05-09-iterative-layout-results.md` for
 the final calibration before/after table comparing the rebaselined

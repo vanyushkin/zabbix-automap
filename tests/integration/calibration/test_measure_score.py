@@ -99,10 +99,13 @@ def test_score_overlap_per_pixel_weight_one() -> None:
 
 
 def test_score_zero_baseline_canvas_does_not_divide_by_zero() -> None:
-    """Defensive: empty baseline should not raise."""
+    """Defensive: empty baseline should not raise.
+
+    Score = 2 crossings × W_CROSS (200, lowered in F-16) = 400.
+    """
     baseline = Metrics(canvas_area=0, overlap_pixel_area=0, crossing_count=0)
     proposed = Metrics(canvas_area=1_000_000, overlap_pixel_area=0, crossing_count=2)
-    assert score(proposed, baseline=baseline) == pytest.approx(2000.0)
+    assert score(proposed, baseline=baseline) == pytest.approx(400.0)
 
 
 def test_extract_no_labels_no_overlap() -> None:

@@ -24,11 +24,19 @@ import math
 import re
 from dataclasses import dataclass
 
+# Mirrors :class:`zabbix_automap.contracts.scoring.ScoreWeights` defaults.
+# Kept in sync manually because the calibration script reads SVG output
+# (browser-rendered) while the production scorer reads the ScoringGeometry
+# typed contract; the *weights* must match so calibration scores compare
+# directly to production scores.
 W_OVERLAP = 1.0  # per pixel of label overlap
-W_CROSS = 1000.0  # per crossing
+W_CROSS = 200.0  # per crossing — F-16: lowered (X useful but not dominant)
+W_EDGE_OVERLAP = 50.0  # per pixel of co-linear edge overlap (F-16)
 W_CANVAS = 5000.0  # per unit of growth-over-budget
 CANVAS_GROWTH_BUDGET = 0.30
 CANVAS_HARD_CAP = 0.60
+EDGE_OVERLAP_ANGLE_TOL_DEG = 5.0
+EDGE_OVERLAP_DIST_TOL_PX = 4.0
 
 
 @dataclass(frozen=True)
@@ -36,6 +44,7 @@ class Metrics:
     canvas_area: int
     overlap_pixel_area: int
     crossing_count: int
+    edge_overlap_px: int = 0
 
 
 def extract_metrics_from_svg(svg: str) -> Metrics:
@@ -45,10 +54,16 @@ def extract_metrics_from_svg(svg: str) -> Metrics:
     overlap = _sum_pairwise_overlap(label_rects)
     polylines = _polylines(svg)
     crossings = _count_pairwise_crossings(polylines)
+    edge_overlap = _sum_pairwise_edge_overlap(
+        polylines,
+        angle_tol_deg=EDGE_OVERLAP_ANGLE_TOL_DEG,
+        dist_tol_px=EDGE_OVERLAP_DIST_TOL_PX,
+    )
     return Metrics(
         canvas_area=canvas_w * canvas_h,
         overlap_pixel_area=overlap,
         crossing_count=crossings,
+        edge_overlap_px=edge_overlap,
     )
 
 
@@ -58,6 +73,7 @@ def score(
     baseline: Metrics,
     w_overlap: float = W_OVERLAP,
     w_cross: float = W_CROSS,
+    w_edge_overlap: float = W_EDGE_OVERLAP,
     w_canvas: float = W_CANVAS,
     growth_budget: float = CANVAS_GROWTH_BUDGET,
     hard_cap: float = CANVAS_HARD_CAP,
@@ -75,6 +91,7 @@ def score(
     return (
         w_overlap * metrics.overlap_pixel_area
         + w_cross * metrics.crossing_count
+        + w_edge_overlap * metrics.edge_overlap_px
         + w_canvas * growth_over_budget
     )
 
@@ -183,6 +200,70 @@ def _count_pairwise_crossings(polys: list[list[tuple[int, int]]]) -> int:
             if _segments_cross(seg_a[1], seg_a[2], seg_b[1], seg_b[2]):
                 count += 1
     return count
+
+
+def _sum_pairwise_edge_overlap(
+    polys: list[list[tuple[int, int]]],
+    *,
+    angle_tol_deg: float,
+    dist_tol_px: float,
+) -> int:
+    """Mirrors :func:`zabbix_automap.layout.scoring._edge_overlap` for SVG.
+
+    Sum of co-linear overlap length (px) across pairs of segments
+    belonging to *different* polylines (F-16).
+    """
+    segs: list[tuple[int, tuple[int, int], tuple[int, int]]] = []
+    for poly_idx, poly in enumerate(polys):
+        for a, b in zip(poly, poly[1:], strict=False):
+            if a == b:
+                continue
+            segs.append((poly_idx, a, b))
+    sin_tol = math.sin(math.radians(angle_tol_deg))
+    total = 0.0
+    for i, sa in enumerate(segs):
+        for sb in segs[i + 1 :]:
+            if sa[0] == sb[0]:
+                continue
+            total += _pair_collinear_overlap(
+                sa[1], sa[2], sb[1], sb[2], sin_tol=sin_tol, dist_tol=dist_tol_px
+            )
+    return int(total)
+
+
+def _pair_collinear_overlap(
+    a1: tuple[int, int],
+    a2: tuple[int, int],
+    b1: tuple[int, int],
+    b2: tuple[int, int],
+    *,
+    sin_tol: float,
+    dist_tol: float,
+) -> float:
+    vax, vay = a2[0] - a1[0], a2[1] - a1[1]
+    vbx, vby = b2[0] - b1[0], b2[1] - b1[1]
+    la2 = vax * vax + vay * vay
+    lb2 = vbx * vbx + vby * vby
+    if la2 == 0 or lb2 == 0:
+        return 0.0
+    la = math.sqrt(la2)
+    lb = math.sqrt(lb2)
+    cross_mag = abs(vax * vby - vay * vbx)
+    if cross_mag > sin_tol * la * lb:
+        return 0.0
+    dx, dy = b1[0] - a1[0], b1[1] - a1[1]
+    perp = abs(vax * dy - vay * dx) / la
+    if perp > dist_tol:
+        return 0.0
+    inv_la2 = 1.0 / la2
+    t_b1 = (dx * vax + dy * vay) * inv_la2
+    dx2, dy2 = b2[0] - a1[0], b2[1] - a1[1]
+    t_b2 = (dx2 * vax + dy2 * vay) * inv_la2
+    t_lo = max(0.0, min(t_b1, t_b2))
+    t_hi = min(1.0, max(t_b1, t_b2))
+    if t_hi <= t_lo:
+        return 0.0
+    return (t_hi - t_lo) * la
 
 
 def _segments_cross(
