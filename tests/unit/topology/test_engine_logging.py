@@ -26,10 +26,10 @@ class _AlwaysAppliesRule:
     priority = 1
     description = "always applies and succeeds"
 
-    def applies_to(self, hosts: list[EnrichedHost]) -> bool:
+    def applies_to(self, _hosts: list[EnrichedHost]) -> bool:
         return True
 
-    def execute(self, ctx: TopologyContext, params: BaseModel) -> None:
+    def execute(self, _ctx: TopologyContext, _params: BaseModel) -> None:
         return None
 
 
