@@ -72,8 +72,15 @@ class LayoutSearchConfig(BaseModel):
     """
 
     strategy: Literal["staged", "smart", "off"] = "staged"
-    max_iterations: int = Field(default=16, ge=1)
-    plateau_iterations: int = Field(default=3, ge=1)
+    # Default budget bumped from 16 → 24 and plateau from 3 → 6 (post sub-project 4
+    # evaluation). With 4 routing strategies (gap_fill, lane_track, astar, hybrid)
+    # × 6 perturbation axes, the v1 budget exited before Smart could explore the
+    # routing dimension; on visual_topology test_client this missed an astar layout
+    # at 12 crossings vs gap_fill's 17. The wider budget surfaces those wins. See
+    # tests/integration/calibration/test_baseline_drift.py for the live regression
+    # net.
+    max_iterations: int = Field(default=24, ge=1)
+    plateau_iterations: int = Field(default=6, ge=1)
     wall_clock_seconds: float | None = Field(default=None, gt=0)
     canvas: CanvasConfig = Field(default_factory=CanvasConfig)
     weights: WeightsConfig = Field(default_factory=WeightsConfig)
