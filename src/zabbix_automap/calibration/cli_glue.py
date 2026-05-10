@@ -12,6 +12,7 @@ For each (fixture YAML, candidate ScoreWeights) pair, this evaluator:
 
 from __future__ import annotations
 
+import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -23,7 +24,7 @@ from zabbix_automap.calibration.contracts import FixtureRunSummary
 from zabbix_automap.config.app import AppConfig
 from zabbix_automap.contracts import IterationCandidate, ObjectiveVector, SearchResult
 from zabbix_automap.contracts.facts import HostInterface, RawHostFacts
-from zabbix_automap.contracts.scoring import ScoreWeights
+from zabbix_automap.contracts.scoring import Metrics, ScoreWeights
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.pipeline import Pipeline
 from zabbix_automap.renderers._testing import CapturingMapRenderer
@@ -126,11 +127,71 @@ _AXIS_NAME_BY_INDEX: tuple[str, ...] = (
 )
 
 
+# Fixed yardstick: judge every chosen layout with these weights, regardless of which
+# weights the search loop used to *pick* it. Without this, the calibration objective
+# is gameable — small candidate weights produce small candidate scores, which lowers
+# the objective ratio against baseline regardless of actual layout quality.
+_YARDSTICK_WEIGHTS: ScoreWeights = ScoreWeights()
+
+
+def _yardstick_score_and_objectives(
+    metrics: Metrics,
+) -> tuple[float, ObjectiveVector]:
+    """Recompute (score, ObjectiveVector) from raw ``metrics`` using default ScoreWeights.
+
+    Mirrors :meth:`GeometryScorer.score` arithmetic on already-extracted raw
+    metrics. Used by the calibration evaluator to compare layouts on a fixed
+    yardstick, independent of the candidate weights that drove the search.
+    """
+    weights = _YARDSTICK_WEIGHTS
+    if (metrics.canvas_growth_ratio - 1.0) > weights.canvas_hard_cap:
+        link_clarity = (
+            weights.crossings * metrics.crossings + weights.edge_overlap * metrics.edge_overlap_px
+        )
+        label_clarity = (
+            weights.label_overlap * metrics.label_overlap_px
+            + weights.container_label_overlap * metrics.container_label_overlap_px
+        )
+        container_respect = weights.container_border_cross * metrics.container_border_crossings
+        return math.inf, ObjectiveVector(
+            link_clarity=link_clarity,
+            label_clarity=label_clarity,
+            container_respect=container_respect,
+            canvas_fit=math.inf,
+        )
+    growth_over_budget = max(0.0, metrics.canvas_growth_ratio - 1.0 - weights.canvas_growth_budget)
+    link_clarity = (
+        weights.crossings * metrics.crossings + weights.edge_overlap * metrics.edge_overlap_px
+    )
+    label_clarity = (
+        weights.label_overlap * metrics.label_overlap_px
+        + weights.container_label_overlap * metrics.container_label_overlap_px
+    )
+    container_respect = weights.container_border_cross * metrics.container_border_crossings
+    canvas_fit = (
+        weights.aspect_penalty * metrics.aspect_deviation
+        + weights.canvas_growth * growth_over_budget
+        + weights.cluster_aspect_penalty * metrics.cluster_aspect_deviation_sum
+    )
+    score = link_clarity + label_clarity + container_respect + canvas_fit
+    return score, ObjectiveVector(
+        link_clarity=link_clarity,
+        label_clarity=label_clarity,
+        container_respect=container_respect,
+        canvas_fit=canvas_fit,
+    )
+
+
 def _aggregate_search_results(
     fixture_name: str,
     search_history: list[tuple[str, SearchResult]],
 ) -> FixtureRunSummary:
-    """Sum winner_score across maps; take per-axis (min, max) over all per-map fronts."""
+    """Sum yardstick-scored winner across maps; per-axis ranges from yardstick-rescored fronts.
+
+    Each map's chosen winner is re-scored with the default ``ScoreWeights``
+    yardstick. This makes the calibration objective measure layout quality
+    independent of the candidate weights that drove the search choice.
+    """
     if not search_history:
         return FixtureRunSummary(
             fixture=fixture_name,
@@ -146,13 +207,15 @@ def _aggregate_search_results(
     axis_hi = [float("-inf")] * 4
     for _map_name, search_result in search_history:
         cand: IterationCandidate = search_result.winner
-        total_score += cand.score
+        winner_score, winner_obj = _yardstick_score_and_objectives(cand.metrics)
+        total_score += winner_score
         for i, axis_name in enumerate(_AXIS_NAME_BY_INDEX):
-            summed_objectives[i] += getattr(cand.objectives, axis_name)
+            summed_objectives[i] += getattr(winner_obj, axis_name)
         pareto_size_sum += len(search_result.pareto_front)
         for member in search_result.pareto_front:
+            _, member_obj = _yardstick_score_and_objectives(member.metrics)
             for i, axis_name in enumerate(_AXIS_NAME_BY_INDEX):
-                v = getattr(member.objectives, axis_name)
+                v = getattr(member_obj, axis_name)
                 axis_lo[i] = min(axis_lo[i], v)
                 axis_hi[i] = max(axis_hi[i], v)
     if axis_lo[0] == float("inf"):
