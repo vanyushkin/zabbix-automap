@@ -204,25 +204,41 @@ class AdaptiveLayoutAlgorithm:
     def _compute_fixed_canvas(self, tree: TopologyTree) -> LayoutResult:
         map_w, map_h = self._map_width, self._map_height
         padding = self._padding
+        canvas_aspect = map_w / map_h
 
         root_regular = [c for c in tree.root.children if c.node_type != NodeType.GATEWAY]
         max_root_cols = min(len(root_regular), self._max_columns) if root_regular else 1
 
         last_rects: dict[int, _Rect] = {}
         for icon_size in reversed(ICON_SIZES):
+            # Collect all root_cols values that fit at this icon_size, ranked by
+            # aspect-distance to canvas (closer = better visual match).
+            candidates: list[tuple[float, int, dict[int, _Rect]]] = []
             for root_cols in range(max_root_cols, 0, -1):
-                last_rects = self._lay_out(tree, host_size=icon_size, root_max_columns=root_cols)
-                root_rect = last_rects[id(tree.root)]
+                rects = self._lay_out(tree, host_size=icon_size, root_max_columns=root_cols)
+                root_rect = rects[id(tree.root)]
                 scale = min(map_w / root_rect.width, map_h / root_rect.height)
                 threshold = icon_size / (icon_size + padding)
                 if scale >= threshold:
-                    self._write_geometry(tree.root, last_rects)
-                    return LayoutResult(
-                        tree=tree,
-                        canvas=Geometry(x=0, y=0, width=map_w, height=map_h),
-                        icon_size=icon_size,
-                        scale=scale,
-                    )
+                    layout_h = root_rect.height if root_rect.height > 0 else 1
+                    layout_aspect = root_rect.width / layout_h
+                    aspect_dist = abs(layout_aspect - canvas_aspect)
+                    candidates.append((aspect_dist, root_cols, rects))
+                last_rects = rects  # for overflow fallback
+
+            if candidates:
+                # L1: pick the candidate closest to canvas aspect ratio.
+                candidates.sort(key=lambda c: c[0])
+                _, _best_root_cols, best_rects = candidates[0]
+                best_root_rect = best_rects[id(tree.root)]
+                best_scale = min(map_w / best_root_rect.width, map_h / best_root_rect.height)
+                self._write_geometry(tree.root, best_rects)
+                return LayoutResult(
+                    tree=tree,
+                    canvas=Geometry(x=0, y=0, width=map_w, height=map_h),
+                    icon_size=icon_size,
+                    scale=best_scale,
+                )
 
         # Overflow: settled at 24 px, 1 col. last_rects holds that layout.
         self._write_geometry(tree.root, last_rects)

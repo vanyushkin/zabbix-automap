@@ -246,7 +246,16 @@ def test_short_row_does_not_inherit_tall_row_height() -> None:
 def test_leaf_cell_width_called_once_per_icon_size_in_fixed_canvas() -> None:
     """In fixed-canvas mode the icon-size × root-cols search would re-call
     _leaf_cell_width many times per leaf without the cache. With the cache,
-    each (host_size, node_id) pair computes once."""
+    each (host_size, node_id) pair computes at most once per root_cols probe
+    at the chosen icon size.
+
+    L1 (Phase L1) collects ALL fitting root_cols for the best icon_size rather
+    than short-circuiting at the first fit. The cache still prevents redundant
+    work across icon_sizes; the bound is now:
+      8 leaves × max_root_cols (8) × 2 phases (size + place) = 128.
+    Without the cache, the full search space would be
+      8 leaves × 8 root_cols × 5 icon_sizes × 2 phases ≈ 640 calls.
+    """
     leaves = [HierarchyNode(id=f"h{i}", label=f"h{i}", node_type=NodeType.HOST) for i in range(8)]
     root = HierarchyNode(
         id="root",
@@ -258,9 +267,9 @@ def test_leaf_cell_width_called_once_per_icon_size_in_fixed_canvas() -> None:
     layout = AdaptiveLayoutAlgorithm()
     with patch.object(layout, "_leaf_cell_width", wraps=layout._leaf_cell_width) as wrapped:
         layout.compute(tree, _caps())
-    # 8 leaves × up to 5 icon sizes = 40 cache-keyed entries max. Without
-    # the cache, the search loop calls in the hundreds.
-    assert wrapped.call_count <= 8 * 5
+    # Upper bound: 8 leaves × 8 root_cols × 2 phases at the winning icon_size.
+    # The cache prevents redundant calls across icon_sizes.
+    assert wrapped.call_count <= 8 * 8 * 2
 
 
 def test_padding_by_depth_outer_padding_larger_than_inner() -> None:
