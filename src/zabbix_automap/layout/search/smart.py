@@ -46,6 +46,10 @@ from zabbix_automap.layout.search.staged import (
 
 _ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar", "hybrid")
 
+# C3: discrete pack_density choices for SmartSearchStrategy perturbation.
+# 1.0 = today's tight grid (identity); lower values add breathing room.
+_PACK_DENSITY_CHOICES: tuple[float, ...] = (0.4, 0.6, 0.8, 1.0)
+
 _CycleT = TypeVar("_CycleT")
 
 
@@ -192,6 +196,7 @@ class SmartSearchStrategy:
             "astar_cell",
             "astar_bend",  # F-17
             "routing",
+            "pack_density",  # C3
         ]
         if len(canvas_choices) > 1:
             choices.append("canvas_strat")
@@ -205,6 +210,7 @@ class SmartSearchStrategy:
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=params.astar_bend_penalty,
+                container_pack_density=params.container_pack_density,
             )
         elif choice == "lane":
             new_lane: LaneStrategy = "reserved" if params.lane_strategy == "dense" else "dense"
@@ -219,6 +225,7 @@ class SmartSearchStrategy:
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=params.astar_bend_penalty,
+                container_pack_density=params.container_pack_density,
             )
         elif choice == "routing":
             # Cycle to the next routing strategy in ``_ROUTING_NAMES``. With
@@ -241,6 +248,7 @@ class SmartSearchStrategy:
                 padding_multiplier=new_padding,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=params.astar_bend_penalty,
+                container_pack_density=params.container_pack_density,
             )
         elif choice == "astar_cell":
             new_cell = _next_in_cycle(_ASTAR_CELL_SIZE_CHOICES, params.astar_cell_size_ratio)
@@ -251,6 +259,7 @@ class SmartSearchStrategy:
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=new_cell,
                 astar_bend_penalty=params.astar_bend_penalty,
+                container_pack_density=params.container_pack_density,
             )
         elif choice == "astar_bend":
             new_bend = _next_in_cycle(_ASTAR_BEND_PENALTY_CHOICES, params.astar_bend_penalty)
@@ -261,6 +270,7 @@ class SmartSearchStrategy:
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=new_bend,
+                container_pack_density=params.container_pack_density,
             )
         elif choice == "canvas_strat":
             new_canvas: CanvasStrategy = _next_in_cycle(canvas_choices, params.canvas_strategy)
@@ -271,6 +281,19 @@ class SmartSearchStrategy:
                 padding_multiplier=params.padding_multiplier,
                 astar_cell_size_ratio=params.astar_cell_size_ratio,
                 astar_bend_penalty=params.astar_bend_penalty,
+                container_pack_density=params.container_pack_density,
+            )
+        elif choice == "pack_density":
+            # C3: cycle through {0.4, 0.6, 0.8, 1.0} one step at a time.
+            new_density = _next_in_cycle(_PACK_DENSITY_CHOICES, params.container_pack_density)
+            params = _LayoutParams(
+                max_columns=params.max_columns,
+                lane_strategy=params.lane_strategy,
+                canvas_strategy=params.canvas_strategy,
+                padding_multiplier=params.padding_multiplier,
+                astar_cell_size_ratio=params.astar_cell_size_ratio,
+                astar_bend_penalty=params.astar_bend_penalty,
+                container_pack_density=new_density,
             )
         return params, routing
 

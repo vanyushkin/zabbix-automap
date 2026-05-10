@@ -95,6 +95,12 @@ class _LayoutParams:
     # around obstacles. Default 2 matches the historical
     # AStarRoutingStrategy default.
     astar_bend_penalty: int = 2
+    # C3: container packing density ∈ [0.4, 1.0]. Controls how tightly
+    # children are packed inside containers by scaling the inter-cell
+    # padding. 1.0 = today's tight grid (identity / regression-safe
+    # default); 0.4 = 1.6× padding (more breathing room). SmartSearch
+    # perturbs this dimension; StagedSearch always uses 1.0.
+    container_pack_density: float = 1.0
 
     def as_tuple(self) -> tuple[tuple[str, object], ...]:
         """Serialise to the ``(key, value)`` tuple form used by ``IterationCandidate``."""
@@ -105,6 +111,7 @@ class _LayoutParams:
             ("padding_multiplier", self.padding_multiplier),
             ("astar_cell_size_ratio", self.astar_cell_size_ratio),
             ("astar_bend_penalty", self.astar_bend_penalty),
+            ("container_pack_density", self.container_pack_density),
         )
 
 
@@ -397,6 +404,11 @@ def _params_from_tuple(
     astar_bend_raw = items.get("astar_bend_penalty", 2)
     if not isinstance(astar_bend_raw, int):
         raise TypeError(f"astar_bend_penalty must be int, got {type(astar_bend_raw)}")
+    # C3: container_pack_density defaults to 1.0 for backward-compat with
+    # tuples produced before C3 (those lack the key).
+    pack_density_raw = items.get("container_pack_density", 1.0)
+    if not isinstance(pack_density_raw, int | float):
+        raise TypeError(f"container_pack_density must be number, got {type(pack_density_raw)}")
     return _LayoutParams(
         max_columns=max_cols_raw,
         lane_strategy=lane,
@@ -404,6 +416,7 @@ def _params_from_tuple(
         padding_multiplier=float(padding_mult_raw),
         astar_cell_size_ratio=astar_cell_raw,
         astar_bend_penalty=astar_bend_raw,
+        container_pack_density=float(pack_density_raw),
     )
 
 
@@ -458,6 +471,7 @@ class _SearchContext:
             map_width=self.canvas.width,
             map_height=self.canvas.height,
             padding=int(round(_BASE_PADDING_PX * params.padding_multiplier)),
+            container_pack_density=params.container_pack_density,
         )
         result: LayoutResult = layout_algo.compute(self.tree, capabilities=self.capabilities)
         router = _make_router(routing_name, params=params, use_cache=self.use_cache)

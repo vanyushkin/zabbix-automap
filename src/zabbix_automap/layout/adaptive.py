@@ -117,8 +117,13 @@ class AdaptiveLayoutAlgorithm:
         lane_strategy: Literal["dense", "reserved"] = "dense",
         lane_width_px: int | None = None,
         outer_lane_width_px: int | None = None,
+        container_pack_density: float = 1.0,
     ) -> None:
-        self._padding = padding
+        # C3: scale the base padding by (2 - density).
+        # At density=1.0 the factor is 1.0 (identity — regression-safe default).
+        # At density=0.4 the factor is 1.6 (more breathing room between cells).
+        density_factor = 2.0 - container_pack_density
+        self._padding = int(round(padding * density_factor))
         self._padding_by_depth = padding_by_depth
         self._host_size = host_size
         self._min_container_width = min_container_width
