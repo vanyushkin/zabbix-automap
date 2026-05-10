@@ -341,6 +341,26 @@ class AdaptiveLayoutAlgorithm:
         inner_h = max(reg_h, left_h, right_h, right_edge_h, container_label_h)
         if gateways:
             inner_h += padding + gw_h + self._caps.label_below_icon_px
+        # Ensure the container is tall enough to contain the label band of
+        # bottom-row leaf nodes.  ``reg_h`` / ``left_h`` / ``right_h`` /
+        # ``right_edge_h`` are sums of icon-sized cell heights only (no label
+        # band), so without this correction the label text below the last row
+        # of HOST icons spills outside the container rectangle.  Use the
+        # worst-case band across all leaf types so the fix is safe regardless
+        # of which node types populate the bottom row.
+        worst_label_band = max(
+            self._caps.label_below_icon_px,
+            self._caps.label_below_gateway_px,
+            self._caps.label_below_cloud_px,
+        )
+        if reg_h > 0:
+            inner_h = max(inner_h, reg_h + worst_label_band)
+        if left_h > 0:
+            inner_h = max(inner_h, left_h + worst_label_band)
+        if right_h > 0:
+            inner_h = max(inner_h, right_h + worst_label_band)
+        if right_edge_h > 0:
+            inner_h = max(inner_h, right_edge_h + worst_label_band)
         inner_h = max(inner_h, self._min_container_height - 2 * padding)
 
         rect.width = inner_w + 2 * padding

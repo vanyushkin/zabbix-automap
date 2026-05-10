@@ -553,3 +553,63 @@ def test_layout_children_inside_parent(root: HierarchyNode) -> None:
             _check(child)
 
     _check(result.tree.root)
+
+
+@settings(max_examples=15, deadline=None)
+@given(_container_strategy(depth=3))
+def test_host_label_rects_inside_parent(root: HierarchyNode) -> None:
+    """Every host-label rect (icon-position + label band) must fit
+    inside its nearest-ancestor container's geometry.
+
+    Uses a small padding (16 px) to ensure the 64 px label band exceeds
+    2*padding=32 — the regime where the bug is latent.  With the default
+    padding=56 the extra buffer happens to absorb the label band, masking
+    the root cause; with padding=16 the spillover is observable.
+    """
+    from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
+
+    _renumber_ids(root)
+    caps = _caps()
+    result = AdaptiveLayoutAlgorithm(
+        host_size=24,
+        padding=16,
+        min_container_height=0,
+        canvas_strategy="fit_to_content",
+    ).compute(TopologyTree(root=root), caps)
+    sg = ScoringGeometryBuilder(caps).build(result)
+
+    # Map node_id -> geometry for every non-root container.
+    container_by_id: dict[str, Geometry] = {}
+
+    def _collect_containers(node: HierarchyNode) -> None:
+        if node.node_type == NodeType.CONTAINER and node.geometry is not None and node.id != "root":
+            container_by_id[node.id] = node.geometry
+        for c in node.children:
+            _collect_containers(c)
+
+    _collect_containers(result.tree.root)
+
+    # Map each node to its nearest-ancestor container id.
+    parent_of: dict[str, str] = {}
+
+    def _walk_parents(node: HierarchyNode, parent_id: str | None) -> None:
+        if parent_id is not None:
+            parent_of[node.id] = parent_id
+        next_parent = node.id if node.node_type == NodeType.CONTAINER else parent_id
+        for c in node.children:
+            _walk_parents(c, next_parent)
+
+    _walk_parents(result.tree.root, None)
+
+    for label in sg.label_rects:
+        if label.kind != "host_label":
+            continue
+        ancestor_id = parent_of.get(label.owner_id)
+        if ancestor_id is None or ancestor_id not in container_by_id:
+            continue
+        ancestor = container_by_id[ancestor_id]
+        assert label.rect.y + label.rect.height <= ancestor.y + ancestor.height, (
+            f"Label of {label.owner_id} spills below container {ancestor_id}: "
+            f"label_bottom={label.rect.y + label.rect.height} > "
+            f"container_bottom={ancestor.y + ancestor.height}"
+        )
