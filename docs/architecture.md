@@ -481,3 +481,110 @@ sub-project. Such a change would require:
 This is **deferred**. The current sub-project provides only the
 observability layer. The scalar continues to drive every search
 decision.
+
+## Calibration (closed-loop weight tuning)
+
+`src/zabbix_automap/calibration/` is a first-class subsystem that tunes
+the 7 user-facing `ScoreWeights` axes against a fixture set. Three
+optimizers are available: `RandomSearchCalibrator` (uniform, no extra
+dep), `GridSearchCalibrator` (full-factorial, deterministic), and
+`BayesianSearchCalibrator` (Gaussian process via `scikit-optimize`).
+The CLI `zabbix-automap calibrate` exposes them.
+
+### Closed-loop architecture
+
+```
+zabbix-automap calibrate
+        │
+        ▼
+CalibrationRunner.run(calibrator, space, budget)
+        │
+        ▼
+calibrator.search(space, budget, objective_fn)
+        │
+        ▼
+For each candidate ScoreWeights:
+  per_fixture_evaluator(weights, fixture_name)
+        │
+        ▼
+  cli_glue.evaluate_fixture(yaml, name, weights)
+        │
+        ▼
+  TopologyGenerator + FakeMonitoringSource + Pipeline
+        │
+        ▼
+  PipelineRunReport.search_history → FixtureRunSummary
+        │
+        ▼
+CalibrationObjective.evaluate(per_fixture)
+        │
+        ▼
+top_k candidates → CalibrationResult → JSON
+```
+
+### CalibrationObjective
+
+The aggregator collapses the per-fixture `FixtureRunSummary` tuple into
+a single calibration scalar. Default formula:
+
+```
+objective = sum across fixtures of (winner_score / max(baseline[fixture], 1.0))
+```
+
+Two additive penalties detect weight pathologies:
+
+- **`pareto_collapse_penalty`** triggers when *every* fixture's
+  `pareto_size <= 1` (no visible cross-axis trade-offs anywhere — the
+  weights are biasing toward a single objective).
+- **`axis_collapse_penalty`** triggers when *any* of the 4
+  `ObjectiveVector` axes has zero variance across all fixtures' Pareto
+  fronts (one axis is unconditionally pinned; the weights are ignoring
+  its existence).
+
+Both penalties are user-overridable via CLI flags
+(`--pareto-collapse-penalty`, `--axis-collapse-penalty`).
+
+### Optimizer choice
+
+| Strategy | When to pick | Cost |
+|---|---|---|
+| `random` | Quick exploration; baseline competitor; no dep | O(budget) evaluations, uniform |
+| `grid` | Deterministic, exhaustive on small spaces; reproducible reports | O(levels^7) evaluations |
+| `bayesian` | Default; smartly explores; converges fast on continuous bounds | O(budget) evaluations, GP fit overhead |
+
+### Playwright validation (opt-in)
+
+`zabbix-automap calibrate --validate-top-n N` is the future hook for
+running the top-N candidates through the live Zabbix renderer at port
+8081, extracting post-layout DOM rects via `page.evaluate(_JS_GEOMETRY)`,
+and comparing the pairwise text-rect overlap to the in-memory
+`ScoringGeometry` value. The `drift_ratio = |dom - in_memory| / max(in_memory, 1)`
+flags cases where the in-memory model materially diverges from the
+rendered reality — calibration optimizing the wrong objective.
+
+The validator currently runs as a standalone integration smoke test in
+`tests/integration/calibration/test_validation_harness.py` (skips
+cleanly when no SVG artefact is available). It cross-checks
+`host_label × host_label` and `link_label × link_label` overlap only;
+link-related metrics (`label × link_polyline`, `container_label × polyline`,
+edge-overlap, container-border crossings) require extending
+`_JS_GEOMETRY` to extract polylines, which is deferred future work.
+
+### Baseline regeneration
+
+`scripts/regen-calibration-baseline` re-runs the canonical fixture set
+with default `ScoreWeights()` and rewrites
+`tests/integration/calibration/baseline.json`. Run after any code change
+that materially affects scoring or layout output.
+
+### Removed legacy scripts
+
+This sub-project replaced and deleted the following ad-hoc scripts:
+`run_sweep.py`, `run_sweep_inmem.py`, `run_f4_experiment.py`,
+`measure_score.py`, `test_measure_score.py`, and the
+`test_cross_scorer_invariant.py` integration test (its concern is
+covered by the new Playwright validation harness). Their roles are now
+served by `zabbix-automap calibrate`. Historical experiments can be
+reproduced by writing a custom `--space` YAML that pins all axes except
+the dimension under study to a single bracketed range, and running
+`--strategy random --budget N`.

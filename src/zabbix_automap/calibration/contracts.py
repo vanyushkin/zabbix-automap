@@ -1,0 +1,133 @@
+"""Typed contracts for the calibration subsystem.
+
+WeightSearchSpace defines per-weight (min, max) bounds; the optimizer
+samples within them. FixtureRunSummary digests one SearchResult per
+fixture (winner score + ObjectiveVector + Pareto data). CalibrationCandidate
+bundles a candidate ScoreWeights with the aggregated objective and the
+per-fixture trace; CalibrationResult carries the top-K candidates plus
+optional ValidationReport entries from the Playwright harness.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
+
+from zabbix_automap.contracts import ObjectiveVector
+from zabbix_automap.contracts.scoring import ScoreWeights
+
+_AXIS_NAMES: tuple[str, ...] = (
+    "crossings",
+    "label_overlap",
+    "aspect_penalty",
+    "canvas_growth",
+    "edge_overlap",
+    "container_label_overlap",
+    "container_border_cross",
+)
+
+
+@dataclass(frozen=True)
+class WeightSearchSpace:
+    """Per-weight (min, max) bounds for the 7 tunable ScoreWeights fields.
+
+    Constants (canvas_growth_budget, canvas_hard_cap, edge_overlap_angle_tol_deg,
+    edge_overlap_dist_tol_px) are not tuned by calibration — they're
+    measurement constants.
+    """
+
+    crossings: tuple[float, float] = (50.0, 1000.0)
+    label_overlap: tuple[float, float] = (0.5, 4.0)
+    aspect_penalty: tuple[float, float] = (1000.0, 10000.0)
+    canvas_growth: tuple[float, float] = (1000.0, 10000.0)
+    edge_overlap: tuple[float, float] = (10.0, 200.0)
+    container_label_overlap: tuple[float, float] = (1.0, 16.0)
+    container_border_cross: tuple[float, float] = (100.0, 2000.0)
+
+    def __post_init__(self) -> None:
+        for name in _AXIS_NAMES:
+            lo, hi = getattr(self, name)
+            if lo < 0:
+                raise ValueError(
+                    f"WeightSearchSpace.{name} lower bound must be non-negative, got {lo}"
+                )
+            if hi <= lo:
+                raise ValueError(f"WeightSearchSpace.{name} bounds inverted: ({lo}, {hi})")
+
+    @classmethod
+    def axis_names(cls) -> tuple[str, ...]:
+        """Names of the 7 tuned axes, in canonical order."""
+        return _AXIS_NAMES
+
+
+@dataclass(frozen=True)
+class FixtureRunSummary:
+    """Per-fixture digest of a single SearchResult."""
+
+    fixture: str
+    winner_score: float
+    winner_objectives: ObjectiveVector
+    pareto_size: int
+    pareto_axis_ranges: tuple[tuple[float, float], ...]
+
+
+@dataclass(frozen=True)
+class CalibrationCandidate:
+    """One evaluated point in weight space."""
+
+    weights: ScoreWeights
+    objective_value: float
+    per_fixture: tuple[FixtureRunSummary, ...]
+
+
+@dataclass(frozen=True)
+class ValidationReport:
+    """One Playwright-validation result against a real Zabbix render."""
+
+    fixture: str
+    weights: ScoreWeights
+    in_memory_overlap_px: int
+    dom_overlap_px: int
+    drift_ratio: float
+    icon_count_match: bool
+    label_count_match: bool
+    passed: bool
+
+
+@dataclass(frozen=True)
+class CalibrationResult:
+    """Output of a calibration run."""
+
+    top_candidates: tuple[CalibrationCandidate, ...]
+    iteration_count: int
+    strategy: str
+    duration_seconds: float
+    space: WeightSearchSpace
+    validation_reports: tuple[ValidationReport, ...]
+
+
+def load_search_space_from_yaml(path: Path) -> WeightSearchSpace:
+    """Load a WeightSearchSpace from a YAML file.
+
+    Each axis must appear; values must be a 2-element [min, max] list.
+    Raises ValueError on malformed input.
+    """
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected mapping at top level")
+    kwargs: dict[str, tuple[float, float]] = {}
+    for axis in _AXIS_NAMES:
+        if axis not in data:
+            raise ValueError(f"{path}: missing axis {axis!r}")
+        bounds = data[axis]
+        if not (isinstance(bounds, list) and len(bounds) == 2):
+            raise ValueError(f"{path}: axis {axis!r} must be a 2-element list")
+        kwargs[axis] = (float(bounds[0]), float(bounds[1]))
+    return WeightSearchSpace(**kwargs)
+
+
+def load_default_space() -> WeightSearchSpace:
+    """Load the package-shipped ``default_space.yaml``."""
+    return load_search_space_from_yaml(Path(__file__).parent / "default_space.yaml")

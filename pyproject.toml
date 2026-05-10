@@ -30,6 +30,7 @@ dev = [
     "vulture>=2.10",
     "deptry>=0.12",
     "pip-audit>=2.7",
+    "scikit-optimize>=0.10",
 ]
 
 [build-system]
@@ -53,6 +54,13 @@ mypy_path = "src:stubs"
 warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unreachable = true
+
+[[tool.mypy.overrides]]
+# scikit-optimize ships no type stubs and no py.typed marker. Project-permitted
+# escape for stub-less external libs (mirrors the policy used for other
+# untyped third-party deps).
+module = ["skopt", "skopt.*"]
+ignore_missing_imports = true
 
 [tool.pylint.main]
 # pydantic is a C extension; without these hints pylint emits false-positive

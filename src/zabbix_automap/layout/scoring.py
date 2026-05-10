@@ -147,7 +147,7 @@ def _count_crossings(
     """Pairwise segment-intersection over all polylines.
 
     Pairs of segments belonging to the same polyline are skipped (no
-    self-crossing). Mirror of measure_score._count_pairwise_crossings.
+    self-crossing).
     """
     segs: list[tuple[int, tuple[int, int], tuple[int, int]]] = []
     for idx, poly in enumerate(polys):
