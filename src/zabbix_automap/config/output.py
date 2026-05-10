@@ -75,6 +75,12 @@ class LayoutSearchConfig(BaseModel):
 
     Per-scope overrides in :class:`PerScopeLayoutSearch` can shadow any
     of these fields; unset overrides fall back to the values here.
+
+    ``canvas_strategy`` (optional override, default ``None``) forces the
+    canvas strategy regardless of scope-based defaults or ``is_variant``
+    inference.  ``None`` means: defer to scope logic.  Set it to
+    ``"fit_to_content"`` or ``"fit_to_screen"`` to pin the strategy for
+    this scope / variant.  Plumbed through by M1.
     """
 
     strategy: Literal["staged", "smart", "off"] = "staged"
@@ -90,6 +96,7 @@ class LayoutSearchConfig(BaseModel):
     wall_clock_seconds: float | None = Field(default=None, gt=0)
     canvas: CanvasConfig = Field(default_factory=CanvasConfig)
     weights: WeightsConfig = Field(default_factory=WeightsConfig)
+    canvas_strategy: Literal["fit_to_content", "fit_to_screen"] | None = None
 
 
 class VariantConfig(BaseModel):
@@ -97,11 +104,17 @@ class VariantConfig(BaseModel):
 
     Every variant carries its own canvas. Other fields are optional: an
     unset field falls back to the parent ``LayoutSearchConfig`` default.
+
+    ``canvas_strategy`` (M1) pins the canvas strategy for this specific
+    variant, overriding both the scope-based default and the ``is_variant``
+    inference from H2.  ``None`` (default) means: inherit from scope logic
+    (preserves existing behaviour for variants that do not set it).
     """
 
     name: str
     canvas: CanvasConfig
     strategy: Literal["staged", "smart", "off"] | None = None
+    canvas_strategy: Literal["fit_to_content", "fit_to_screen"] | None = None
     max_iterations: int | None = Field(default=None, ge=1)
     plateau_iterations: int | None = Field(default=None, ge=1)
     wall_clock_seconds: float | None = Field(default=None, gt=0)

@@ -252,7 +252,7 @@ in `src/zabbix_automap/config/`.
 | `topology` | `RulesConfig` | Ordered list of topology rules to run. Engine sorts by registered `rule.priority`, so list order is informational. `enabled: false` skips a rule without removing it. |
 | `topology_spec` | `TopologySpec` (optional) | Declarative test topology consumed by the `generate` command. Tree of `clients → cities → blocks` matching `TopologyPrimitive` types. |
 | `render_policy` | `RenderPolicyConfig` | Visual rules (icons, colors, label templates). Empty `{}` = built-in defaults. |
-| `output` | `OutputConfig` | Three independent toggles: `per_client_maps`, `admin_overview`, `unscoped_map`. |
+| `output` | `OutputConfig` | Three independent toggles: `per_client_maps`, `admin_overview`, `unscoped_map`. `per_scope_layout_search` accepts inline overrides or a `variants:` list. Each variant may set `canvas_strategy: fit_to_content \| fit_to_screen` (M1 override) to pin the canvas strategy for that variant regardless of scope/is_variant defaults. |
 
 ### topology_spec block types (generator vocabulary)
 

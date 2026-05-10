@@ -491,6 +491,8 @@ class Pipeline:
                 "weights": (
                     per_scope.weights if per_scope.weights is not None else base.weights
                 ).model_dump(),
+                # M1: inline form does not carry canvas_strategy; fall back to base.
+                "canvas_strategy": base.canvas_strategy,
             }
         )
 
@@ -505,6 +507,12 @@ class Pipeline:
         return LayoutSearchConfig.model_validate(
             {
                 "strategy": (variant.strategy if variant.strategy is not None else base.strategy),
+                # M1: variant-level canvas_strategy wins; fall back to base-level override.
+                "canvas_strategy": (
+                    variant.canvas_strategy
+                    if variant.canvas_strategy is not None
+                    else base.canvas_strategy
+                ),
                 "max_iterations": (
                     variant.max_iterations
                     if variant.max_iterations is not None
@@ -591,19 +599,28 @@ class Pipeline:
             wall_clock_seconds=search_cfg.wall_clock_seconds,
         )
         is_variant = self._is_variant_scope(scope)
+        # M1: per-variant canvas_strategy override (may be None → scope-based default).
+        canvas_strategy_override = search_cfg.canvas_strategy
         if search_cfg.strategy == "off":
             strategy: LayoutSearchStrategy = NoSearchStrategy(
                 astar_host_threshold=self._config.output.astar_host_threshold,
                 unscoped_routing=self._config.output.unscoped_routing,
                 use_cache=self._use_routing_cache,
                 is_variant=is_variant,
+                canvas_strategy_override=canvas_strategy_override,
             )
         elif search_cfg.strategy == "staged":
             strategy = StagedSearchStrategy(
-                use_cache=self._use_routing_cache, is_variant=is_variant
+                use_cache=self._use_routing_cache,
+                is_variant=is_variant,
+                canvas_strategy_override=canvas_strategy_override,
             )
         else:  # search_cfg.strategy == "smart"
-            strategy = SmartSearchStrategy(use_cache=self._use_routing_cache, is_variant=is_variant)
+            strategy = SmartSearchStrategy(
+                use_cache=self._use_routing_cache,
+                is_variant=is_variant,
+                canvas_strategy_override=canvas_strategy_override,
+            )
         return strategy, scorer, canvas, budget
 
     def run(self) -> PipelineRunReport:

@@ -229,6 +229,12 @@ output:
   #   same topology — one per variant. Useful when the same map
   #   needs to render to office monitors and a 4K wall display.
   #
+  # Each variant may set `canvas_strategy: fit_to_content | fit_to_screen`
+  # (M1 override). When set, the variant uses that strategy regardless of
+  # scope-based defaults or multi-variant is_variant inference. Leave unset
+  # to keep the historical behaviour (multi-variant → fit_to_screen;
+  # admin/unscoped single → fit_to_content; client → fit_to_screen).
+  #
   # per_scope_layout_search:
   #   admin:
   #     strategy: smart
@@ -238,3 +244,5 @@ output:
   #       - { name: office,    canvas: { width: 1920, height: 1080 } }
   #       - { name: ultrawide, canvas: { width: 3440, height: 1440 }, strategy: smart }
   #       - { name: wall,      canvas: { width: 7680, height: 4320 }, strategy: smart }
+  #       # M1: this variant grows the canvas to content size so all icons stay readable:
+  #       - { name: wall_fit_content, canvas: { width: 7680, height: 4320 }, canvas_strategy: fit_to_content }

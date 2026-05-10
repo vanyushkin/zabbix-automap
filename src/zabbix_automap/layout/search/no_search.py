@@ -37,11 +37,13 @@ class NoSearchStrategy:
         unscoped_routing: str = "lane_track",
         use_cache: bool = True,
         is_variant: bool = False,
+        canvas_strategy_override: CanvasStrategy | None = None,
     ) -> None:
         self._astar_threshold = astar_host_threshold
         self._unscoped_routing = unscoped_routing
         self._use_cache = use_cache
         self._is_variant = is_variant
+        self._canvas_strategy_override = canvas_strategy_override
 
     @property
     def use_cache(self) -> bool:
@@ -96,14 +98,27 @@ class NoSearchStrategy:
         canvas: CanvasTarget,
     ) -> tuple[AdaptiveLayoutAlgorithm, str, EdgeRouter]:
         if scope == "client":
+            # M1: override may force a different strategy even for client scope.
+            client_canvas_strategy: CanvasStrategy = (
+                self._canvas_strategy_override
+                if self._canvas_strategy_override is not None
+                else "fit_to_screen"
+            )
             layout = AdaptiveLayoutAlgorithm(
                 lane_strategy="dense",
-                canvas_strategy="fit_to_screen",
+                canvas_strategy=client_canvas_strategy,
                 map_width=canvas.width,
                 map_height=canvas.height,
             )
             return layout, "gap_fill", GapFillStrategy()
-        canvas_strategy: CanvasStrategy = "fit_to_screen" if self._is_variant else "fit_to_content"
+        # M1: explicit override wins over is_variant / scope-based defaults.
+        canvas_strategy: CanvasStrategy
+        if self._canvas_strategy_override is not None:
+            canvas_strategy = self._canvas_strategy_override
+        elif self._is_variant:
+            canvas_strategy = "fit_to_screen"
+        else:
+            canvas_strategy = "fit_to_content"
         layout = AdaptiveLayoutAlgorithm(
             lane_strategy="reserved",
             canvas_strategy=canvas_strategy,

@@ -217,6 +217,9 @@ class StagedSearchStrategy:
     name: str = "staged"
     use_cache: bool = True
     is_variant: bool = False
+    # M1: when set, forces this exact canvas_strategy regardless of scope /
+    # is_variant defaults.  ``None`` (default) preserves legacy behaviour.
+    canvas_strategy_override: CanvasStrategy | None = None
 
     def search(
         self,
@@ -267,7 +270,12 @@ class StagedSearchStrategy:
             n_root = 1
         target_cols = max(1, math.ceil(math.sqrt(n_root * ctx.canvas.aspect_ratio)))
         col_candidates = sorted({max(1, target_cols + delta) for delta in (-2, -1, 0, 1, 2)})
-        canvas_strategy = _scope_canvas_strategy(ctx.scope, is_variant=self.is_variant)
+        # M1: explicit override wins; fall back to scope-based default.
+        canvas_strategy = (
+            self.canvas_strategy_override
+            if self.canvas_strategy_override is not None
+            else _scope_canvas_strategy(ctx.scope, is_variant=self.is_variant)
+        )
         produced: list[IterationCandidate] = []
         evaluated_keys: set[tuple[tuple[str, object], ...]] = set()
         # Anchor candidate: matches NoSearchStrategy's per-scope choice.
@@ -331,7 +339,13 @@ class StagedSearchStrategy:
                 continue
             evaluated_keys.add(key)
             produced.append(ctx.evaluate(params=params, routing_name="gap_fill"))
-        for canvas_alt in _scope_canvas_choices(ctx.scope, is_variant=self.is_variant):
+        # M1: when override is set, only the override value is offered (one choice).
+        canvas_choices_for_stage1: tuple[CanvasStrategy, ...] = (
+            (self.canvas_strategy_override,)
+            if self.canvas_strategy_override is not None
+            else _scope_canvas_choices(ctx.scope, is_variant=self.is_variant)
+        )
+        for canvas_alt in canvas_choices_for_stage1:
             if canvas_alt == canvas_strategy:
                 continue  # already covered by base grid + anchor
             if ctx.should_stop():

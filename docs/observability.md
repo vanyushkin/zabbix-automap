@@ -322,6 +322,31 @@ canvases.
 
 Affects scopes: `admin`, `unscoped`. (`client` was already `fit_to_screen`.)
 
+### M1 (Phase M): Per-variant canvas_strategy override
+
+When a multi-variant scope has a topology that doesn't fit at any icon-size + column
+combination within the configured canvas (e.g. 6 cities × 10 hosts each on a 1920×1080
+variant), all variants overflow to 24 px / 1 col and the `scale_floor_penalty` fires.
+
+**Fix**: add `canvas_strategy: fit_to_content` to the specific variant in the fixture or
+config. This overrides both H2's `is_variant` inference and the scope-based default, so
+the canvas grows with the topology — no scale_floor warning, all icons readable:
+
+```yaml
+output:
+  per_scope_layout_search:
+    unscoped:
+      variants:
+        - name: office
+          canvas: { width: 1920, height: 1080 }        # fit_to_screen (default for variants)
+        - name: wall_fit_content
+          canvas: { width: 7680, height: 4320 }
+          canvas_strategy: fit_to_content              # M1: canvas grows with topology
+```
+
+The override is opt-in per variant. Variants without `canvas_strategy` keep the existing
+`is_variant` behaviour (fit_to_screen, honoured configured canvas dimensions).
+
 ## Adding a new ScoreWeight
 
 Follow all steps or the CI parity test `test_knob_registry_matches_axis_names` will

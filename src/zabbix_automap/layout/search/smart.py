@@ -95,6 +95,10 @@ class SmartSearchStrategy:
     use_cache: bool = True
     warm_start_fraction: float = 0.4
     is_variant: bool = False
+    # M1: when set, forces this exact canvas_strategy and is forwarded to
+    # StagedSearchStrategy warm-start + perturbation.  ``None`` preserves
+    # legacy scope-based behaviour.
+    canvas_strategy_override: CanvasStrategy | None = None
 
     def search(
         self,
@@ -122,7 +126,11 @@ class SmartSearchStrategy:
         # with the warm-start (i.e. total Smart wall-clock <= budget.wall_clock_seconds).
         smart_start_time = time.monotonic()
         # Warm-start from staged: guarantees smart.score <= staged.score.
-        staged = StagedSearchStrategy(use_cache=self.use_cache, is_variant=self.is_variant).search(
+        staged = StagedSearchStrategy(
+            use_cache=self.use_cache,
+            is_variant=self.is_variant,
+            canvas_strategy_override=self.canvas_strategy_override,
+        ).search(
             tree,
             scope=scope,
             capabilities=capabilities,
@@ -185,7 +193,13 @@ class SmartSearchStrategy:
     ) -> tuple[_LayoutParams, str]:
         params = _params_from_tuple(current.layout_params)
         routing = current.routing_strategy
-        canvas_choices = _scope_canvas_choices(scope, is_variant=self.is_variant)
+        # M1: when override is set, restrict canvas choices to the single override
+        # value so perturbation never flips away from the explicit user intent.
+        canvas_choices: tuple[CanvasStrategy, ...] = (
+            (self.canvas_strategy_override,)
+            if self.canvas_strategy_override is not None
+            else _scope_canvas_choices(scope, is_variant=self.is_variant)
+        )
         # F-14: include the new dimensions in the perturbation menu. We
         # exclude "canvas_strat" entirely when the scope has only one
         # admissible value (admin/unscoped), otherwise the perturbation

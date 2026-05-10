@@ -151,3 +151,8 @@ output:
             width: 7680
             height: 4320
           strategy: smart
+        - name: wall_fit_content
+          canvas:
+            width: 7680
+            height: 4320
+          canvas_strategy: fit_to_content
