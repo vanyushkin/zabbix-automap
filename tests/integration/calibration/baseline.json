@@ -168,30 +168,30 @@
     ]
   },
   "visual_topology_multivariant.yaml": {
-    "winner_score": 522248.7255632151,
+    "winner_score": 581932.6448887357,
     "winner_objectives": {
-      "link_clarity": 23176.0,
-      "label_clarity": 24118.199999999997,
-      "container_respect": 15876.0,
-      "canvas_fit": 459078.5255632151
+      "link_clarity": 380610.0,
+      "label_clarity": 29925.9,
+      "container_respect": 17934.0,
+      "canvas_fit": 153462.74488873576
     },
-    "pareto_size": 26,
+    "pareto_size": 28,
     "pareto_axis_ranges": [
       [
-        100.0,
-        1216694.0
+        11588.0,
+        9295104.0
       ],
       [
-        1266.8,
-        20358.3
+        960.0,
+        17457.1
       ],
       [
-        4116.0,
-        38265928.0
+        4704.0,
+        71618420.0
       ],
       [
-        5207.293497955418,
-        434114.1037196377
+        1775.9175537027622,
+        869363.4844146152
       ]
     ]
   },

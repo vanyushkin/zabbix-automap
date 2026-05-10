@@ -17,6 +17,7 @@ from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
 from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
 from zabbix_automap.layout.search.base import Scope
+from zabbix_automap.layout.search.staged import CanvasStrategy
 from zabbix_automap.routing._label_relocate import relocate_overlapping_labels
 from zabbix_automap.routing.astar import AStarRoutingStrategy
 from zabbix_automap.routing.base import EdgeRouter
@@ -35,10 +36,12 @@ class NoSearchStrategy:
         astar_host_threshold: int = 100,
         unscoped_routing: str = "lane_track",
         use_cache: bool = True,
+        is_variant: bool = False,
     ) -> None:
         self._astar_threshold = astar_host_threshold
         self._unscoped_routing = unscoped_routing
         self._use_cache = use_cache
+        self._is_variant = is_variant
 
     @property
     def use_cache(self) -> bool:
@@ -100,9 +103,10 @@ class NoSearchStrategy:
                 map_height=canvas.height,
             )
             return layout, "gap_fill", GapFillStrategy()
+        canvas_strategy: CanvasStrategy = "fit_to_screen" if self._is_variant else "fit_to_content"
         layout = AdaptiveLayoutAlgorithm(
             lane_strategy="reserved",
-            canvas_strategy="fit_to_content",
+            canvas_strategy=canvas_strategy,
             map_width=canvas.width,
             map_height=canvas.height,
         )

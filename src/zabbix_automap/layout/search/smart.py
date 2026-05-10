@@ -94,6 +94,7 @@ class SmartSearchStrategy:
     cooling: float = 0.85
     use_cache: bool = True
     warm_start_fraction: float = 0.4
+    is_variant: bool = False
 
     def search(
         self,
@@ -121,7 +122,7 @@ class SmartSearchStrategy:
         # with the warm-start (i.e. total Smart wall-clock <= budget.wall_clock_seconds).
         smart_start_time = time.monotonic()
         # Warm-start from staged: guarantees smart.score <= staged.score.
-        staged = StagedSearchStrategy(use_cache=self.use_cache).search(
+        staged = StagedSearchStrategy(use_cache=self.use_cache, is_variant=self.is_variant).search(
             tree,
             scope=scope,
             capabilities=capabilities,
@@ -184,7 +185,7 @@ class SmartSearchStrategy:
     ) -> tuple[_LayoutParams, str]:
         params = _params_from_tuple(current.layout_params)
         routing = current.routing_strategy
-        canvas_choices = _scope_canvas_choices(scope)
+        canvas_choices = _scope_canvas_choices(scope, is_variant=self.is_variant)
         # F-14: include the new dimensions in the perturbation menu. We
         # exclude "canvas_strat" entirely when the scope has only one
         # admissible value (admin/unscoped), otherwise the perturbation

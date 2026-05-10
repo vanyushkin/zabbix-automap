@@ -517,6 +517,18 @@ class Pipeline:
             }
         )
 
+    def _is_variant_scope(self, scope: str) -> bool:
+        """Return True when the scope has multiple variants configured.
+
+        When True, each variant carries explicit canvas dimensions that the
+        layout algorithm must honour — ``fit_to_screen`` is forced regardless
+        of the historical scope-based default.
+        """
+        per_scope = self._config.output.per_scope_layout_search.get(scope)
+        if per_scope is None:
+            return False
+        return bool(per_scope.variants)
+
     def _search_for(
         self, scope: str, search_cfg: LayoutSearchConfig
     ) -> tuple[LayoutSearchStrategy, GeometryScorer, CanvasTarget, SearchBudget]:
@@ -568,16 +580,20 @@ class Pipeline:
             plateau_iterations=search_cfg.plateau_iterations,
             wall_clock_seconds=search_cfg.wall_clock_seconds,
         )
+        is_variant = self._is_variant_scope(scope)
         if search_cfg.strategy == "off":
             strategy: LayoutSearchStrategy = NoSearchStrategy(
                 astar_host_threshold=self._config.output.astar_host_threshold,
                 unscoped_routing=self._config.output.unscoped_routing,
                 use_cache=self._use_routing_cache,
+                is_variant=is_variant,
             )
         elif search_cfg.strategy == "staged":
-            strategy = StagedSearchStrategy(use_cache=self._use_routing_cache)
+            strategy = StagedSearchStrategy(
+                use_cache=self._use_routing_cache, is_variant=is_variant
+            )
         else:  # search_cfg.strategy == "smart"
-            strategy = SmartSearchStrategy(use_cache=self._use_routing_cache)
+            strategy = SmartSearchStrategy(use_cache=self._use_routing_cache, is_variant=is_variant)
         return strategy, scorer, canvas, budget
 
     def run(self) -> PipelineRunReport:

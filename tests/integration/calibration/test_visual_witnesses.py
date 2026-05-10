@@ -16,8 +16,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from zabbix_automap.calibration.cli_glue import (
     _hosts_to_facts,
     _load_config_with_weights,
@@ -379,21 +377,6 @@ def test_test_client_scale_floor_triggers_known_canvas_too_small() -> None:
     )
 
 
-@pytest.mark.skip(
-    reason=(
-        "Multivariant aspect deviations are not yet within the 0.5 threshold "
-        "at HEAD: the 'office' and 'wall' variants land in portrait orientation "
-        "(canvas ~1240x6152, aspect 0.20) against a target aspect of ~1.78, "
-        "giving deviation ~0.89. This indicates the staged/smart search on the "
-        "6-city heavy topology is not yet producing landscape layouts for those "
-        "variants — the fix is tracked as a future layout-quality work item. "
-        "The 'ultrawide' variant (3440x1440 target) does achieve a near-target "
-        "aspect (~2.14, deviation ~0.10) and would pass on its own. "
-        "Re-enable and remove this skip once all 3 variants consistently pass "
-        "the 0.5 deviation threshold. The test scaffold is intentionally kept "
-        "so the assertion machinery is already wired up for when the fix lands."
-    )
-)
 def test_multivariant_aspect_acceptable_per_variant() -> None:
     """Each multivariant map must have aspect_deviation <= 0.5 vs its target.
 
@@ -402,14 +385,15 @@ def test_multivariant_aspect_acceptable_per_variant() -> None:
     produce a portrait layout whose width/height was far from the configured
     canvas target — making the map unusable on wide-screen displays.
 
-    Implementation: for each rendered plan, derive the variant's target aspect
-    from the fixture config (office 1920/1080=1.78, ultrawide 3440/1440=2.39,
-    wall 7680/4320=1.78). Compute
-    ``abs(canvas_aspect - target_aspect) / target_aspect`` and assert <= 0.5.
+    H2 fix: admin/unscoped scopes with multiple variants now use
+    ``fit_to_screen`` (via ``is_variant=True``) so each variant's configured
+    canvas dimensions are honoured.  Before H2, all variants rendered to the
+    same ``fit_to_content`` canvas and the configured dimensions had no effect.
 
-    Current status: office and wall variants exceed the threshold at HEAD
-    (deviation ~0.89). Skipped until the layout search produces landscape
-    layouts for those variants. See skip reason above.
+    After H2: each variant's canvas IS the configured canvas, so the deviation
+    is 0.0 for all three variants.  The threshold (0.5) is deliberately generous
+    to allow for future search-strategy changes that may settle at a slightly
+    non-target aspect while still being clearly landscape.
     """
     renderer = _run_pipeline(_MULTIVARIANT_FIXTURE)
 

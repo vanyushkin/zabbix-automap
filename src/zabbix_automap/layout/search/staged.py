@@ -147,7 +147,7 @@ _ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar", "hybrid")
 _ROUTING_ESCALATION: tuple[str, ...] = ("lane_track", "astar", "hybrid")
 
 
-def _scope_canvas_strategy(scope: Scope) -> CanvasStrategy:
+def _scope_canvas_strategy(scope: Scope, *, is_variant: bool = False) -> CanvasStrategy:
     """Pick canvas_strategy per scope (mirrors NoSearchStrategy historical defaults).
 
     - ``client``: ``fit_to_screen`` — per-client maps stay compact so many of
@@ -155,13 +155,17 @@ def _scope_canvas_strategy(scope: Scope) -> CanvasStrategy:
     - ``admin`` / ``unscoped``: ``fit_to_content`` — overview maps need the
       canvas to grow with the topology, otherwise large fixtures get clamped
       into a too-small box and exhibit icon overlap + crossing explosions.
+
+    When ``is_variant`` is True (caller is a multi-variant scope), always use
+    ``fit_to_screen`` so the variant's configured canvas is honoured.  Otherwise
+    fall back to the historical scope-based default.
     """
-    if scope == "client":
+    if is_variant or scope == "client":
         return "fit_to_screen"
     return "fit_to_content"
 
 
-def _scope_canvas_choices(scope: Scope) -> tuple[CanvasStrategy, ...]:
+def _scope_canvas_choices(scope: Scope, *, is_variant: bool = False) -> tuple[CanvasStrategy, ...]:
     """F-14: which canvas strategies Stage 1 may probe for each scope.
 
     For ``client`` we now allow ``fit_to_content`` as an experimental
@@ -171,7 +175,13 @@ def _scope_canvas_choices(scope: Scope) -> tuple[CanvasStrategy, ...]:
     crossings. Admin/unscoped already use ``fit_to_content`` exclusively
     — there is no point adding ``fit_to_screen`` for those scopes since
     overview maps must grow with the topology.
+
+    When ``is_variant`` is True, only ``fit_to_screen`` is offered — the
+    variant's canvas dimensions are explicit user intent and must not be
+    substituted with a content-derived canvas.
     """
+    if is_variant:
+        return ("fit_to_screen",)
     if scope == "client":
         return ("fit_to_screen", "fit_to_content")
     return ("fit_to_content",)
@@ -206,6 +216,7 @@ class StagedSearchStrategy:
 
     name: str = "staged"
     use_cache: bool = True
+    is_variant: bool = False
 
     def search(
         self,
@@ -256,7 +267,7 @@ class StagedSearchStrategy:
             n_root = 1
         target_cols = max(1, math.ceil(math.sqrt(n_root * ctx.canvas.aspect_ratio)))
         col_candidates = sorted({max(1, target_cols + delta) for delta in (-2, -1, 0, 1, 2)})
-        canvas_strategy = _scope_canvas_strategy(ctx.scope)
+        canvas_strategy = _scope_canvas_strategy(ctx.scope, is_variant=self.is_variant)
         produced: list[IterationCandidate] = []
         evaluated_keys: set[tuple[tuple[str, object], ...]] = set()
         # Anchor candidate: matches NoSearchStrategy's per-scope choice.
@@ -320,7 +331,7 @@ class StagedSearchStrategy:
                 continue
             evaluated_keys.add(key)
             produced.append(ctx.evaluate(params=params, routing_name="gap_fill"))
-        for canvas_alt in _scope_canvas_choices(ctx.scope):
+        for canvas_alt in _scope_canvas_choices(ctx.scope, is_variant=self.is_variant):
             if canvas_alt == canvas_strategy:
                 continue  # already covered by base grid + anchor
             if ctx.should_stop():
