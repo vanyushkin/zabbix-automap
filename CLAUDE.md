@@ -311,6 +311,17 @@ hosts → cloud target, 1 host → router target.
   is computed from history at end-of-search and surfaced in the `explain`
   output. Replacing scalar acceptance with dominance-driven search is a
   deferred evolutionary path documented in `docs/architecture.md`.
+- **Calibration is a first-class CLI subsystem.**
+  `src/zabbix_automap/calibration/` exposes a `zabbix-automap calibrate`
+  command with three optimizers (`random`, `grid`, `bayesian` via
+  `scikit-optimize`). The runner consumes `SearchResult.pareto_front`
+  from sub-project 2 to detect weight pathologies via
+  `CalibrationObjective`'s `pareto_collapse_penalty` and
+  `axis_collapse_penalty`. An opt-in Playwright validator
+  (`tests/integration/calibration/test_validation_harness.py`)
+  cross-checks the in-memory `ScoringGeometry` against the rendered DOM.
+  The legacy `tests/integration/calibration/run_*.py` scripts and
+  `measure_score.py` were removed in favour of this subsystem.
 
 ## Testing Conventions
 
