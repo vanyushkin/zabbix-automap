@@ -35,12 +35,11 @@ from zabbix_automap.layout.adaptive import AdaptiveLayoutAlgorithm
 from zabbix_automap.layout.scoring import GeometryScorer
 from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
 from zabbix_automap.layout.search.base import Scope
+from zabbix_automap.routing import ROUTERS
 from zabbix_automap.routing._label_relocate import relocate_overlapping_labels
 from zabbix_automap.routing.astar import AStarRoutingStrategy
 from zabbix_automap.routing.base import EdgeRouter
-from zabbix_automap.routing.gap_fill import GapFillStrategy
 from zabbix_automap.routing.hybrid import HybridRoutingStrategy
-from zabbix_automap.routing.lane_track import LaneTrackStrategy
 
 LaneStrategy = Literal["dense", "reserved"]
 CanvasStrategy = Literal["fit_to_content", "fit_to_screen"]
@@ -121,22 +120,21 @@ def _make_router(
     params: _LayoutParams,
     use_cache: bool = True,
 ) -> EdgeRouter:
-    if name == "gap_fill":
-        return GapFillStrategy()
-    if name == "lane_track":
-        return LaneTrackStrategy()
-    if name == "astar":
+    cls = ROUTERS.get(name)
+    if cls is None:
+        raise ValueError(f"unknown routing strategy: {name}")
+    if cls is AStarRoutingStrategy:
         return AStarRoutingStrategy(
             cell_size_ratio=params.astar_cell_size_ratio,
             bend_penalty=params.astar_bend_penalty,
             use_cache=use_cache,
         )
-    if name == "hybrid":
+    if cls is HybridRoutingStrategy:
         return HybridRoutingStrategy(
             astar_cell_size_ratio=params.astar_cell_size_ratio,
             astar_bend_penalty=params.astar_bend_penalty,
         )
-    raise ValueError(f"unknown routing strategy: {name}")
+    return cls()
 
 
 # All routing strategy names known to the search loop. Smart's perturbation
