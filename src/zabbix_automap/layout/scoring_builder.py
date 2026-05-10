@@ -101,9 +101,6 @@ class ScoringGeometryBuilder:
         assert node.geometry is not None
         lines = node.label.split("\n")
         w = max(len(line) * self._caps.font_char_px for line in lines)
-        # F-22: per-leaf-type dead-zone height. Hosts get the full
-        # ``label_below_icon_px`` (4-line host labels); gateways /
-        # clouds / references get progressively less.
         rect = Geometry(
             x=node.geometry.x + (node.geometry.width - w) // 2,
             y=node.geometry.y + node.geometry.height,

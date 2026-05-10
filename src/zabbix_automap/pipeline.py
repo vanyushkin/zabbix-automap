@@ -128,6 +128,11 @@ LabelCompaction = Literal["full", "compact", "minimal"]
 # 2-line labels; ``minimal`` (20 px) is name-only.
 _DEFAULT_LABEL_BAND: dict[str, int] = {"full": 64, "compact": 40, "minimal": 20}
 
+# Trigger rows reserved per compaction level.  ``full`` and ``compact`` both
+# show one trigger row (one firing trigger is the common case); ``minimal``
+# shows name-only labels so no trigger space should be reserved.
+_DEFAULT_TRIGGER_ROWS: dict[str, int] = {"full": 1, "compact": 1, "minimal": 0}
+
 # Discriminated dispatch table: each pydantic source config maps to a
 # builder that wraps it in the runtime ``MetadataSource`` implementation.
 # Defined at module level so adding a new source type is a single-line
@@ -592,6 +597,7 @@ class Pipeline:
             caps = dataclasses.replace(
                 base_caps,
                 label_below_icon_px=_DEFAULT_LABEL_BAND[compaction],
+                max_visible_trigger_rows=_DEFAULT_TRIGGER_ROWS[compaction],
             )
             scoped_cfg = RenderPolicyConfig.model_validate(
                 {**self._config.render_policy.model_dump(), "label_compaction": compaction}
