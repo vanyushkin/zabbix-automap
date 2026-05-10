@@ -77,6 +77,11 @@ class GeometryScorer:
         target = self.canvas.aspect_ratio
         ratio = sg.aspect
         deviation = max(0.0, abs(ratio - target) - self.canvas.aspect_tolerance)
+        cluster_aspect_dev_sum = _cluster_aspect_deviation_sum(
+            sg.aspect_qualifying_container_rects,
+            target_ratio=target,
+            tolerance=self.canvas.aspect_tolerance,
+        )
 
         if self.growth_reference == "iteration_baseline":
             reference_area = max(1, baseline.area if baseline is not None else sg.area)
@@ -103,6 +108,7 @@ class GeometryScorer:
                 container_label_overlap_px=container_lbl_ov,
                 container_border_crossings=container_borders,
                 over_hard_cap=True,
+                cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
             )
             objectives = ObjectiveVector(
                 link_clarity=link_clarity,
@@ -116,6 +122,7 @@ class GeometryScorer:
         canvas_fit = (
             self.weights.aspect_penalty * deviation
             + self.weights.canvas_growth * growth_over_budget
+            + self.weights.cluster_aspect_penalty * cluster_aspect_dev_sum
         )
         score = link_clarity + label_clarity + container_respect + canvas_fit
         metrics = Metrics(
@@ -128,6 +135,7 @@ class GeometryScorer:
             container_label_overlap_px=container_lbl_ov,
             container_border_crossings=container_borders,
             over_hard_cap=False,
+            cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
         )
         objectives = ObjectiveVector(
             link_clarity=link_clarity,
@@ -355,6 +363,27 @@ def _container_border_crossings(
 
 def _point_in_rect(p: tuple[int, int], rect: Geometry) -> bool:
     return rect.x <= p[0] <= rect.x + rect.width and rect.y <= p[1] <= rect.y + rect.height
+
+
+def _cluster_aspect_deviation_sum(
+    rects: tuple[Geometry, ...],
+    *,
+    target_ratio: float,
+    tolerance: float,
+) -> float:
+    """Sum max(0, |aspect - target| - tolerance) over qualifying container rects.
+
+    Skips zero-height rects defensively (no divide-by-zero). Per-rect deviation
+    is clamped to >= 0.
+    """
+    total = 0.0
+    for rect in rects:
+        if rect.height <= 0:
+            continue
+        rect_aspect = rect.width / rect.height
+        deviation = max(0.0, abs(rect_aspect - target_ratio) - tolerance)
+        total += deviation
+    return total
 
 
 def _segment_in_rect_pixels(

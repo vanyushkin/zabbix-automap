@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import heapq
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from zabbix_automap.contracts import (
@@ -56,25 +57,41 @@ class AStarRoutingStrategy:
     name: str = "astar"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
-        """Route every labeled link as an A* orthogonal polyline; inserts waypoints."""
-        if not layout.tree.links:
+        """Route every labeled link in ``layout.tree.links`` (delegates to ``route_subset``)."""
+        return self.route_subset(layout, layout.tree.links)
+
+    def route_subset(
+        self,
+        layout: LayoutResult,
+        links: Sequence[TopologyLink],
+    ) -> LayoutResult:
+        """Route only ``links``; leave other links in ``layout.tree.links`` untouched.
+
+        Note: ``compute_routing_hash`` keys on the full ``layout``, not on
+        ``links``, so cache hits across whole-route and subset-route invocations
+        of the same layout will reuse the same polyline dict. Callers that
+        require strict per-subset semantics must pass ``use_cache=False``.
+        """
+        if not links:
             return layout
 
         if not self.use_cache:
-            polylines = self._compute_polylines(layout)
+            polylines = self._compute_polylines(layout, links=links)
             return self._materialize_polylines(layout, polylines)
 
         h = compute_routing_hash(layout, strategy=self)
         cached = load_polylines(h)
         if cached is not None:
             return self._materialize_polylines(layout, cached)
-        polylines = self._compute_polylines(layout)
+        polylines = self._compute_polylines(layout, links=links)
         save_polylines(h, polylines)
         return self._materialize_polylines(layout, polylines)
 
     def _compute_polylines(
         self,
         layout: LayoutResult,
+        *,
+        links: Sequence[TopologyLink],
     ) -> dict[str, list[tuple[int, int]]]:
         """Phase A: run A* per link; return {link_key: polyline_cells}."""
         bitmap = self._build_obstacle_bitmap(layout)
@@ -92,7 +109,7 @@ class AStarRoutingStrategy:
             ty = tgt.geometry.y + tgt.geometry.height // 2
             return abs(sx - tx) + abs(sy - ty)
 
-        sorted_links = sorted(layout.tree.links, key=_link_dist, reverse=True)
+        sorted_links = sorted(links, key=_link_dist, reverse=True)
 
         used_cells: set[tuple[int, int]] = set()
         polylines: dict[str, list[tuple[int, int]]] = {}

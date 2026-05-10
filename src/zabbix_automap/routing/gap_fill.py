@@ -9,6 +9,7 @@ pass through untouched (Zabbix draws straight lines).
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 
 from zabbix_automap.contracts import (
     Geometry,
@@ -41,12 +42,24 @@ class GapFillStrategy:
     name: str = "gap_fill"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
-        """Insert a label-host waypoint per labeled link near its midpoint.
+        """Route every labeled link (delegates to ``route_subset``)."""
+        return self.route_subset(layout, layout.tree.links)
+
+    def route_subset(
+        self,
+        layout: LayoutResult,
+        links: Sequence[TopologyLink],
+    ) -> LayoutResult:
+        """Insert a label-host waypoint per labeled link in ``links`` near its midpoint.
 
         Unlabeled links pass through untouched. If the bitmap has no free
         rectangle for the waypoint label, the link also passes through
-        with a warning — per the Protocol fallback contract.
+        with a warning — per the Protocol fallback contract. Links in
+        ``layout.tree.links`` outside ``links`` are left untouched.
         """
+        if not links:
+            return layout
+
         tree = layout.tree
         canvas = layout.canvas
         icon_size = layout.icon_size
@@ -71,8 +84,9 @@ class GapFillStrategy:
                     )
                 )
 
-        new_links: list[TopologyLink] = []
-        for link in tree.links:
+        subset_ids = {id(link) for link in links}
+        new_links: list[TopologyLink] = [link for link in tree.links if id(link) not in subset_ids]
+        for link in links:
             src = nodes_by_id.get(link.source_id)
             tgt = nodes_by_id.get(link.target_id)
             if src is None or tgt is None or src.geometry is None or tgt.geometry is None:

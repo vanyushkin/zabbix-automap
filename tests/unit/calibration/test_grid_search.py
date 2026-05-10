@@ -22,8 +22,8 @@ def _objective_proportional_to_crossings(weights: ScoreWeights) -> CalibrationCa
     )
 
 
-def test_grid_full_factorial_3_levels_7_axes() -> None:
-    """Default 3 levels × 7 axes = 3^7 = 2187 evaluations."""
+def test_grid_full_factorial_3_levels_8_axes() -> None:
+    """Default 3 levels × 8 axes = 3^8 = 6561 evaluations."""
     cal = GridSearchCalibrator(levels_per_axis=3)
     result = cal.search(
         space=WeightSearchSpace(),
@@ -31,7 +31,7 @@ def test_grid_full_factorial_3_levels_7_axes() -> None:
         objective_fn=_objective_proportional_to_crossings,
         top_k=5,
     )
-    assert result.iteration_count == 3**7
+    assert result.iteration_count == 3**8
     assert result.strategy == "grid"
 
 
@@ -42,9 +42,9 @@ def test_grid_2_levels_endpoints_only() -> None:
         space=WeightSearchSpace(crossings=(50.0, 1000.0)),
         budget=10000,
         objective_fn=_objective_proportional_to_crossings,
-        top_k=128,
+        top_k=256,
     )
-    assert result.iteration_count == 2**7
+    assert result.iteration_count == 2**8
     crossings_values = {c.weights.crossings for c in result.top_candidates}
     assert crossings_values == {50.0, 1000.0}
 

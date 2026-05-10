@@ -322,6 +322,18 @@ hosts → cloud target, 1 host → router target.
   cross-checks the in-memory `ScoringGeometry` against the rendered DOM.
   The legacy `tests/integration/calibration/run_*.py` scripts and
   `measure_score.py` were removed in favour of this subsystem.
+- **Adaptive heuristics close the rework.** A* `cell_size_ratio`
+  density-aware mapping lives in `src/zabbix_automap/layout/density.py`.
+  `HybridRoutingStrategy` classifies each link (`SHORT_LOCAL` ≤ 200 px
+  same-container vs `LONG_CROSS_CONTAINER`) and dispatches `gap_fill` or
+  `astar` per-link via the new `EdgeRouter.route_subset(layout, links)`
+  Protocol method (registered as `"hybrid"` in
+  `zabbix_automap.routing.ROUTERS`). Cluster-aware aspect penalty
+  (`ScoreWeights.cluster_aspect_penalty` +
+  `Metrics.cluster_aspect_deviation_sum`) folds into the existing
+  `canvas_fit` axis, preserving the 4-axis `ObjectiveVector` contract.
+  `WeightSearchSpace` extends to 8 axes; calibration tunes the new
+  weight automatically.
 
 ## Testing Conventions
 

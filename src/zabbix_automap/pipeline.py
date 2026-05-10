@@ -534,6 +534,7 @@ class Pipeline:
             edge_overlap_dist_tol_px=search_cfg.weights.edge_overlap_dist_tol_px,
             container_label_overlap=search_cfg.weights.container_label_overlap,
             container_border_cross=search_cfg.weights.container_border_cross,
+            cluster_aspect_penalty=search_cfg.weights.cluster_aspect_penalty,  # NEW
         )
         growth_ref: GrowthReference = "target" if scope == "client" else "iteration_baseline"
         scorer = GeometryScorer(

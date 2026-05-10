@@ -22,9 +22,10 @@ strategy on an unsupported layout.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Protocol, runtime_checkable
 
-from zabbix_automap.contracts import LayoutResult
+from zabbix_automap.contracts import LayoutResult, TopologyLink
 
 
 class RoutingPreconditionError(RuntimeError):
@@ -43,4 +44,19 @@ class EdgeRouter(Protocol):
         Per the module docstring's failure semantics, links that cannot be
         routed are returned unchanged with a logged warning; missing
         preconditions raise :class:`RoutingPreconditionError`.
+
+        Equivalent to ``route_subset(layout, layout.tree.links)``.
+        """
+
+    def route_subset(
+        self,
+        layout: LayoutResult,
+        links: Sequence[TopologyLink],
+    ) -> LayoutResult:
+        """Route only the supplied subset of links; ignore others.
+
+        Used by :class:`HybridRoutingStrategy` to dispatch different
+        per-link routing strategies in a single layout pass. The standard
+        ``route(layout)`` is equivalent to
+        ``route_subset(layout, layout.tree.links)``.
         """

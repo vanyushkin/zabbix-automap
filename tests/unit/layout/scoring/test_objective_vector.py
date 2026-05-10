@@ -99,3 +99,22 @@ def test_objective_decomposition_canvas_fit_axis() -> None:
         + weights.canvas_growth * growth_over_budget
     )
     assert objectives.canvas_fit == pytest.approx(expected_canvas)
+
+
+def test_score_equals_objectives_total_with_cluster_aspect() -> None:
+    """Math identity holds when cluster_aspect_deviation_sum is non-zero."""
+    weights = ScoreWeights(cluster_aspect_penalty=100.0)
+    canvas = CanvasTarget(width=1920, height=1080, aspect_tolerance=0.0)
+    scorer = GeometryScorer(weights=weights, canvas=canvas)
+    stretched = Geometry(x=0, y=0, width=1000, height=100)
+    sg = ScoringGeometry(
+        icon_rects=(),
+        label_rects=(),
+        polylines=(),
+        canvas_width=1920,
+        canvas_height=1080,
+        container_rects=(),
+        aspect_qualifying_container_rects=(stretched,),
+    )
+    score, _metrics, objectives = scorer.score(sg)
+    assert objectives.total() == pytest.approx(score)

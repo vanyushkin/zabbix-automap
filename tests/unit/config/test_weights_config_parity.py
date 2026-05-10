@@ -66,6 +66,7 @@ def test_pipeline_build_search_args_propagates_every_field() -> None:
         edge_overlap_dist_tol_px=cfg.edge_overlap_dist_tol_px,
         container_label_overlap=cfg.container_label_overlap,
         container_border_cross=cfg.container_border_cross,
+        cluster_aspect_penalty=cfg.cluster_aspect_penalty,  # T6
     )
     for name, expected in sentinel_values.items():
         actual = getattr(sw, name)

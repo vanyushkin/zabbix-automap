@@ -61,6 +61,7 @@ def _sample(space: WeightSearchSpace, rng: random.Random) -> ScoreWeights:
         edge_overlap=_sample_axis(space.edge_overlap, rng),
         container_label_overlap=_sample_axis(space.container_label_overlap, rng),
         container_border_cross=_sample_axis(space.container_border_cross, rng),
+        cluster_aspect_penalty=_sample_axis(space.cluster_aspect_penalty, rng),
     )
 
 

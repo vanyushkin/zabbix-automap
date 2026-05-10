@@ -113,6 +113,7 @@ def _load_config_with_weights(yaml_path: Path, weights: ScoreWeights) -> AppConf
         "edge_overlap_dist_tol_px": weights.edge_overlap_dist_tol_px,
         "container_label_overlap": weights.container_label_overlap,
         "container_border_cross": weights.container_border_cross,
+        "cluster_aspect_penalty": weights.cluster_aspect_penalty,
     }
     return AppConfig.model_validate(raw)
 

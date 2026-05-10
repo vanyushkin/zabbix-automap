@@ -39,6 +39,7 @@ from zabbix_automap.routing._label_relocate import relocate_overlapping_labels
 from zabbix_automap.routing.astar import AStarRoutingStrategy
 from zabbix_automap.routing.base import EdgeRouter
 from zabbix_automap.routing.gap_fill import GapFillStrategy
+from zabbix_automap.routing.hybrid import HybridRoutingStrategy
 from zabbix_automap.routing.lane_track import LaneTrackStrategy
 
 LaneStrategy = Literal["dense", "reserved"]
@@ -123,11 +124,20 @@ def _make_router(
             bend_penalty=params.astar_bend_penalty,
             use_cache=use_cache,
         )
+    if name == "hybrid":
+        return HybridRoutingStrategy(
+            astar_cell_size_ratio=params.astar_cell_size_ratio,
+            astar_bend_penalty=params.astar_bend_penalty,
+        )
     raise ValueError(f"unknown routing strategy: {name}")
 
 
+# All routing strategy names known to the search loop. Smart's perturbation
+# cycles through these; Staged uses ``_ROUTING_ESCALATION`` for stage 2.
+_ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar", "hybrid")
+
 # Stage-2 routing escalation ladder (gap_fill is already evaluated in stage 1).
-_ROUTING_ESCALATION: tuple[str, ...] = ("lane_track", "astar")
+_ROUTING_ESCALATION: tuple[str, ...] = ("lane_track", "astar", "hybrid")
 
 
 def _scope_canvas_strategy(scope: Scope) -> CanvasStrategy:

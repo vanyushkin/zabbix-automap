@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -91,6 +92,16 @@ def test_compute_hash_changes_when_strategy_changes() -> None:
         name: str = "other"
 
         def route(self, layout: LayoutResult) -> LayoutResult:
+            """Stub for Protocol parity."""
+            return layout
+
+        def route_subset(
+            self,
+            layout: LayoutResult,
+            links: Sequence[TopologyLink],
+        ) -> LayoutResult:
+            """Stub for Protocol parity."""
+            del links
             return layout
 
     layout = _layout()
@@ -201,12 +212,32 @@ def test_cache_key_handles_non_dataclass_strategy() -> None:
         name = "plain_a"
 
         def route(self, layout: LayoutResult) -> LayoutResult:
+            """Stub for Protocol parity."""
+            return layout
+
+        def route_subset(
+            self,
+            layout: LayoutResult,
+            links: Sequence[TopologyLink],
+        ) -> LayoutResult:
+            """Stub for Protocol parity."""
+            del links
             return layout
 
     class _PlainStrategyB:
         name = "plain_b"
 
         def route(self, layout: LayoutResult) -> LayoutResult:
+            """Stub for Protocol parity."""
+            return layout
+
+        def route_subset(
+            self,
+            layout: LayoutResult,
+            links: Sequence[TopologyLink],
+        ) -> LayoutResult:
+            """Stub for Protocol parity."""
+            del links
             return layout
 
     layout = _layout()
