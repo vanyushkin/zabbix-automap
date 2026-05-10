@@ -61,6 +61,7 @@ class BayesianSearchCalibrator:
                 container_border_cross=point[6],
                 cluster_aspect_penalty=point[7],
                 icon_label_overlap=point[8],
+                parent_fill_penalty=point[9],
             )
             cand = objective_fn(weights)
             candidates.append(cand)
@@ -84,7 +85,7 @@ def _seed_from_rng(rng: random.Random | None) -> int:
 
 
 def _to_skopt_space(space: WeightSearchSpace) -> list[Real]:
-    """Map WeightSearchSpace's 9 axes onto skopt Real dimensions; auto log-prior."""
+    """Map WeightSearchSpace's 10 axes onto skopt Real dimensions; auto log-prior."""
     return [
         _to_real(space.crossings, "crossings"),
         _to_real(space.label_overlap, "label_overlap"),
@@ -95,6 +96,7 @@ def _to_skopt_space(space: WeightSearchSpace) -> list[Real]:
         _to_real(space.container_border_cross, "container_border_cross"),
         _to_real(space.cluster_aspect_penalty, "cluster_aspect_penalty"),
         _to_real(space.icon_label_overlap, "icon_label_overlap"),
+        _to_real(space.parent_fill_penalty, "parent_fill_penalty"),
     ]
 
 

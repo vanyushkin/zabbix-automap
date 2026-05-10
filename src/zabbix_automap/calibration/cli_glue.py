@@ -116,6 +116,7 @@ def _load_config_with_weights(yaml_path: Path, weights: ScoreWeights) -> AppConf
         "container_border_cross": weights.container_border_cross,
         "cluster_aspect_penalty": weights.cluster_aspect_penalty,
         "icon_label_overlap": weights.icon_label_overlap,
+        "parent_fill_penalty": weights.parent_fill_penalty,
     }
     return AppConfig.model_validate(raw)
 
@@ -175,6 +176,7 @@ def _yardstick_score_and_objectives(
         weights.aspect_penalty * metrics.aspect_deviation
         + weights.canvas_growth * growth_over_budget
         + weights.cluster_aspect_penalty * metrics.cluster_aspect_deviation_sum
+        + weights.parent_fill_penalty * metrics.parent_fill_deviation_sum
     )
     score = link_clarity + label_clarity + container_respect + canvas_fit
     return score, ObjectiveVector(

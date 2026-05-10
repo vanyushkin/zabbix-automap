@@ -51,6 +51,10 @@ class ScoringGeometry:
     aspect_qualifying_container_rects: tuple[
         Geometry, ...
     ] = ()  # NEW: T6 (subset of container_rects with >= 2 children)
+    # C2: per-parent (geometry, children-geometries) pairs for fill-deviation scoring.
+    # Only containers with ≥2 direct children are included (same filter as
+    # aspect_qualifying_container_rects).
+    parent_children_rects: tuple[tuple[Geometry, tuple[Geometry, ...]], ...] = ()
 
     @property
     def area(self) -> int:
@@ -121,6 +125,12 @@ class ScoreWeights:
     # icon sits on top of a neighbour's trigger-row label, which the
     # label×polyline test misses entirely.
     icon_label_overlap: float = 5.0
+    # Per-parent compactness penalty: penalises containers with ≥2 children that
+    # leave large dead zones inside their inner area. Measures parent-level
+    # tetris-packing waste — orthogonal to cluster_aspect_penalty (which
+    # measures per-child aspect deviation). Calibration default refined by
+    # recalibration B.
+    parent_fill_penalty: float = 100.0
 
 
 @dataclass(frozen=True)
@@ -151,3 +161,6 @@ class Metrics:
     over_hard_cap: bool = False
     cluster_aspect_deviation_sum: float = 0.0  # NEW: sum of per-container aspect deviations (T6)
     icon_label_overlap_px: int = 0
+    # Sum of (1 - children_tight_bbox_area / parent_inner_area) over containers
+    # with ≥2 children. Higher = more wasted space inside parent containers.
+    parent_fill_deviation_sum: float = 0.0

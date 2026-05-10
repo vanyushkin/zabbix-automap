@@ -22,7 +22,7 @@ _LOG_SCALE_RATIO = 100.0
 
 @dataclass
 class GridSearchCalibrator:
-    """Full-factorial grid over the 9 tuned axes. ``levels_per_axis`` per axis."""
+    """Full-factorial grid over the 10 tuned axes. ``levels_per_axis`` per axis."""
 
     levels_per_axis: int = 3
     name: str = "grid"
@@ -38,11 +38,11 @@ class GridSearchCalibrator:
         """Enumerate the full factorial grid; return top-K by objective_value ascending."""
         del rng  # GridSearch is deterministic; rng accepted for Protocol parity
         start = time.monotonic()
-        grid_size = self.levels_per_axis**9
+        grid_size = self.levels_per_axis**10
         if budget < grid_size:
             raise ValueError(
                 f"GridSearchCalibrator: budget={budget} below grid size {grid_size} "
-                f"({self.levels_per_axis} levels x 9 axes)"
+                f"({self.levels_per_axis} levels x 10 axes)"
             )
 
         axes_levels = (
@@ -55,6 +55,7 @@ class GridSearchCalibrator:
             _axis_levels(space.container_border_cross, self.levels_per_axis),
             _axis_levels(space.cluster_aspect_penalty, self.levels_per_axis),
             _axis_levels(space.icon_label_overlap, self.levels_per_axis),
+            _axis_levels(space.parent_fill_penalty, self.levels_per_axis),
         )
         candidates: list[CalibrationCandidate] = []
         for combo in itertools.product(*axes_levels):
@@ -68,6 +69,7 @@ class GridSearchCalibrator:
                 container_border_cross=combo[6],
                 cluster_aspect_penalty=combo[7],
                 icon_label_overlap=combo[8],
+                parent_fill_penalty=combo[9],
             )
             candidates.append(objective_fn(weights))
         candidates.sort(key=lambda c: c.objective_value)

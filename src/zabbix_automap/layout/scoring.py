@@ -77,6 +77,8 @@ class GeometryScorer:
         # B2: icon × label overlap — catches cloud/gateway icons sitting on
         # top of neighbour host-label areas (missed by label×polyline test).
         icon_lbl_ov = _icon_label_overlap(sg.icon_rects, sg.label_rects)
+        # C2: per-parent fill deviation — dead-zone area inside qualifying containers.
+        parent_fill_dev = _parent_fill_deviation_sum(sg.parent_children_rects)
         target = self.canvas.aspect_ratio
         ratio = sg.aspect
         deviation = max(0.0, abs(ratio - target) - self.canvas.aspect_tolerance)
@@ -114,6 +116,7 @@ class GeometryScorer:
                 over_hard_cap=True,
                 cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
                 icon_label_overlap_px=icon_lbl_ov,
+                parent_fill_deviation_sum=parent_fill_dev,
             )
             objectives = ObjectiveVector(
                 link_clarity=link_clarity,
@@ -128,6 +131,7 @@ class GeometryScorer:
             self.weights.aspect_penalty * deviation
             + self.weights.canvas_growth * growth_over_budget
             + self.weights.cluster_aspect_penalty * cluster_aspect_dev_sum
+            + self.weights.parent_fill_penalty * parent_fill_dev  # C2
         )
         score = link_clarity + label_clarity + container_respect + canvas_fit
         metrics = Metrics(
@@ -142,6 +146,7 @@ class GeometryScorer:
             over_hard_cap=False,
             cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
             icon_label_overlap_px=icon_lbl_ov,
+            parent_fill_deviation_sum=parent_fill_dev,
         )
         objectives = ObjectiveVector(
             link_clarity=link_clarity,
@@ -383,6 +388,33 @@ def _container_border_crossings(
 
 def _point_in_rect(p: tuple[int, int], rect: Geometry) -> bool:
     return rect.x <= p[0] <= rect.x + rect.width and rect.y <= p[1] <= rect.y + rect.height
+
+
+def _parent_fill_deviation_sum(
+    parents_and_children: tuple[tuple[Geometry, tuple[Geometry, ...]], ...],
+) -> float:
+    """Sum of (1 - tight_bbox(children)_area / parent_inner_area) per parent.
+
+    Quantifies per-parent dead-zone area for containers with children. Zero
+    means children pack tight against parent boundaries; 1.0 means children
+    occupy zero area. Negative values (children exceed parent — shouldn't
+    happen but guarded) clip to 0.
+    """
+    total = 0.0
+    for parent, children in parents_and_children:
+        if not children:
+            continue
+        parent_area = parent.width * parent.height
+        if parent_area <= 0:
+            continue
+        x0 = min(c.x for c in children)
+        y0 = min(c.y for c in children)
+        x1 = max(c.x + c.width for c in children)
+        y1 = max(c.y + c.height for c in children)
+        bbox_area = max(0, x1 - x0) * max(0, y1 - y0)
+        deviation = 1.0 - (bbox_area / parent_area)
+        total += max(0.0, deviation)
+    return total
 
 
 def _cluster_aspect_deviation_sum(

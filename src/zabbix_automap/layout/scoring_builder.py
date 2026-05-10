@@ -60,7 +60,8 @@ class ScoringGeometryBuilder:
         labels: list[LabelBox] = []
         containers: list[Geometry] = []
         qualifying: list[Geometry] = []
-        self._walk(layout.tree.root, icons, labels, containers, qualifying)
+        parent_children: list[tuple[Geometry, tuple[Geometry, ...]]] = []
+        self._walk(layout.tree.root, icons, labels, containers, qualifying, parent_children)
         polylines = self._extract_polylines(layout)
         return ScoringGeometry(
             icon_rects=tuple(icons),
@@ -70,6 +71,7 @@ class ScoringGeometryBuilder:
             canvas_height=layout.canvas.height,
             container_rects=tuple(containers),
             aspect_qualifying_container_rects=tuple(qualifying),
+            parent_children_rects=tuple(parent_children),
         )
 
     def _walk(
@@ -79,6 +81,7 @@ class ScoringGeometryBuilder:
         labels: list[LabelBox],
         containers: list[Geometry],
         qualifying: list[Geometry],
+        parent_children: list[tuple[Geometry, tuple[Geometry, ...]]],
     ) -> None:
         if node.geometry is None:
             return
@@ -90,12 +93,15 @@ class ScoringGeometryBuilder:
             containers.append(node.geometry)
             if len(node.children) >= 2:
                 qualifying.append(node.geometry)
+                # C2: collect direct-child geometries for per-parent fill scoring.
+                child_geoms = tuple(c.geometry for c in node.children if c.geometry is not None)
+                parent_children.append((node.geometry, child_geoms))
         elif node.node_type == NodeType.WAYPOINT:
             wp_label = self._waypoint_label(node)
             if wp_label is not None:
                 labels.append(wp_label)
         for child in node.children:
-            self._walk(child, icons, labels, containers, qualifying)
+            self._walk(child, icons, labels, containers, qualifying, parent_children)
 
     def _host_label(self, node: HierarchyNode) -> LabelBox:
         assert node.geometry is not None

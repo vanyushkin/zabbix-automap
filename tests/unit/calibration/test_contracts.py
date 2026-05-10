@@ -20,7 +20,7 @@ from zabbix_automap.contracts import ObjectiveVector
 from zabbix_automap.contracts.scoring import ScoreWeights
 
 
-def test_weight_search_space_defaults_have_nine_axes() -> None:
+def test_weight_search_space_defaults_have_ten_axes() -> None:
     space = WeightSearchSpace()
     assert space.crossings == (50.0, 1000.0)
     assert space.label_overlap == (0.5, 4.0)
@@ -31,6 +31,7 @@ def test_weight_search_space_defaults_have_nine_axes() -> None:
     assert space.container_border_cross == (100.0, 2000.0)
     assert space.cluster_aspect_penalty == (10.0, 1000.0)
     assert space.icon_label_overlap == (1.0, 20.0)
+    assert space.parent_fill_penalty == (10.0, 1000.0)
 
 
 def test_weight_search_space_rejects_inverted_bounds() -> None:
@@ -111,7 +112,8 @@ def test_load_search_space_from_yaml(tmp_path: Path) -> None:
         "container_label_overlap: [1.0, 16.0]\n"
         "container_border_cross: [100.0, 2000.0]\n"
         "cluster_aspect_penalty: [10.0, 1000.0]\n"
-        "icon_label_overlap: [1.0, 20.0]\n",
+        "icon_label_overlap: [1.0, 20.0]\n"
+        "parent_fill_penalty: [10.0, 1000.0]\n",
         encoding="utf-8",
     )
     space = load_search_space_from_yaml(yaml)
@@ -136,7 +138,8 @@ def test_load_search_space_bad_bounds_shape_raises(tmp_path: Path) -> None:
         "container_label_overlap: [1.0, 16.0]\n"
         "container_border_cross: [100.0, 2000.0]\n"
         "cluster_aspect_penalty: [10.0, 1000.0]\n"
-        "icon_label_overlap: [1.0, 20.0]\n",
+        "icon_label_overlap: [1.0, 20.0]\n"
+        "parent_fill_penalty: [10.0, 1000.0]\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="2-element list"):
