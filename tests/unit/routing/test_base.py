@@ -19,9 +19,12 @@ def test_edge_router_protocol_still_runtime_checkable() -> None:
         name = "dummy"
 
         def route(self, layout):  # type: ignore[no-untyped-def]
+            """Stub for Protocol parity."""
             return layout
 
         def route_subset(self, layout, links):  # type: ignore[no-untyped-def]
+            """Stub for Protocol parity."""
+            del links
             return layout
 
     assert isinstance(_DummyRouter(), EdgeRouter)
