@@ -82,9 +82,11 @@ no-docstring-rgx = "^_|^test_|^Test"
 # legitimately defined twice — once as a pydantic ``WeightsConfig`` for
 # YAML validation and once as a runtime ``@dataclass`` consumed by the
 # scorer — and dataclass field blocks naturally repeat across pydantic
-# configs. 14 lines surfaces only meaningful structural copy-paste while
-# tolerating the by-design weights duplication.
-min-similarity-lines = 14
+# configs. After sub-project 5 split ``label_overlap`` into host/link and
+# added ``icon_label_overlap`` + ``parent_fill_penalty``, the by-design
+# duplicate weights block grew past 14 lines. 25 still surfaces meaningful
+# structural copy-paste while tolerating the parallel weight definitions.
+min-similarity-lines = 25
 
 [tool.pylint.design]
 # Project policy: single-responsibility Protocol/strategy/source classes
@@ -99,14 +101,17 @@ min-public-methods = 1
 # AdaptiveLayoutAlgorithm._build_lane_grid_for (groups + sorts + emits per-axis
 # LaneSegments). Both are inherently variable-rich; splitting them would just
 # spread the same state across helpers.
-# max-attributes 14 covers AdaptiveLayoutAlgorithm's __init__-stored config
-# (padding, host_size, min sizes, max_columns, map dims, auto_size, lane_*
-# knobs, caches). Single config-bag class, not a god object.
+# max-attributes 16 covers (a) AdaptiveLayoutAlgorithm's __init__-stored
+# config bag (padding, host_size, min sizes, max_columns, map dims,
+# auto_size, lane_* knobs, caches), and (b) ScoreWeights, which is a flat
+# weight container — one field per calibration axis (currently 11 axes
+# plus 4 measurement-constant fields). Both are deliberate config-bag
+# classes, not god objects.
 max-args = 15
 max-positional-arguments = 10
 max-locals = 31
 max-branches = 15
-max-attributes = 14
+max-attributes = 16
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

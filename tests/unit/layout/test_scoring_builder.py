@@ -2,25 +2,28 @@
 
 from __future__ import annotations
 
+import dataclasses
+from typing import Any
+
 import pytest
 
 from zabbix_automap.contracts import NodeType
 from zabbix_automap.contracts.render import RendererCapabilities
 from zabbix_automap.layout.scoring_builder import _label_band_for
 
+_DEFAULT_CAPS = RendererCapabilities(
+    supports_nested_maps=True,
+    supports_link_labels=True,
+    supports_macros_in_labels=True,
+    max_elements_per_map=None,
+    supports_dynamic_metrics=True,
+    supports_explicit_layout=True,
+)
 
-def _caps(**overrides: object) -> RendererCapabilities:
+
+def _caps(**overrides: Any) -> RendererCapabilities:
     """Return a ``RendererCapabilities`` with sensible defaults and any overrides."""
-    defaults: dict[str, object] = dict(
-        supports_nested_maps=True,
-        supports_link_labels=True,
-        supports_macros_in_labels=True,
-        max_elements_per_map=None,
-        supports_dynamic_metrics=True,
-        supports_explicit_layout=True,
-    )
-    defaults.update(overrides)
-    return RendererCapabilities(**defaults)  # type: ignore[arg-type]
+    return dataclasses.replace(_DEFAULT_CAPS, **overrides)
 
 
 _CAPS_ZERO = _caps(max_visible_trigger_rows=0)
