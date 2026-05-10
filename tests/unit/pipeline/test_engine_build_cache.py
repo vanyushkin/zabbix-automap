@@ -82,7 +82,7 @@ def test_engine_build_runs_once_per_scope_not_per_variant() -> None:
     stub_tree = MagicMock(spec=TopologyTree)
     fake_engine.build.return_value = BuildReport(tree=stub_tree, rule_failures=[])
     with (
-        patch.object(pipeline, "_build_topology_engine", return_value=fake_engine),
+        patch.object(pipeline, "build_topology_engine", return_value=fake_engine),
         patch.object(pipeline, "_safe_render"),
     ):
         pipeline.run()
@@ -133,7 +133,7 @@ def test_engine_build_runs_per_distinct_subset() -> None:
     stub_tree = MagicMock(spec=TopologyTree)
     fake_engine.build.return_value = BuildReport(tree=stub_tree, rule_failures=[])
     with (
-        patch.object(pipeline, "_build_topology_engine", return_value=fake_engine),
+        patch.object(pipeline, "build_topology_engine", return_value=fake_engine),
         patch.object(pipeline, "_safe_render"),
     ):
         pipeline.run()

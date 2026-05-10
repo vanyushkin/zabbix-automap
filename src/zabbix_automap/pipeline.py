@@ -260,7 +260,12 @@ class Pipeline:
             automap_description_marker=(self._config.renderer.automap_description_marker),
         )
 
-    def _build_enrichment_pipeline(self) -> EnrichmentPipeline:
+    def build_enrichment_pipeline(self) -> EnrichmentPipeline:
+        """Construct the EnrichmentPipeline from the active config.
+
+        Public to support the ``zabbix-automap explain`` command, which
+        re-runs enrichment to surface ResolvedField provenance.
+        """
         cfg = self._config.enrichment
         location_resolver = self._maybe_resolver(cfg, "location")
         city_resolver = self._maybe_resolver(cfg, "city")
@@ -343,7 +348,12 @@ class Pipeline:
             raise ValueError(f"Unknown metadata source config: {type(cfg).__name__}")
         return builder(cfg)
 
-    def _build_topology_engine(self) -> TopologyEngine:
+    def build_topology_engine(self) -> TopologyEngine:
+        """Construct the TopologyEngine from the active config.
+
+        Public to support the ``zabbix-automap explain`` command, which
+        re-runs the topology engine to surface applied_rules provenance.
+        """
         entries: list[RuleEntry] = []
         for rule_cfg in self._config.topology.rules:
             entries.append(self._make_rule_entry(rule_cfg))
@@ -577,8 +587,8 @@ class Pipeline:
         """
         source = self._build_source()
         renderer = self._build_renderer()
-        enricher = self._build_enrichment_pipeline()
-        engine = self._build_topology_engine()
+        enricher = self.build_enrichment_pipeline()
+        engine = self.build_topology_engine()
         base_caps = renderer.capabilities()
 
         raw = source.fetch_hosts(HostQuery())

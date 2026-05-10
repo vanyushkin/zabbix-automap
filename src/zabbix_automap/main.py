@@ -13,14 +13,12 @@ Three commands are exposed:
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import random as random_module
 from pathlib import Path
 from typing import TYPE_CHECKING, Annotated
-
-if TYPE_CHECKING:
-    from zabbix_automap.observability.explain import FixtureExplain
 
 import typer
 import yaml
@@ -52,8 +50,26 @@ from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.metrics.template_manager import TemplateManager
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
+from zabbix_automap.observability.doctor import (
+    diagnose,
+    format_doctor_json,
+    format_doctor_text,
+)
+from zabbix_automap.observability.explain import (
+    explain_fixture,
+    format_explain_json,
+    format_explain_text,
+)
+from zabbix_automap.observability.sensitivity import (
+    format_sensitivity_json,
+    format_sensitivity_text,
+    run_sensitivity_sweep,
+)
 from zabbix_automap.pipeline import Pipeline
 from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
+
+if TYPE_CHECKING:
+    from zabbix_automap.observability.explain import FixtureExplain
 
 # Module-level imports trigger CALIBRATORS registration via side effect;
 # touch the names so ruff F401 sees them as used (suppression-free).
@@ -486,8 +502,6 @@ def _parse_what_if(overrides: list[str]) -> ScoreWeights:
     All fields keep their defaults except those listed in ``overrides``.
     Raises ``typer.Exit`` with code 1 on parse errors.
     """
-    import dataclasses
-
     sw = ScoreWeights()
     sw_fields = {f.name for f in dataclasses.fields(sw)}
     updates: dict[str, float] = {}
@@ -513,16 +527,8 @@ def _filter_explain_by_map(
     substring: str,
 ) -> FixtureExplain:
     """Return a FixtureExplain with only the maps matching ``substring``."""
-    from zabbix_automap.observability.explain import FixtureExplain as _FE
-
     matched = tuple(m for m in result.maps if substring in m.map_name)
-    return _FE(
-        fixture_name=result.fixture_name,
-        weights=result.weights,
-        maps=matched,
-        enrichment_summary=result.enrichment_summary,
-        rule_trace_summary=result.rule_trace_summary,
-    )
+    return dataclasses.replace(result, maps=matched)
 
 
 @app.command("explain")
@@ -548,12 +554,6 @@ def explain_cmd(
     ] = 3,
 ) -> None:
     """Per-fixture deep-dive: scoring breakdown + provenance trace."""
-    from zabbix_automap.observability.explain import (
-        explain_fixture,
-        format_explain_json,
-        format_explain_text,
-    )
-
     weights = _parse_what_if(list(what_if)) if what_if else None  # what_if is None or list
 
     if not fixture.exists():
@@ -581,13 +581,6 @@ def doctor_cmd(
     ] = False,
 ) -> None:
     """Run heuristic health check on a fixture and output suggested knob adjustments."""
-    from zabbix_automap.observability.doctor import (
-        diagnose,
-        format_doctor_json,
-        format_doctor_text,
-    )
-    from zabbix_automap.observability.explain import explain_fixture
-
     if not fixture.exists():
         typer.echo(f"Fixture not found: {fixture}", err=True)
         raise typer.Exit(code=1)
@@ -618,12 +611,6 @@ def sensitivity_cmd(
     ] = False,
 ) -> None:
     """Auto-perturb each calibrated weight ±perturbation_pct; report Δ winner_score per map."""
-    from zabbix_automap.observability.sensitivity import (
-        format_sensitivity_json,
-        format_sensitivity_text,
-        run_sensitivity_sweep,
-    )
-
     if not fixture.exists():
         typer.echo(f"Fixture not found: {fixture}", err=True)
         raise typer.Exit(code=1)

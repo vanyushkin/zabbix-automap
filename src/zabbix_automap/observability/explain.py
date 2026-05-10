@@ -22,6 +22,7 @@ from zabbix_automap.calibration.cli_glue import (
 )
 from zabbix_automap.contracts import IterationCandidate, SearchResult
 from zabbix_automap.contracts.scoring import Metrics, ScoreWeights
+from zabbix_automap.contracts.topology import HierarchyNode
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.observability.knob_registry import KNOBS
 from zabbix_automap.pipeline import Pipeline
@@ -33,6 +34,8 @@ from zabbix_automap.sources._testing import FakeMonitoringSource
 
 @dataclass(frozen=True)
 class TermContribution:
+    """One ``raw_metric × weight = contribution`` term within an axis."""
+
     term_name: str
     raw_metric: float
     weight: float
@@ -41,6 +44,8 @@ class TermContribution:
 
 @dataclass(frozen=True)
 class AxisBreakdown:
+    """One ObjectiveVector axis with its contributing weight × metric terms."""
+
     axis_name: str
     total: float
     pct_of_score: float
@@ -49,6 +54,8 @@ class AxisBreakdown:
 
 @dataclass(frozen=True)
 class AltCandidate:
+    """An alternative search candidate that was not chosen as the winner."""
+
     score: float
     delta_from_winner: float
     routing_strategy: str
@@ -59,6 +66,8 @@ class AltCandidate:
 
 @dataclass(frozen=True)
 class MapExplain:
+    """Explain output for a single map: scoring breakdown + alt candidates."""
+
     map_name: str
     canvas_width: int
     canvas_height: int
@@ -73,6 +82,8 @@ class MapExplain:
 
 @dataclass(frozen=True)
 class FixtureExplain:
+    """Top-level explain output for a fixture: per-map data + provenance summaries."""
+
     fixture_name: str
     weights: ScoreWeights
     maps: tuple[MapExplain, ...]
@@ -232,7 +243,6 @@ def _breakdown_axes(
 
 def _top_k_alts(
     result: SearchResult,
-    weights: ScoreWeights,
     top_k: int,
 ) -> tuple[AltCandidate, ...]:
     """Return the top-K non-winner candidates sorted by ascending score."""
@@ -279,7 +289,7 @@ def _assemble_map_explain(
     canvas = winner.layout.canvas
 
     score_axes = _breakdown_axes(metrics, weights, winner.score)
-    alt_candidates = _top_k_alts(result, weights, top_k_alts)
+    alt_candidates = _top_k_alts(result, top_k_alts)
 
     # Target aspect: derive from the search config via canvas target stored in CanvasTarget.
     # We don't have access to the original CanvasTarget here; use 1920x1080 default if the
@@ -325,8 +335,6 @@ def _enrichment_summary(hosts: list[Any]) -> str:
 
 def _rule_trace_summary(build_report: Any) -> str:
     """Build a short string summarising topology rule application counts."""
-    from zabbix_automap.contracts.topology import HierarchyNode
-
     tree = build_report.tree
 
     rule_counts: dict[str, int] = {}
@@ -382,11 +390,11 @@ def explain_fixture(
     report = pipeline_obj.run()
 
     # Build enrichment + topology summaries using the same pipeline helpers.
-    enricher = pipeline_obj._build_enrichment_pipeline()
+    enricher = pipeline_obj.build_enrichment_pipeline()
     enriched = enricher.enrich(hosts)
     enrich_summary = _enrichment_summary(hosts)
 
-    engine = pipeline_obj._build_topology_engine()
+    engine = pipeline_obj.build_topology_engine()
     build_report = engine.build(enriched)
     rule_summary = _rule_trace_summary(build_report)
 

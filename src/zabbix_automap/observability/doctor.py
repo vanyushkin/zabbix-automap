@@ -56,6 +56,14 @@ Severity = Literal["info", "warning", "error"]
 
 @dataclass(frozen=True)
 class Diagnosis:
+    """One heuristic diagnosis for a single map.
+
+    ``severity`` orders the output (info < warning < error). ``summary``
+    is the human-readable observation. ``suggested_knob`` (when set)
+    references a key in ``KNOBS``; ``suggested_action`` describes the
+    direction and magnitude of the recommended adjustment.
+    """
+
     severity: Severity
     map_name: str
     summary: str

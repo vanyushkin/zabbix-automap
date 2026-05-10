@@ -153,7 +153,7 @@ def test_sensitivity_map_deltas_computed_correctly() -> None:
 
     call_count = 0
 
-    def _side_effect(*args: object, **kwargs: object) -> FixtureExplain:
+    def _side_effect(*_args: object, **_kwargs: object) -> FixtureExplain:
         nonlocal call_count
         result = baseline if call_count == 0 else perturbed
         call_count += 1
@@ -177,7 +177,7 @@ def test_sensitivity_winner_changed_fires_on_large_aspect_diff() -> None:
 
     call_count = 0
 
-    def _side_effect(*args: object, **kwargs: object) -> FixtureExplain:
+    def _side_effect(*_args: object, **_kwargs: object) -> FixtureExplain:
         nonlocal call_count
         result = baseline if call_count == 0 else perturbed
         call_count += 1
@@ -198,7 +198,7 @@ def test_sensitivity_winner_changed_silent_on_small_aspect_diff() -> None:
     baseline = _make_fixture_explain((_make_map_explain(aspect_deviation=0.10),))
     perturbed = _make_fixture_explain((_make_map_explain(aspect_deviation=0.12),))
 
-    def _always_close(*args: object, **kwargs: object) -> FixtureExplain:
+    def _always_close(*_args: object, **_kwargs: object) -> FixtureExplain:
         # Return alternating, but always small diff
         return baseline
 
@@ -269,7 +269,7 @@ def test_sensitivity_resilient_to_failing_perturbation() -> None:
     """If explain_fixture raises for a perturbation, that entry is skipped (no crash)."""
     call_count = 0
 
-    def _flaky(*args: object, **kwargs: object) -> FixtureExplain:
+    def _flaky(*_args: object, **_kwargs: object) -> FixtureExplain:
         nonlocal call_count
         call_count += 1
         if call_count == 1:

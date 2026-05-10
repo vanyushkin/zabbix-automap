@@ -15,6 +15,15 @@ KnobLayer = Literal["readability", "connectivity", "structure"]
 
 @dataclass(frozen=True)
 class KnobInfo:
+    """Self-documenting metadata for one calibration knob.
+
+    Doctor heuristics key off ``name`` and ``layer``; ``range_lo`` /
+    ``range_hi`` mirror the ``WeightSearchSpace`` bounds; ``default``
+    must equal the matching ``ScoreWeights`` field default
+    (CI parity test enforces). The two symptom strings are the human-
+    readable signals that explain when a knob needs adjustment.
+    """
+
     name: str
     layer: KnobLayer
     default: float
@@ -135,10 +144,12 @@ KNOBS: dict[str, KnobInfo] = {
 
 
 def all_knob_names() -> tuple[str, ...]:
+    """Names of every registered knob in canonical order."""
     return tuple(KNOBS.keys())
 
 
 def knob(name: str) -> KnobInfo:
+    """Look up a knob's ``KnobInfo`` by name; raise ``KeyError`` if unknown."""
     if name not in KNOBS:
         raise KeyError(f"unknown knob: {name!r}; known: {tuple(KNOBS)}")
     return KNOBS[name]

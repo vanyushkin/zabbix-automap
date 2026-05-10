@@ -35,6 +35,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class PerturbationResult:
+    """One knob perturbed in one direction; per-map score deltas + winner-change flags."""
+
     knob_name: str
     layer: str
     direction: str  # e.g. "-50%" or "+50%"
@@ -45,6 +47,8 @@ class PerturbationResult:
 
 @dataclass(frozen=True)
 class SensitivityReport:
+    """Sensitivity sweep output: baseline + every (knob, direction) perturbation."""
+
     fixture_name: str
     baseline_scores: dict[str, float]  # map_name → winner_score
     perturbations: tuple[PerturbationResult, ...]
@@ -76,7 +80,7 @@ def run_sensitivity_sweep(
     perturbation_pct:
         Fraction to perturb each weight (0.5 = ±50%).  Must be in (0, 1].
     """
-    if not (0 < perturbation_pct <= 1.0):
+    if perturbation_pct <= 0 or perturbation_pct > 1.0:
         raise ValueError(f"perturbation_pct must be in (0, 1], got {perturbation_pct}")
 
     fixture_name = fixture_path.stem
@@ -110,7 +114,7 @@ def run_sensitivity_sweep(
             weights = _perturbed_weights(knob_name, clamped_value)
             try:
                 perturbed_explain = explain_fixture(fixture_path, weights=weights)
-            except Exception:
+            except (ValueError, RuntimeError, KeyError):
                 logger.warning(
                     "sensitivity: perturbation failed for %s %s — skipped",
                     knob_name,
@@ -199,9 +203,13 @@ def format_sensitivity_text(report: SensitivityReport) -> str:
     # Top 3 sensitive knobs per map
     lines.append("## Top 3 most sensitive knobs per map")
     for m in map_names:
+
+        def _abs_delta_for_m(p: PerturbationResult, mname: str = m) -> float:
+            return abs(p.map_deltas.get(mname, 0.0))
+
         sorted_entries = sorted(
             report.perturbations,
-            key=lambda p: abs(p.map_deltas.get(m, 0.0)),
+            key=_abs_delta_for_m,
             reverse=True,
         )
         lines.append(f"- {m}:")
