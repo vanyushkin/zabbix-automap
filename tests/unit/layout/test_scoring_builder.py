@@ -45,3 +45,24 @@ def test_only_host_band_grows_with_trigger_rows() -> None:
         assert _label_band_for(nt, _CAPS_ZERO) == _label_band_for(nt, caps_many), (
             f"{nt}: trigger row should NOT affect non-HOST bands"
         )
+
+
+def test_container_label_rect_spans_full_container_width() -> None:
+    """Container-label rect width matches the container geometry width,
+    not just len(text) * font_char_px — Zabbix renders the title across
+    the entire top band."""
+    from zabbix_automap.contracts import Geometry, HierarchyNode, NodeMetadata
+    from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
+
+    builder = ScoringGeometryBuilder(_caps())
+    container = HierarchyNode(
+        id="c1",
+        label="X",
+        node_type=NodeType.CONTAINER,
+        children=[],
+        metadata=NodeMetadata(),
+        geometry=Geometry(x=10, y=20, width=500, height=300),
+    )
+    label = builder._container_label(container)
+    assert label.rect.width == 500
+    assert label.rect.x == 10

@@ -146,11 +146,10 @@ class ScoringGeometryBuilder:
 
     def _container_label(self, node: HierarchyNode) -> LabelBox:
         assert node.geometry is not None
-        w = len(node.label) * self._caps.font_char_px
         rect = Geometry(
             x=node.geometry.x,
             y=node.geometry.y,
-            width=w,
+            width=node.geometry.width,
             height=self._caps.container_label_px,
         )
         return LabelBox(rect=rect, kind="container_label", owner_id=node.id)
