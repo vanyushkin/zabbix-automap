@@ -31,6 +31,7 @@ dev = [
     "deptry>=0.12",
     "pip-audit>=2.7",
     "scikit-optimize>=0.10",
+    "scikit-image>=0.22",
 ]
 
 [build-system]
@@ -61,6 +62,21 @@ warn_unreachable = true
 # untyped third-party deps).
 module = ["skopt", "skopt.*"]
 ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# scikit-image ships no type stubs and no py.typed marker. follow_imports
+# = skip prevents mypy from entering the package at all, avoiding both
+# missing-stub errors and no-untyped-call errors at call sites.
+module = ["skimage", "skimage.*"]
+follow_imports = "skip"
+
+[[tool.mypy.overrides]]
+# tifffile is a transitive dep of scikit-image that declares py.typed but
+# uses PEP 695 type-alias syntax (Python 3.12+) which mypy cannot parse
+# when targeting python_version = "3.11". skip_imports silences the
+# syntax error without requiring a version pin.
+module = ["tifffile", "tifffile.*"]
+follow_imports = "skip"
 
 [tool.pylint.main]
 # pydantic is a C extension; without these hints pylint emits false-positive
@@ -137,7 +153,8 @@ known_first_party = ["zabbix_automap"]
 DEP002 = [
     "bandit", "deptry", "faker", "hypothesis", "mypy", "pip-audit",
     "pylint", "pylint-pydantic", "pytest", "pytest-cov", "pytest-playwright",
-    "ruff", "syrupy", "types-PyYAML", "types-Pillow", "vulture",
+    "ruff", "scikit-image", "scikit-optimize", "syrupy", "types-PyYAML",
+    "types-Pillow", "vulture",
 ]
 
 [tool.coverage.run]

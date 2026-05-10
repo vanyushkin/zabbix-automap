@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# L2: SSIM-based visual regression diff.
+#
+# Usage:
+#   scripts/visual-diff                         compare latest/ vs golden/
+#   scripts/visual-diff --threshold 0.92        custom SSIM threshold
+#   scripts/visual-diff --update                copy latest → golden (rebaseline)
+#   scripts/visual-diff --filter test-client    only check matching files
+set -euo pipefail
+cd "$(dirname "$0")/.."
+.venv/bin/python -m zabbix_automap.observability.scripts.visual_diff "$@"
