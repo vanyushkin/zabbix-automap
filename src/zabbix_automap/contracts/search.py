@@ -57,3 +57,6 @@ class SearchResult:
     pareto_front: tuple[IterationCandidate, ...]
     # Wall-clock seconds spent in this search invocation (start → result returned).
     wall_clock_seconds: float = 0.0
+    # T12: human-readable warnings raised during search (e.g. "all candidates exceeded
+    # canvas hard cap"). Empty tuple = clean run.
+    warnings: tuple[str, ...] = ()

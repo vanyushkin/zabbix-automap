@@ -551,10 +551,18 @@ def _build_result(
     wall_clock_seconds: float = 0.0,
 ) -> SearchResult:
     winner = min(history, key=lambda c: c.score)
+    warnings: tuple[str, ...] = ()
+    if history and all(c.metrics.over_hard_cap for c in history):
+        warnings = (
+            "all search candidates exceeded canvas hard cap — topology may be too "
+            "large for the configured canvas; consider increasing canvas size or "
+            "reducing host count",
+        )
     return SearchResult(
         winner=winner,
         history=tuple(history),
         stopped_reason=stopped,
         pareto_front=pareto_front(history),
         wall_clock_seconds=wall_clock_seconds,
+        warnings=warnings,
     )

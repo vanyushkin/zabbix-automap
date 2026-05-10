@@ -79,6 +79,7 @@ class MapExplain:
     alt_candidates: tuple[AltCandidate, ...]
     pareto_size: int
     wall_clock_seconds: float = 0.0
+    warnings: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -332,6 +333,7 @@ def _assemble_map_explain(
         alt_candidates=alt_candidates,
         pareto_size=len(result.pareto_front),
         wall_clock_seconds=result.wall_clock_seconds,
+        warnings=result.warnings,
     )
 
 
@@ -463,6 +465,8 @@ def format_explain_text(explain: FixtureExplain) -> str:
         score_str = f"{m.winner_score:.0f}"
         lines.append(f"Winner score: {score_str}")
         lines.append(f"  search wall-clock: {m.wall_clock_seconds:.2f}s")
+        for w in m.warnings:
+            lines.append(f"  warning: {w}")
 
         for axis in m.score_axes:
             if math.isinf(axis.total):
@@ -545,6 +549,7 @@ def _map_to_dict(m: MapExplain) -> dict[str, object]:
         "alt_candidates": [_alt_to_dict(a) for a in m.alt_candidates],
         "pareto_size": m.pareto_size,
         "wall_clock_seconds": m.wall_clock_seconds,
+        "warnings": list(m.warnings),
     }
 
 
