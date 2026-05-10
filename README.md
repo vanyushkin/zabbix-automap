@@ -10,10 +10,12 @@ can each be swapped independently.
 - **Layered pipeline** — `MonitoringSource → Enrichment → ClientScope →
   TopologyEngine → Layout → EdgeRouter → RenderPolicy → MapRenderer`, every
   boundary typed and statically checked by mypy in strict mode.
-- **Plugin extension points** — seven `Protocol` classes
+- **Plugin extension points** — nine `Protocol` classes
   (`MonitoringSource`, `MetadataSource`, `TopologyRule`, `MapRenderer`,
-  `PrimitiveFactory`, `EdgeRouter`, `LayoutSearchStrategy`) each with a
-  one-line registry; new plugins are typically a single file.
+  `PrimitiveFactory`, `EdgeRouter`, `LayoutSearchStrategy`,
+  `LayoutAlgorithm`, `Calibrator`); six are wired through one-line
+  registries (`SOURCES`, `RENDERERS`, `RULES`, `FACTORIES`, `ROUTERS`,
+  `SEARCHES`). New plugins are typically a single file.
 - **Multi-tenant** — `ClientScope` slices the same enriched-host list per
   client to produce per-tenant maps plus an admin overview, with a single
   consistent visual style across them.
@@ -91,7 +93,7 @@ mirror `AppConfig` (`src/zabbix_automap/config/app.py`):
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | Pipeline diagram, layer responsibilities, plugin extension points |
 | [docs/contracts.md](docs/contracts.md) | Reference for every typed contract (`RawHostFacts`, `EnrichedHost`, `TopologyTree`, `RenderPlan`, …) |
-| [docs/plugins.md](docs/plugins.md) | Copy-paste authoring guide for the 6 primary plugin Protocols (`EdgeRouter` is documented in `architecture.md`) |
+| [docs/plugins.md](docs/plugins.md) | Copy-paste authoring guide for the primary plugin Protocols (`EdgeRouter`, `LayoutAlgorithm`, `Calibrator` are covered in `architecture.md`) |
 | [docs/user-guide.md](docs/user-guide.md) | Install, configure, run; full `AppConfig` reference |
 | [docs/developer-guide.md](docs/developer-guide.md) | Contributor onboarding, testing strategy, no-suppressions hard rule |
 

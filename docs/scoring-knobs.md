@@ -1,7 +1,22 @@
 # Scoring Knobs Cheatsheet
 
-This file documents all 13 calibration weights used by `GeometryScorer`. Each weight
+This file documents all **14 calibration weights** used by `GeometryScorer`. Each weight
 is a multiplier applied to a raw metric to produce a score contribution.
+
+> **Three layers, three counts — don't conflate them:**
+>
+> - **`ScoreWeights`** (`src/zabbix_automap/layout/scoring.py`) has **18 fields**:
+>   the 14 multiplier knobs documented below + 4 metric tolerances/thresholds
+>   (`canvas_growth_budget`, `canvas_hard_cap`, `edge_overlap_angle_tol_deg`,
+>   `edge_overlap_dist_tol_px`) that shape *how* metrics are computed and are not
+>   calibrated.
+> - **`WeightSearchSpace`** (`src/zabbix_automap/calibration/contracts.py`) has
+>   **14 dimensions** — one per multiplier knob — and is what the calibration
+>   subsystem (`random` / `grid` / `bayesian`) explores.
+> - **`ObjectiveVector`** (`src/zabbix_automap/layout/scoring.py`) has **4 axes**
+>   — `link_clarity`, `label_clarity`, `container_respect`, `canvas_fit` — into
+>   which the 14 weighted contributions are aggregated. The `total()` of
+>   the vector equals the scalar score by construction.
 
 > **Auto-regen note**: To refresh the "Most sensitive fixtures" data, run:
 > ```bash
@@ -258,7 +273,7 @@ to prevent over-separation.
 - Most sensitive fixture: `visual_topology` (max |Δ score| = 16770, direction -50%)
 <!-- END AUTO-GENERATED: edge_overlap -->
 
-## Structure layer (5 knobs)
+## Structure layer (7 knobs)
 
 These weights drive the `canvas_fit` and `container_respect` axes. They control the
 global shape of the layout: how well it fills the target canvas, whether containers are

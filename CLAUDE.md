@@ -90,6 +90,8 @@ boundaries are enforced by mypy in strict mode. The whole pipeline is wired up b
 | `generator/` | Test data generation per `TopologySpec` (`generate` CLI command) | Map building |
 | `generator/factories/` | One factory per `TopologyPrimitive` — creates hosts in monitoring matching the primitive | API calls (delegates to `MonitoringHostWriter`) |
 | `cleanup/` | Safe map + host cleanup using marker conventions (`automap_marker`, tag prefix) | Topology decisions |
+| `observability/` | `doctor` / `explain` / `sensitivity` CLI subsystems; `knob_registry` listing tunable `ScoreWeights`; powers visual-quality debugging workflow | Layout/routing decisions; production hot-path |
+| `calibration/` | Closed-loop tuning of `ScoreWeights` via `random` / `grid` / `bayesian` (skopt) optimizers; fixture-set evaluation; `Calibrator` Protocol; opt-in Playwright validator that cross-checks `ScoringGeometry` vs rendered DOM | Runtime map building; pipeline state |
 
 ### Key data structures
 
@@ -302,12 +304,17 @@ hosts → cloud target, 1 host → router target.
   Protocols allow future backends (e.g. Prometheus, Grafana) without core changes.
   The `SOURCES` and `RENDERERS` registries select the backend from
   `config.source.type` / `config.renderer.type`.
-- **Plugin-first extensibility.** `TopologyRule`, `MetadataSource`,
-  `PrimitiveFactory`, `MonitoringSource`, `MapRenderer`, `EdgeRouter`,
-  `LayoutSearchStrategy`, and `LayoutAlgorithm` all have Protocol definitions;
-  the first seven live in central registries (`RULES`, `METADATA_SOURCES`,
-  `FACTORIES`, `SOURCES`, `RENDERERS`, `ROUTERS`, `SEARCHES`). Adding a plugin
-  is one new file plus a one-line registration. See `docs/plugins.md`.
+- **Plugin-first extensibility.** Nine plugin Protocols define the
+  extension surface: `TopologyRule`, `PrimitiveFactory`,
+  `MonitoringSource`, `MapRenderer`, `EdgeRouter`, `LayoutSearchStrategy`,
+  `LayoutAlgorithm`, `MetadataSource`, and `Calibrator`. Six of them
+  live in central registries — `RULES`, `FACTORIES`, `SOURCES`,
+  `RENDERERS`, `ROUTERS`, `SEARCHES` — and adding a plugin is one new
+  file plus a one-line registration. `MetadataSource` is the exception:
+  there is no `METADATA_SOURCES` registry; the discriminated dispatch
+  table lives in `Pipeline._make_metadata_source`. `LayoutAlgorithm`
+  and `Calibrator` are wired by config / CLI selection. See
+  `docs/plugins.md`.
 - **NO suppressions.** `# type: ignore`, `# noqa`, `# pylint: disable`, `# nosec`,
   `# pragma: no cover` are all forbidden in source code (`src/`). If a tool
   complains, fix the underlying issue or update the rule globally in
@@ -361,18 +368,22 @@ hosts → cloud target, 1 host → router target.
   cross-checks the in-memory `ScoringGeometry` against the rendered DOM.
   The legacy `tests/integration/calibration/run_*.py` scripts and
   `measure_score.py` were removed in favour of this subsystem.
-- **Adaptive heuristics close the rework.** A* `cell_size_ratio`
-  density-aware mapping lives in `src/zabbix_automap/layout/density.py`.
-  `HybridRoutingStrategy` classifies each link (`SHORT_LOCAL` ≤ 200 px
-  same-container vs `LONG_CROSS_CONTAINER`) and dispatches `gap_fill` or
-  `astar` per-link via the new `EdgeRouter.route_subset(layout, links)`
-  Protocol method (registered as `"hybrid"` in
-  `zabbix_automap.routing.ROUTERS`). Cluster-aware aspect penalty
-  (`ScoreWeights.cluster_aspect_penalty` +
+- **Adaptive heuristics, per-link routing.** `HybridRoutingStrategy`
+  classifies each link (`SHORT_LOCAL` ≤ 200 px same-container vs
+  `LONG_CROSS_CONTAINER`) and dispatches `gap_fill` or `astar` per-link
+  via `EdgeRouter.route_subset(layout, links)` (registered as
+  `"hybrid"` in `zabbix_automap.routing.ROUTERS`). Cluster-aware aspect
+  penalty (`ScoreWeights.cluster_aspect_penalty` +
   `Metrics.cluster_aspect_deviation_sum`) folds into the existing
   `canvas_fit` axis, preserving the 4-axis `ObjectiveVector` contract.
-  `WeightSearchSpace` extends to 8 axes; calibration tunes the new
-  weight automatically.
+  `WeightSearchSpace` covers 14 calibratable weight dimensions
+  (`ScoreWeights` has 18 fields total: 14 scoring multipliers calibrated
+  by the search + 4 metric tolerances/thresholds that stay fixed); these
+  feed the 4-axis `ObjectiveVector` (link_clarity, label_clarity,
+  container_respect, canvas_fit). Density-seeded `astar_cell_size_ratio`
+  was prototyped and rejected — Stage 2 search already iterates the
+  `(8, 16)` choices empirically and Stage 1's static seed is sufficient
+  in practice.
 
 ## Testing Conventions
 
