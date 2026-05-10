@@ -19,6 +19,7 @@ from zabbix_automap.contracts import (
     TopologyTree,
 )
 from zabbix_automap.contracts.scoring import CanvasTarget, ScoreWeights
+from zabbix_automap.contracts.search import IterationCandidate
 from zabbix_automap.layout.scoring import GeometryScorer
 from zabbix_automap.layout.search.smart import SmartSearchStrategy
 from zabbix_automap.layout.search.staged import StagedSearchStrategy
@@ -67,7 +68,7 @@ def _tree() -> TopologyTree:
     return TopologyTree(root=root, links=[])
 
 
-def _base_candidate() -> object:
+def _base_candidate() -> IterationCandidate:
     """Minimal IterationCandidate at default _LayoutParams + 'gap_fill' routing."""
     tree = _tree()
     canvas = CanvasTarget(1920, 1080, 0.3)
@@ -92,8 +93,8 @@ def test_perturb_is_deterministic_given_seeded_rng(seed: int) -> None:
     rng_a = random.Random(seed)
     rng_b = random.Random(seed)
 
-    params_a, routing_a = strat._perturb(base, rng_a, scope="admin")  # type: ignore[arg-type]
-    params_b, routing_b = strat._perturb(base, rng_b, scope="admin")  # type: ignore[arg-type]
+    params_a, routing_a = strat._perturb(base, rng_a, scope="admin")
+    params_b, routing_b = strat._perturb(base, rng_b, scope="admin")
 
     assert params_a == params_b
     assert routing_a == routing_b
