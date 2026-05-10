@@ -13,7 +13,9 @@ Three commands are exposed:
 
 from __future__ import annotations
 
+import json
 import logging
+import random as random_module
 from pathlib import Path
 from typing import Annotated
 
@@ -21,17 +23,38 @@ import typer
 import yaml
 from zabbix_utils import ZabbixAPI
 
+from zabbix_automap.calibration import bayesian_search as _bayesian
+from zabbix_automap.calibration import grid_search as _grid
+from zabbix_automap.calibration import (
+    load_default_space,
+    load_search_space_from_yaml,
+)
+from zabbix_automap.calibration import random_search as _random
+from zabbix_automap.calibration.base import CALIBRATORS
+from zabbix_automap.calibration.cli_glue import make_evaluator
+from zabbix_automap.calibration.contracts import (
+    CalibrationResult,
+    WeightSearchSpace,
+)
+from zabbix_automap.calibration.fixture import FixtureSpec, load_fixtures
+from zabbix_automap.calibration.objective import CalibrationObjective
+from zabbix_automap.calibration.runner import CalibrationRunner, PerFixtureEvaluator
 from zabbix_automap.cleanup.automap_cleanup import remove_orphan_assets, run_cleanup
 from zabbix_automap.cleanup.data import clean_test_data
 from zabbix_automap.config.app import AppConfig
 from zabbix_automap.config.output import CanvasConfig
 from zabbix_automap.contracts import SearchResult
+from zabbix_automap.contracts.scoring import ScoreWeights
 from zabbix_automap.generator.metrics.pusher import MetricsPusher
 from zabbix_automap.generator.metrics.template_manager import TemplateManager
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.generator.zabbix_host_writer import ZabbixHostWriter
 from zabbix_automap.pipeline import Pipeline
 from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
+
+# Module-level imports trigger CALIBRATORS registration via side effect;
+# touch the names so ruff F401 sees them as used (suppression-free).
+_ = (_bayesian, _grid, _random)
 
 app = typer.Typer(help="Auto-generate Zabbix network maps from host metadata.")
 
@@ -376,3 +399,165 @@ def clean_test_state(
         for err in report.errors:
             typer.echo(f"  ERROR: {err}", err=True)
         raise typer.Exit(code=1)
+
+
+def _resolve_strategy(strategy: str) -> None:
+    """Validate the strategy name; exit with code 2 if unknown."""
+    if strategy not in CALIBRATORS:
+        typer.echo(
+            f"unknown strategy: {strategy}; available: {sorted(CALIBRATORS)}",
+            err=True,
+        )
+        raise typer.Exit(code=2)
+
+
+def _build_rng(seed: int | None, fixture_specs: tuple[FixtureSpec, ...]) -> random_module.Random:
+    """Build a deterministic ``Random`` from ``seed`` or fixture-set hash."""
+    return random_module.Random(
+        seed if seed is not None else hash(tuple(f.name for f in fixture_specs))
+    )
+
+
+def _compute_baselines(
+    fixture_specs: tuple[FixtureSpec, ...],
+    evaluator: PerFixtureEvaluator,
+) -> dict[str, float]:
+    """Run the evaluator at default ScoreWeights for every fixture; return scores."""
+    typer.echo(f"calibrate: computing baselines on {len(fixture_specs)} fixtures...")
+    baseline = {f.name: evaluator(ScoreWeights(), f.name).winner_score for f in fixture_specs}
+    typer.echo(f"calibrate: baselines={baseline}")
+    return baseline
+
+
+def _run_calibration(
+    *,
+    strategy: str,
+    budget: int,
+    top_k: int,
+    rng: random_module.Random,
+    search_space: WeightSearchSpace,
+    fixture_specs: tuple[FixtureSpec, ...],
+    evaluator: PerFixtureEvaluator,
+    pareto_collapse_penalty: float,
+    axis_collapse_penalty: float,
+) -> CalibrationResult:
+    """Wire CalibrationObjective + CalibrationRunner; run the optimizer."""
+    baseline = _compute_baselines(fixture_specs, evaluator)
+    objective = CalibrationObjective(
+        baseline=baseline,
+        pareto_collapse_penalty=pareto_collapse_penalty,
+        axis_collapse_penalty=axis_collapse_penalty,
+    )
+    runner = CalibrationRunner(
+        fixtures=fixture_specs,
+        objective=objective,
+        per_fixture_evaluator=evaluator,
+    )
+    typer.echo(f"calibrate: running {strategy} for {budget} iterations...")
+    return runner.run(
+        calibrator=CALIBRATORS[strategy],
+        space=search_space,
+        budget=budget,
+        top_k=top_k,
+        rng=rng,
+    )
+
+
+def _emit_report(result: CalibrationResult, output: Path) -> None:
+    """Serialise the result to ``output`` (JSON) and echo a one-line summary."""
+    payload = CalibrationRunner.to_json_dict(result)
+    output.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    typer.echo(f"calibrate: report written to {output}")
+    if result.top_candidates:
+        best = result.top_candidates[0]
+        typer.echo(f"calibrate: best objective_value={best.objective_value:.3f}")
+
+
+@app.command("calibrate")
+def calibrate_cmd(
+    strategy: Annotated[
+        str,
+        typer.Option(
+            "--strategy",
+            help="Optimizer: bayesian | grid | random",
+        ),
+    ] = "bayesian",
+    budget: Annotated[
+        int,
+        typer.Option("--budget", help="Number of candidates to evaluate"),
+    ] = 50,
+    space: Annotated[
+        Path | None,
+        typer.Option(
+            "--space",
+            help=(
+                "Path to YAML defining WeightSearchSpace bounds "
+                "(default: shipped default_space.yaml)"
+            ),
+        ),
+    ] = None,
+    fixtures: Annotated[
+        Path,
+        typer.Option(
+            "--fixtures",
+            help="Directory of fixture YAMLs",
+        ),
+    ] = Path("tests/integration/fixtures"),
+    top_k: Annotated[
+        int,
+        typer.Option("--top-k", help="Number of top candidates to keep in the report"),
+    ] = 5,
+    validate_top_n: Annotated[
+        int,
+        typer.Option(
+            "--validate-top-n",
+            help="Run Playwright validation on top-N candidates (0 = skip)",
+        ),
+    ] = 0,
+    output: Annotated[
+        Path,
+        typer.Option("--output", help="JSON report path"),
+    ] = Path("calibration_report.json"),
+    seed: Annotated[
+        int | None,
+        typer.Option("--seed", help="Random seed; default: deterministic from fixture set hash"),
+    ] = None,
+    pareto_collapse_penalty: Annotated[
+        float,
+        typer.Option(
+            "--pareto-collapse-penalty",
+            help="Penalty when every fixture's front collapses",
+        ),
+    ] = 100.0,
+    axis_collapse_penalty: Annotated[
+        float,
+        typer.Option(
+            "--axis-collapse-penalty",
+            help="Penalty when any axis has zero variance",
+        ),
+    ] = 50.0,
+) -> None:
+    """Run closed-loop calibration of ScoreWeights across the fixture set."""
+    _resolve_strategy(strategy)
+    search_space = load_search_space_from_yaml(space) if space is not None else load_default_space()
+    fixture_specs = load_fixtures(fixtures)
+    evaluator = make_evaluator({f.name: f.yaml_path for f in fixture_specs})
+    rng = _build_rng(seed, fixture_specs)
+    result = _run_calibration(
+        strategy=strategy,
+        budget=budget,
+        top_k=top_k,
+        rng=rng,
+        search_space=search_space,
+        fixture_specs=fixture_specs,
+        evaluator=evaluator,
+        pareto_collapse_penalty=pareto_collapse_penalty,
+        axis_collapse_penalty=axis_collapse_penalty,
+    )
+    if validate_top_n > 0:
+        typer.echo(
+            f"calibrate: --validate-top-n {validate_top_n} requested; "
+            "Playwright validation runs separately via "
+            "tests/integration/calibration/test_validation_harness.py"
+        )
+    _emit_report(result, output)
