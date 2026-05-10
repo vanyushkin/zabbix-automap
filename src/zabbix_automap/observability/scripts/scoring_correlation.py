@@ -105,78 +105,76 @@ def _correlation_matrix(impacts: list[KnobImpact]) -> dict[tuple[str, str], floa
     return matrix
 
 
-def _format_report(
-    impacts: list[KnobImpact],
-    matrix: dict[tuple[str, str], float],
-    threshold_high: float = 0.85,
-    threshold_low: float = 0.30,
-) -> str:
-    """Markdown text report."""
-    lines: list[str] = []
-    lines.append("# Phase M2 — metric correlation investigation\n")
-    lines.append("**Generated**: from `scripts/scoring-correlation`")
+def _format_header_section() -> list[str]:
+    lines: list[str] = [
+        "# Phase M2 — metric correlation investigation\n",
+        "**Generated**: from `scripts/scoring-correlation`",
+        "",
+        "## Method\n",
+        "For each calibration knob, the sensitivity sweep produces a per-fixture max |Δ score|.",
+        "This vector across canonical fixtures characterises the knob's behaviour. We then",
+        "compute pairwise Pearson correlation. High correlation = knobs fire together on",
+        "the same fixtures (candidate for redundancy investigation, NOT removal).",
+        "",
+        "**Note**: Pearson correlation on n=7 fixtures is indicative, not conclusive.",
+        "Results should be treated as hypotheses to verify visually, not facts.",
+        "",
+        "**Excluded knobs** (safety-net metrics, zero on canonical fixtures):",
+    ]
+    lines.extend(f"- `{n}`" for n in sorted(_SAFETY_NETS))
     lines.append("")
-    lines.append("## Method\n")
-    lines.append(
-        "For each calibration knob, the sensitivity sweep produces a per-fixture max |Δ score|."
-    )
-    lines.append(
-        "This vector across canonical fixtures characterises the knob's behaviour. We then"
-    )
-    lines.append("compute pairwise Pearson correlation. High correlation = knobs fire together on")
-    lines.append("the same fixtures (candidate for redundancy investigation, NOT removal).")
-    lines.append("")
-    lines.append("**Note**: Pearson correlation on n=7 fixtures is indicative, not conclusive.")
-    lines.append("Results should be treated as hypotheses to verify visually, not facts.")
-    lines.append("")
-    lines.append("**Excluded knobs** (safety-net metrics, zero on canonical fixtures):")
-    for n in sorted(_SAFETY_NETS):
-        lines.append(f"- `{n}`")
-    lines.append("")
+    return lines
 
-    # Per-knob impact table
-    lines.append("## Per-knob impact vectors\n")
-    lines.append("Max |Δ score| per fixture when knob perturbed ±50%:")
-    lines.append("")
-    fixtures = sorted({fn for k in impacts for fn in k["fixture_deltas"]})
+
+def _format_impact_table(impacts: list[KnobImpact], fixtures: list[str]) -> list[str]:
+    lines = [
+        "## Per-knob impact vectors\n",
+        "Max |Δ score| per fixture when knob perturbed ±50%:",
+        "",
+    ]
     header = ["knob"] + [f.replace("visual_topology", "vt") for f in fixtures]
     lines.append("| " + " | ".join(header) + " |")
     lines.append("| " + " | ".join(["---"] * len(header)) + " |")
     for k in impacts:
         row = [f"`{k['knob_name']}`"]
-        for f in fixtures:
-            row.append(f"{k['fixture_deltas'].get(f, 0.0):.0f}")
+        row.extend(f"{k['fixture_deltas'].get(f, 0.0):.0f}" for f in fixtures)
         lines.append("| " + " | ".join(row) + " |")
     lines.append("")
+    return lines
 
-    # High-correlation pairs
-    lines.append(f"## High-correlation pairs (r ≥ {threshold_high})\n")
-    high_pairs = [(a, b, r) for (a, b), r in matrix.items() if a != b and r >= threshold_high]
-    high_pairs.sort(key=lambda t: -t[2])
-    if high_pairs:
-        lines.append(
-            "These knob pairs move together across fixtures — they may be measuring related"
-        )
-        lines.append(
-            "visual signals. **Not necessarily redundant** — verify by checking"
-            " 'fires alone' below."
-        )
-        lines.append("")
-        lines.append("| Knob A | Knob B | Pearson r |")
-        lines.append("|---|---|---|")
-        for a, b, r in high_pairs:
-            lines.append(f"| `{a}` | `{b}` | {r:.3f} |")
-    else:
+
+def _format_high_correlation_section(
+    high_pairs: list[tuple[str, str, float]], threshold_high: float
+) -> list[str]:
+    lines = [f"## High-correlation pairs (r ≥ {threshold_high})\n"]
+    if not high_pairs:
         lines.append("None — every knob is uniquely informative on canonical fixtures.")
+        lines.append("")
+        return lines
+    lines.append("These knob pairs move together across fixtures — they may be measuring related")
+    lines.append(
+        "visual signals. **Not necessarily redundant** — verify by checking 'fires alone' below."
+    )
     lines.append("")
+    lines.append("| Knob A | Knob B | Pearson r |")
+    lines.append("|---|---|---|")
+    for a, b, r in high_pairs:
+        lines.append(f"| `{a}` | `{b}` | {r:.3f} |")
+    lines.append("")
+    return lines
 
-    # Low-correlation (uniquely useful) knobs
-    lines.append(f"## Uniquely informative knobs (no pair r > {threshold_low})\n")
-    knob_names = [k["knob_name"] for k in impacts]
-    unique = []
-    for name in knob_names:
+
+def _format_unique_section(
+    impacts: list[KnobImpact],
+    matrix: dict[tuple[str, str], float],
+    threshold_low: float,
+) -> list[str]:
+    lines = [f"## Uniquely informative knobs (no pair r > {threshold_low})\n"]
+    unique: list[tuple[str, float]] = []
+    for k in impacts:
+        name = k["knob_name"]
         max_r = max(
-            (matrix[(a, b)] for (a, b) in matrix if (a == name or b == name) and a != b),
+            (matrix[(a, b)] for (a, b) in matrix if name in (a, b) and a != b),
             default=0.0,
         )
         if max_r < threshold_low:
@@ -187,74 +185,104 @@ def _format_report(
             " each captures a distinct visual signal."
         )
         lines.append("")
-        for name, r in sorted(unique, key=lambda t: t[1]):
-            lines.append(f"- `{name}` (max r with any other = {r:.3f})")
+        lines.extend(
+            f"- `{name}` (max r with any other = {r:.3f})"
+            for name, r in sorted(unique, key=lambda t: t[1])
+        )
     else:
         lines.append(
             "All knobs share at least moderate correlation with one other"
             " — none stands fully alone."
         )
     lines.append("")
+    return lines
 
-    # "Fires alone" analysis
-    lines.append("## 'Fires alone' check\n")
-    lines.append("For each high-correlation pair, identify fixtures where ONE fires meaningfully")
-    lines.append(
+
+def _format_pair_alone_block(
+    a: str, b: str, r: float, impact_by_knob: dict[str, dict[str, float]]
+) -> list[str]:
+    a_max = max(impact_by_knob[a].values(), default=0.0)
+    b_max = max(impact_by_knob[b].values(), default=0.0)
+    if a_max == 0 or b_max == 0:
+        return []
+    a_threshold = 0.1 * a_max
+    b_threshold = 0.1 * b_max
+    a_alone: list[str] = []
+    b_alone: list[str] = []
+    fixtures_seen = set(impact_by_knob[a]) | set(impact_by_knob[b])
+    for f in fixtures_seen:
+        ai = impact_by_knob[a].get(f, 0.0)
+        bi = impact_by_knob[b].get(f, 0.0)
+        if ai > a_threshold and bi < 0.05 * b_max:
+            a_alone.append(f)
+        if bi > b_threshold and ai < 0.05 * a_max:
+            b_alone.append(f)
+    block = [f"### `{a}` vs `{b}` (r={r:.3f})"]
+    if a_alone:
+        block.append(f"- `{a}` fires alone on: {', '.join(sorted(a_alone))}")
+    if b_alone:
+        block.append(f"- `{b}` fires alone on: {', '.join(sorted(b_alone))}")
+    if not a_alone and not b_alone:
+        block.append("- always paired — strong redundancy candidate (verify in future work)")
+    block.append("")
+    return block
+
+
+def _format_fires_alone_section(
+    impacts: list[KnobImpact], high_pairs: list[tuple[str, str, float]]
+) -> list[str]:
+    lines = [
+        "## 'Fires alone' check\n",
+        "For each high-correlation pair, identify fixtures where ONE fires meaningfully",
         "(>10% of its max impact) but the OTHER doesn't. If such a fixture exists, the knobs"
-    )
-    lines.append("are NOT redundant — both are needed to capture cases where they diverge.")
-    lines.append("")
+        " are NOT redundant — both are needed to capture cases where they diverge.",
+        "",
+    ]
     impact_by_knob = {k["knob_name"]: k["fixture_deltas"] for k in impacts}
     for a, b, r in high_pairs[:10]:  # top-10 by correlation
-        a_max = max(impact_by_knob[a].values(), default=0.0)
-        b_max = max(impact_by_knob[b].values(), default=0.0)
-        if a_max == 0 or b_max == 0:
-            continue
-        a_threshold = 0.1 * a_max
-        b_threshold = 0.1 * b_max
-        a_alone = []
-        b_alone = []
-        fixtures_seen = set(impact_by_knob[a]) | set(impact_by_knob[b])
-        for f in fixtures_seen:
-            ai = impact_by_knob[a].get(f, 0.0)
-            bi = impact_by_knob[b].get(f, 0.0)
-            if ai > a_threshold and bi < 0.05 * b_max:
-                a_alone.append(f)
-            if bi > b_threshold and ai < 0.05 * a_max:
-                b_alone.append(f)
-        lines.append(f"### `{a}` vs `{b}` (r={r:.3f})")
-        if a_alone:
-            lines.append(f"- `{a}` fires alone on: {', '.join(sorted(a_alone))}")
-        if b_alone:
-            lines.append(f"- `{b}` fires alone on: {', '.join(sorted(b_alone))}")
-        if not a_alone and not b_alone:
-            lines.append("- always paired — strong redundancy candidate (verify in future work)")
-        lines.append("")
-
+        lines.extend(_format_pair_alone_block(a, b, r, impact_by_knob))
     if not high_pairs:
         lines.append("No high-correlation pairs — 'fires alone' check not applicable.")
         lines.append("")
+    return lines
 
-    # Recommendations (NOT removals)
-    lines.append("## Recommendations\n")
-    lines.append("**This report does NOT recommend removing any metric.** Metrics added across")
-    lines.append("phases A-L each capture a specific visual symptom; removal needs human review +")
-    lines.append("visual verification, not just correlation data.")
-    lines.append("")
-    lines.append("Use this report as INPUT for:")
-    lines.append(
+
+def _format_recommendations_section() -> list[str]:
+    return [
+        "## Recommendations\n",
+        "**This report does NOT recommend removing any metric.** Metrics added across",
+        "phases A-L each capture a specific visual symptom; removal needs human review +",
+        "visual verification, not just correlation data.",
+        "",
+        "Use this report as INPUT for:",
         "1. **Future calibration**: high-correlated knobs may not need independent search ranges —"
-    )
-    lines.append("   could be tuned together via a derived parameter.")
-    lines.append(
+        " could be tuned together via a derived parameter.",
         "2. **Algorithmic work** (next phase): if two knobs always fire together, the underlying"
-    )
-    lines.append("   layout/routing logic might benefit from a unified treatment.")
-    lines.append(
+        " layout/routing logic might benefit from a unified treatment.",
         "3. **Documentation**: knobs that 'fire alone' should have especially clear visual symptoms"
-    )
-    lines.append("   in `docs/scoring-knobs.md` since each is uniquely needed.")
-    lines.append("")
+        " in `docs/scoring-knobs.md` since each is uniquely needed.",
+        "",
+    ]
+
+
+def _format_report(
+    impacts: list[KnobImpact],
+    matrix: dict[tuple[str, str], float],
+    threshold_high: float = 0.85,
+    threshold_low: float = 0.30,
+) -> str:
+    """Markdown text report."""
+    fixtures = sorted({fn for k in impacts for fn in k["fixture_deltas"]})
+    high_pairs = [(a, b, r) for (a, b), r in matrix.items() if a != b and r >= threshold_high]
+    high_pairs.sort(key=lambda t: -t[2])
+
+    lines: list[str] = []
+    lines.extend(_format_header_section())
+    lines.extend(_format_impact_table(impacts, fixtures))
+    lines.extend(_format_high_correlation_section(high_pairs, threshold_high))
+    lines.extend(_format_unique_section(impacts, matrix, threshold_low))
+    lines.extend(_format_fires_alone_section(impacts, high_pairs))
+    lines.extend(_format_recommendations_section())
     return "\n".join(lines)
 
 
