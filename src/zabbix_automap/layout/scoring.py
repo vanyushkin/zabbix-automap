@@ -591,19 +591,53 @@ def _segment_in_rect_pixels(
     t: tuple[int, int],
     rect: Geometry,
 ) -> int:
-    """Approximate: clip segment to rect and treat its bbox as the overlap.
+    """Length (in pixels) of segment portion inside rect.
 
-    Pure horizontal/vertical segments have a zero-thickness clipped bbox,
-    so each dimension is clamped to >= 1 px (treat the line as 1 px thick).
+    Uses Liang-Barsky clipping to compute the entry/exit parameters t0, t1
+    along the segment, then returns the integer Euclidean length of the
+    clipped piece. Returns 0 if the segment doesn't intersect the rect.
+
+    Replaces a prior bbox approximation (``dx * dy`` of clipped bounds) that
+    overcharged diagonals through wide rects: a diagonal through a 2476x24
+    title band reported ~48000 px2 when the actual line-pixels-in-rect
+    is ~30 px. The bbox overcharging caused container_label_overlap to
+    dominate 84-98% of total score.
     """
+    sx, sy = s
+    tx, ty = t
+    dx = tx - sx
+    dy = ty - sy
+
     x_min, y_min = rect.x, rect.y
     x_max, y_max = rect.x + rect.width, rect.y + rect.height
-    cx_lo = max(min(s[0], t[0]), x_min)
-    cx_hi = min(max(s[0], t[0]), x_max)
-    cy_lo = max(min(s[1], t[1]), y_min)
-    cy_hi = min(max(s[1], t[1]), y_max)
-    dx = cx_hi - cx_lo
-    dy = cy_hi - cy_lo
-    if dx < 0 or dy < 0:
+
+    # Liang-Barsky parameters
+    p = (-dx, dx, -dy, dy)
+    q = (sx - x_min, x_max - sx, sy - y_min, y_max - sy)
+
+    t0, t1 = 0.0, 1.0
+    for pi, qi in zip(p, q, strict=True):
+        if pi == 0:
+            if qi < 0:
+                return 0  # parallel and outside
+            continue
+        ti = qi / pi
+        if pi < 0:
+            if ti > t1:
+                return 0
+            t0 = max(t0, ti)
+        else:
+            if ti < t0:
+                return 0
+            t1 = min(t1, ti)
+
+    if t1 < t0:
         return 0
-    return max(1, dx) * max(1, dy)
+
+    # Length of clipped segment
+    clipped_dx = (t1 - t0) * dx
+    clipped_dy = (t1 - t0) * dy
+    length = int(round((clipped_dx**2 + clipped_dy**2) ** 0.5))
+
+    # Pure horizontal/vertical OR colinear segments: ensure >= 1 px (treat line as 1px thick)
+    return max(1, length) if t1 > t0 else 0

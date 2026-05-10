@@ -250,6 +250,30 @@ Raising it makes the signal louder in the score breakdown but does not change th
 appearance. Lowering it below the default (2M) silences the alarm even when the issue
 is present — this is rarely the right approach.
 
+## Metric semantics history
+
+### H1 (Phase H): segment-length-inside-rect overlap measurement
+
+`_segment_in_rect_pixels` was replaced with a Liang-Barsky line-rect clip that
+returns the integer Euclidean length of the clipped segment instead of the bbox area
+(`dx * dy`) of the clipped bounds.
+
+**Why it matters**: The bbox approximation overcharged diagonal lines through wide,
+thin rects. A diagonal through a 2476×24 container title band reported ~48 000 px²,
+but the actual line-pixels visible inside that band was ~30 px. This caused
+`container_label_overlap` to dominate 84-98% of total score, starving `link_clarity`,
+`container_respect`, and `canvas_fit` of meaningful signal.
+
+**Effect on raw metrics**: `container_label_overlap`, `link_label_overlap`,
+`host_label_overlap`, and `icon_label_overlap` raw values dropped 100-1000x universally
+across all fixtures. Calibration baseline was regenerated (H1). Weights will be
+recalibrated upward in H4 to restore meaningful pressure across axes.
+
+**Before H1**: `container_label_overlap` dominated at 84-98% of total score on
+canonical fixtures. **After H1**: `label_clarity` contributes 2-38% depending on
+fixture, with `link_clarity` (40-60%) and `canvas_fit` (7-31%) now able to exert
+real pressure.
+
 ## Adding a new ScoreWeight
 
 Follow all steps or the CI parity test `test_knob_registry_matches_axis_names` will

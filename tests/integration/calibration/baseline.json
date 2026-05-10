@@ -1,21 +1,21 @@
 {
   "visual_topology.yaml": {
-    "winner_score": 1340398.3713257,
+    "winner_score": 151941.57132570003,
     "winner_objectives": {
       "link_clarity": 85084.0,
-      "label_clarity": 1196998.2,
+      "label_clarity": 8541.4,
       "container_respect": 13818.0,
       "canvas_fit": 44498.17132570003
     },
-    "pareto_size": 13,
+    "pareto_size": 4,
     "pareto_axis_ranges": [
       [
         550.0,
-        2361104.0
+        306160.0
       ],
       [
-        126663.59999999999,
-        726944.5
+        2305.7,
+        4907.8
       ],
       [
         6468.0,
@@ -23,55 +23,55 @@
       ],
       [
         945.3692464632453,
-        655536.03810656
+        266496.87751883426
       ]
     ]
   },
   "visual_topology_astar.yaml": {
-    "winner_score": 1854001.976364017,
+    "winner_score": 451614.2763640169,
     "winner_objectives": {
       "link_clarity": 309686.0,
-      "label_clarity": 1485741.0,
+      "label_clarity": 83353.3,
       "container_respect": 7644.0,
       "canvas_fit": 50930.97636401693
     },
-    "pareto_size": 7,
+    "pareto_size": 4,
     "pareto_axis_ranges": [
       [
         309686.0,
         4384406.0
       ],
       [
-        484030.0,
-        1485741.0
+        20976.7,
+        83353.3
       ],
       [
         4704.0,
-        73345668.0
+        36253128.0
       ],
       [
         44023.21817813053,
-        3006099.9671907164
+        349529.8154282246
       ]
     ]
   },
   "visual_topology_default.yaml": {
-    "winner_score": 1818415.4405721633,
+    "winner_score": 164812.74057216328,
     "winner_objectives": {
       "link_clarity": 85634.0,
-      "label_clarity": 1667051.9,
+      "label_clarity": 13449.2,
       "container_respect": 20286.0,
       "canvas_fit": 45443.54057216328
     },
-    "pareto_size": 20,
+    "pareto_size": 7,
     "pareto_axis_ranges": [
       [
         550.0,
-        2361104.0
+        306160.0
       ],
       [
-        126663.59999999999,
-        726944.5
+        2305.7,
+        4907.8
       ],
       [
         6468.0,
@@ -79,15 +79,15 @@
       ],
       [
         945.3692464632453,
-        655536.03810656
+        266496.87751883426
       ]
     ]
   },
   "visual_topology_gap.yaml": {
-    "winner_score": 13983.688918992018,
+    "winner_score": 974.6889189920191,
     "winner_objectives": {
       "link_clarity": 0.0,
-      "label_clarity": 13106.0,
+      "label_clarity": 97.0,
       "container_respect": 294.0,
       "canvas_fit": 583.6889189920191
     },
@@ -98,8 +98,8 @@
         35256.0
       ],
       [
-        12615.599999999999,
-        13106.0
+        96.5,
+        806.1999999999999
       ],
       [
         0.0,
@@ -112,22 +112,22 @@
     ]
   },
   "visual_topology_iterative.yaml": {
-    "winner_score": 675881.8382212848,
+    "winner_score": 133082.0382212849,
     "winner_objectives": {
       "link_clarity": 11538.0,
-      "label_clarity": 552051.2,
+      "label_clarity": 9251.4,
       "container_respect": 5292.0,
       "canvas_fit": 107000.6382212849
     },
-    "pareto_size": 7,
+    "pareto_size": 5,
     "pareto_axis_ranges": [
       [
         11538.0,
-        1721092.0
+        878886.0
       ],
       [
-        38831.2,
-        552051.2
+        1266.8,
+        13018.3
       ],
       [
         4116.0,
@@ -140,50 +140,50 @@
     ]
   },
   "visual_topology_lane.yaml": {
-    "winner_score": 679996.6343381058,
+    "winner_score": 183316.03433810582,
     "winner_objectives": {
       "link_clarity": 114520.0,
-      "label_clarity": 550692.2,
+      "label_clarity": 54011.6,
       "container_respect": 7056.0,
       "canvas_fit": 7728.434338105827
     },
-    "pareto_size": 10,
+    "pareto_size": 18,
     "pareto_axis_ranges": [
       [
         57260.0,
         2253442.0
       ],
       [
-        85825.2,
-        419974.19999999995
+        6864.9,
+        31350.3
       ],
       [
         882.0,
-        28561210.0
+        33640458.0
       ],
       [
         3841.4011821803347,
-        446456.00353523146
+        446961.62791797816
       ]
     ]
   },
   "visual_topology_multivariant.yaml": {
-    "winner_score": 2169084.4814297277,
+    "winner_score": 522248.7255632151,
     "winner_objectives": {
-      "link_clarity": 34614.0,
-      "label_clarity": 1656153.5999999999,
+      "link_clarity": 23176.0,
+      "label_clarity": 24118.199999999997,
       "container_respect": 15876.0,
-      "canvas_fit": 462440.8814297277
+      "canvas_fit": 459078.5255632151
     },
-    "pareto_size": 32,
+    "pareto_size": 26,
     "pareto_axis_ranges": [
       [
         100.0,
-        1721092.0
+        1216694.0
       ],
       [
-        38831.2,
-        690755.4
+        1266.8,
+        20358.3
       ],
       [
         4116.0,
@@ -196,22 +196,22 @@
     ]
   },
   "visual_topology_ultrawide.yaml": {
-    "winner_score": 817320.8049871579,
+    "winner_score": 274521.00498715794,
     "winner_objectives": {
       "link_clarity": 11538.0,
-      "label_clarity": 552051.2,
+      "label_clarity": 9251.4,
       "container_respect": 5292.0,
       "canvas_fit": 248439.60498715792
     },
-    "pareto_size": 8,
+    "pareto_size": 7,
     "pareto_axis_ranges": [
       [
         11538.0,
-        1721092.0
+        1216694.0
       ],
       [
-        38831.2,
-        554268.3
+        1266.8,
+        20358.3
       ],
       [
         4116.0,

@@ -45,7 +45,9 @@ space; canvas grows larger than necessary.
 VMs), `visual_topology_default` (admin overview, moderate density).
 
 **Calibration history**: default set at 0.5 (Phase E); search range upper bound 4.0
-allows aggressive separation on label-dense topologies.
+allows aggressive separation on label-dense topologies. H1: metric semantics changed
+to segment-length-inside-rect; raw values dropped universally. H4 recalibration will
+tune weights to restore pressure.
 
 ---
 
@@ -68,7 +70,9 @@ overlap, which can crowd host name labels instead. A classic cross-penalty regre
 overlap baseline), `visual_topology_lane` (dense hub with many link labels).
 
 **Calibration history**: tuned during sub-project 4 routing rebalance; range upper
-bound 20.0 is also the default so the search can only reduce it.
+bound 20.0 is also the default so the search can only reduce it. H1: metric semantics
+changed to segment-length-inside-rect; raw values dropped universally. H4 recalibration
+follows.
 
 ---
 
@@ -92,7 +96,9 @@ subnets.
 near host labels.
 
 **Calibration history**: set at 1.0 during initial calibration; search range allows
-amplification up to 20x if cloud-icon crowding becomes a problem.
+amplification up to 20x if cloud-icon crowding becomes a problem. H1: metric semantics
+changed to segment-length-inside-rect; raw values dropped universally. H4 recalibration
+follows.
 
 ---
 
@@ -121,6 +127,11 @@ title-bar crossing regression; current value is a calibration optimum across the
 fixture matrix. G1: confirmed the scoring rect uses height=caps.container_label_px
 (~24 px title band only, not full container height) — ensures the metric models
 only the rendered title band, not the full container body.
+H1: metric semantics changed from bbox approximation (`dx * dy` of clipped segment
+bounds) to Liang-Barsky segment-length-inside-rect. Raw values dropped 100-1000x
+(e.g. a diagonal through a 2476×24 title band went from ~48000 to ~30 px). Weights
+will be recalibrated upward in H4 to restore comparable pressure. Baseline
+regenerated.
 
 ---
 
