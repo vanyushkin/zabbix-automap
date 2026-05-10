@@ -232,6 +232,11 @@ scripts/demo
 .venv/bin/zabbix-automap generate --config config.yaml
 .venv/bin/zabbix-automap metrics --config config.yaml --snapshot
 .venv/bin/zabbix-automap generate --config config.yaml --cleanup --yes
+
+# Validate config without touching Zabbix (renders in-memory, prints summary)
+.venv/bin/zabbix-automap map --config my-config.yaml --dry-run
+# Machine-readable output (for tooling/CI)
+.venv/bin/zabbix-automap map --config my-config.yaml --dry-run --json
 ```
 
 ## Configuration

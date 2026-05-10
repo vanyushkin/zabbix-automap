@@ -179,21 +179,27 @@ def test_map_command_reports_errors_and_exits_nonzero(tmp_path: Path) -> None:
     fake_zapi.logout.assert_called_once()
 
 
-def test_map_command_dry_run_does_not_invoke_pipeline(tmp_path: Path) -> None:
+def test_map_command_dry_run_uses_capturing_renderer(tmp_path: Path) -> None:
+    """--dry-run runs Pipeline with CapturingMapRenderer instead of ZabbixSysmapRenderer."""
     cfg = _write_config(tmp_path, _minimal_app_config_dict())
 
     fake_zapi = MagicMock()
     fake_pipeline = MagicMock()
+    fake_pipeline.run.return_value = MagicMock(rendered=[], errors=[])
 
     with (
         patch("zabbix_automap.main.ZabbixAPI", return_value=fake_zapi),
         patch("zabbix_automap.main.Pipeline", return_value=fake_pipeline) as pipeline_cls,
+        patch("zabbix_automap.main.ZabbixSysmapRenderer") as renderer_cls,
     ):
         result = runner.invoke(app, ["map", "--config", str(cfg), "--dry-run"])
 
-    assert result.exit_code == 0
-    pipeline_cls.assert_not_called()
-    fake_pipeline.run.assert_not_called()
+    assert result.exit_code == 0, result.output
+    # Pipeline IS called in dry-run mode (with CapturingMapRenderer)
+    pipeline_cls.assert_called_once()
+    fake_pipeline.run.assert_called_once()
+    # ZabbixSysmapRenderer must NOT be called — that's the whole point
+    renderer_cls.assert_not_called()
     fake_zapi.logout.assert_called_once()
 
 

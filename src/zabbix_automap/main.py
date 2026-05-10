@@ -70,6 +70,8 @@ from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
 if TYPE_CHECKING:
     from zabbix_automap.observability.explain import FixtureExplain
+    from zabbix_automap.pipeline import PipelineRunReport
+    from zabbix_automap.renderers._testing import CapturingMapRenderer
 
 # Module-level imports trigger CALIBRATORS registration via side effect;
 # touch the names so ruff F401 sees them as used (suppression-free).
@@ -201,13 +203,141 @@ def _print_pareto_block(result: SearchResult) -> None:
         typer.echo(f"    {name:<20} {winner_v:>12.1f} {min(values):>12.1f} {max(values):>12.1f}")
 
 
+def _count_nodes_by_type(node: object) -> dict[str, int]:
+    """Walk a ``HierarchyNode`` tree and count nodes by their ``NodeType`` value.
+
+    Accepts ``object`` so callers need not import HierarchyNode; the function
+    accesses attributes via ``getattr`` for forward-compatible duck-typing.
+    """
+    counts: dict[str, int] = {}
+
+    def _walk(n: object) -> None:
+        node_type = getattr(n, "node_type", None)
+        if node_type is not None:
+            key = str(node_type.value) if hasattr(node_type, "value") else str(node_type)
+            counts[key] = counts.get(key, 0) + 1
+        for child in getattr(n, "children", []):
+            _walk(child)
+
+    _walk(node)
+    return counts
+
+
+def _emit_dry_run_text(
+    renderer: CapturingMapRenderer,
+    report: PipelineRunReport,
+) -> None:
+    """Human-readable summary of render plans."""
+    typer.echo(f"=== Dry run: {len(renderer.captured_plans)} render plan(s) ===\n")
+    for plan in renderer.captured_plans:
+        canvas = plan.descriptor.dimensions
+        layout = plan.layout
+        typer.echo(f"Map: {plan.descriptor.name}")
+        typer.echo(f"  Canvas: {canvas.width}x{canvas.height}")
+        typer.echo(f"  Scale: {layout.scale:.2f}, Icon: {layout.icon_size}px")
+        counts = _count_nodes_by_type(layout.tree.root)
+        types_str = ", ".join(f"{t}={counts[t]}" for t in sorted(counts)) or "(empty)"
+        typer.echo(f"  Node types: {types_str}")
+        link_count = len(layout.tree.links)
+        typer.echo(f"  Links: {link_count}")
+        typer.echo("")
+    if report.errors:
+        typer.echo(f"Errors during pipeline: {len(report.errors)}", err=True)
+        for err in report.errors:
+            typer.echo(f"  - {err}", err=True)
+    typer.echo("Dry run complete — no API calls made.")
+
+
+def _emit_dry_run_json(
+    renderer: CapturingMapRenderer,
+    report: PipelineRunReport,
+) -> None:
+    """Machine-readable JSON dump of render plans."""
+    plans_out = []
+    for plan in renderer.captured_plans:
+        canvas = plan.descriptor.dimensions
+        layout = plan.layout
+        node_counts = _count_nodes_by_type(layout.tree.root)
+        plans_out.append(
+            {
+                "name": plan.descriptor.name,
+                "canvas_width": canvas.width,
+                "canvas_height": canvas.height,
+                "scale": layout.scale,
+                "icon_size": layout.icon_size,
+                "link_count": len(layout.tree.links),
+                "node_types": node_counts,
+            }
+        )
+    out = {
+        "render_plans": plans_out,
+        "errors": report.errors,
+    }
+    typer.echo(json.dumps(out, indent=2))
+
+
+def _run_dry_map(
+    cfg: AppConfig,
+    *,
+    json_output: bool,
+    use_routing_cache: bool,
+) -> None:
+    """Run pipeline with CapturingMapRenderer; emit summary without writing to Zabbix.
+
+    Note: dry-run still fetches hosts from the configured source (Zabbix API).
+    Hermetic mode (no source either) is out of scope for v1 — use
+    ``generate --dry-run`` (not yet implemented) for that use case.
+    """
+    from zabbix_automap.renderers._testing import CapturingMapRenderer
+
+    if cfg.source.type == "zabbix" and (
+        cfg.source.zabbix is None
+        or (
+            not cfg.source.zabbix.api_token
+            and not (cfg.source.zabbix.user and cfg.source.zabbix.password)
+        )
+    ):
+        typer.echo(
+            "dry-run still requires a configured source to fetch hosts from. "
+            "Provide api_token or user+password in the source.zabbix config block. "
+            "To dry-run without any Zabbix connection, use "
+            "`generate --dry-run` (NOT YET IMPLEMENTED).",
+            err=True,
+        )
+        raise typer.Exit(code=1)
+
+    renderer = CapturingMapRenderer()
+    zapi = _connect_app(cfg)
+    try:
+        pipeline = Pipeline(cfg, zapi=zapi, renderer=renderer, use_routing_cache=use_routing_cache)
+        report = pipeline.run()
+    finally:
+        zapi.logout()
+
+    if json_output:
+        _emit_dry_run_json(renderer, report)
+    else:
+        _emit_dry_run_text(renderer, report)
+
+    if report.errors:
+        raise typer.Exit(code=1)
+
+
 @app.command("map")
 def build_map(
     config: Annotated[Path, typer.Option("--config", "-c", help="Path to config YAML")] = Path(
         "config.yaml"
     ),
     dry_run: Annotated[
-        bool, typer.Option("--dry-run", help="Print actions without writing")
+        bool,
+        typer.Option(
+            "--dry-run",
+            help="Run pipeline end-to-end without calling Zabbix API; print summary.",
+        ),
+    ] = False,
+    json_output: Annotated[
+        bool,
+        typer.Option("--json", help="(with --dry-run) emit machine-readable JSON instead of text"),
     ] = False,
     no_cache: Annotated[
         bool,
@@ -250,12 +380,12 @@ def build_map(
     cfg = _apply_cli_overrides(cfg, canvas_width, canvas_height, search_strategy)
     _setup_logging()
 
+    if dry_run:
+        _run_dry_map(cfg, json_output=json_output, use_routing_cache=not no_cache)
+        return
+
     zapi = _connect_app(cfg)
     try:
-        if dry_run:
-            typer.echo("Dry-run not yet implemented for new pipeline; skipping.")
-            return
-
         pipeline = Pipeline(cfg, zapi=zapi, use_routing_cache=not no_cache)
         report = pipeline.run()
 
