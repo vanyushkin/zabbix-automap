@@ -1,9 +1,9 @@
-"""PlaywhrightValidator + ValidationReport assembly.
+"""PlaywrightValidator + ValidationReport assembly.
 
 Two layers:
 
 1. Pure math (``build_validation_report``): given in-memory and DOM-extracted
-   overlap counts + element counts, computes drift_ratio and pass_threshold.
+   overlap counts + element counts, computes drift_ratio and the ``passed`` flag.
 2. Browser-integrated runner (``PlaywrightValidator``): renders a candidate
    via the live test stack on 8081, extracts DOM rects via ``page.evaluate``,
    computes pairwise text-rect overlap, and feeds both numbers into the
@@ -94,7 +94,7 @@ def build_validation_report(
         drift_ratio=drift,
         icon_count_match=icon_match,
         label_count_match=label_match,
-        pass_threshold=passes,
+        passed=passes,
     )
 
 

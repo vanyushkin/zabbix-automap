@@ -80,7 +80,7 @@ def test_calibration_result_is_frozen() -> None:
         result.iteration_count = 1  # type: ignore[misc]
 
 
-def test_validation_report_pass_threshold_field() -> None:
+def test_validation_report_passed_field() -> None:
     report = ValidationReport(
         fixture="x.yaml",
         weights=ScoreWeights(),
@@ -89,7 +89,7 @@ def test_validation_report_pass_threshold_field() -> None:
         drift_ratio=0.2,
         icon_count_match=True,
         label_count_match=True,
-        pass_threshold=True,
+        passed=True,
     )
-    assert report.pass_threshold is True
+    assert report.passed is True
     assert report.drift_ratio == pytest.approx(0.2)

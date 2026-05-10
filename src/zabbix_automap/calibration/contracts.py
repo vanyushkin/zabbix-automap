@@ -90,7 +90,7 @@ class ValidationReport:
     drift_ratio: float
     icon_count_match: bool
     label_count_match: bool
-    pass_threshold: bool
+    passed: bool
 
 
 @dataclass(frozen=True)

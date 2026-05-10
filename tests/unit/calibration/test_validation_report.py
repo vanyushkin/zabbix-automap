@@ -1,4 +1,4 @@
-"""ValidationReport math: drift_ratio, pass_threshold, count matches."""
+"""ValidationReport math: drift_ratio, passed, count matches."""
 
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ def test_drift_ratio_zero_when_match() -> None:
         dom_label_count=10,
     )
     assert report.drift_ratio == 0.0
-    assert report.pass_threshold is True
+    assert report.passed is True
     assert report.icon_count_match is True
     assert report.label_count_match is True
 
@@ -38,7 +38,7 @@ def test_drift_ratio_when_dom_higher() -> None:
         dom_label_count=10,
     )
     assert report.drift_ratio == 0.3
-    assert report.pass_threshold is True  # 0.3 < 0.5
+    assert report.passed is True  # 0.3 < 0.5
 
 
 def test_drift_above_threshold_fails() -> None:
@@ -53,7 +53,7 @@ def test_drift_above_threshold_fails() -> None:
         dom_label_count=10,
     )
     assert report.drift_ratio == 9.0
-    assert report.pass_threshold is False
+    assert report.passed is False
 
 
 def test_in_memory_zero_uses_one_as_floor() -> None:
@@ -83,7 +83,7 @@ def test_count_mismatch_fails_threshold() -> None:
         dom_label_count=10,
     )
     assert report.icon_count_match is False
-    assert report.pass_threshold is False  # count mismatch overrides drift
+    assert report.passed is False  # count mismatch overrides drift
 
 
 def test_default_pass_threshold_is_half() -> None:

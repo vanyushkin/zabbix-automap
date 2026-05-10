@@ -111,5 +111,5 @@ def _validation_to_dict(report: ValidationReport) -> dict[str, Any]:
         "drift_ratio": report.drift_ratio,
         "icon_count_match": report.icon_count_match,
         "label_count_match": report.label_count_match,
-        "pass_threshold": report.pass_threshold,
+        "passed": report.passed,
     }
