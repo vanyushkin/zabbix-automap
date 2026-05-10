@@ -1,0 +1,41 @@
+#!/usr/bin/env -S .venv/bin/python
+"""Regenerate tests/integration/calibration/baseline.json against current code.
+
+Walks every YAML in tests/integration/fixtures/, runs the in-memory
+calibration evaluator with default ScoreWeights, and writes the
+new-format baseline (winner_score + winner_objectives + pareto_size +
+pareto_axis_ranges per fixture).
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from pathlib import Path
+
+from zabbix_automap.calibration.cli_glue import evaluate_fixture
+from zabbix_automap.contracts.scoring import ScoreWeights
+
+
+def main() -> None:
+    """Walk fixtures, evaluate each, write baseline.json."""
+    fixtures_dir = Path("tests/integration/fixtures")
+    out_path = Path("tests/integration/calibration/baseline.json")
+    weights = ScoreWeights()
+    payload: dict[str, dict[str, object]] = {}
+    for yaml_path in sorted(fixtures_dir.glob("*.yaml")):
+        name = yaml_path.stem
+        print(f"  evaluating {name}...")
+        summary = evaluate_fixture(yaml_path, name, weights)
+        payload[yaml_path.name] = {
+            "winner_score": summary.winner_score,
+            "winner_objectives": dataclasses.asdict(summary.winner_objectives),
+            "pareto_size": summary.pareto_size,
+            "pareto_axis_ranges": [list(r) for r in summary.pareto_axis_ranges],
+        }
+    out_path.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    print(f"wrote {out_path} ({len(payload)} fixtures)")
+
+
+if __name__ == "__main__":
+    main()
