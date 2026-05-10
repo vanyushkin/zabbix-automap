@@ -1,11 +1,11 @@
 {
   "visual_topology.yaml": {
-    "winner_score": 912910.052033601,
+    "winner_score": 913863.3938186448,
     "winner_objectives": {
       "link_clarity": 128350.0,
       "label_clarity": 757468.0,
       "container_respect": 21600.0,
-      "canvas_fit": 5492.052033600973
+      "canvas_fit": 6445.393818644753
     },
     "pareto_size": 9,
     "pareto_axis_ranges": [
@@ -22,18 +22,18 @@
         28800.0
       ],
       [
-        62.37364560199207,
-        5429.678387998981
+        586.6507575895714,
+        5743.848719998428
       ]
     ]
   },
   "visual_topology_astar.yaml": {
-    "winner_score": 1267782.3745659718,
+    "winner_score": 1269916.2305436628,
     "winner_objectives": {
       "link_clarity": 926550.0,
       "label_clarity": 274218.0,
       "container_respect": 13200.0,
-      "canvas_fit": 53814.374565971724
+      "canvas_fit": 55948.23054366285
     },
     "pareto_size": 5,
     "pareto_axis_ranges": [
@@ -50,18 +50,18 @@
         18000.0
       ],
       [
-        1690.5147981721293,
-        53814.374565971724
+        2826.7774124306316,
+        55948.23054366285
       ]
     ]
   },
   "visual_topology_gap.yaml": {
-    "winner_score": 26868.01668792517,
+    "winner_score": 27159.253773253527,
     "winner_objectives": {
       "link_clarity": 0.0,
       "label_clarity": 26212.0,
       "container_respect": 600.0,
-      "canvas_fit": 56.01668792517005
+      "canvas_fit": 347.25377325352594
     },
     "pareto_size": 5,
     "pareto_axis_ranges": [
@@ -78,18 +78,18 @@
         600.0
       ],
       [
-        56.01668792517005,
-        56.01668792517005
+        347.25377325352594,
+        347.25377325352594
       ]
     ]
   },
   "visual_topology_iterative.yaml": {
-    "winner_score": 361617.20757060254,
+    "winner_score": 362186.632977535,
     "winner_objectives": {
       "link_clarity": 283350.0,
       "label_clarity": 65144.0,
       "container_respect": 7200.0,
-      "canvas_fit": 5923.207570602513
+      "canvas_fit": 6492.632977535006
     },
     "pareto_size": 9,
     "pareto_axis_ranges": [
@@ -106,20 +106,20 @@
         18000.0
       ],
       [
-        356.2797762498236,
-        13986.552058578141
+        1018.5298965135768,
+        14663.069999985835
       ]
     ]
   },
   "visual_topology_lane.yaml": {
-    "winner_score": 566895.2584875819,
+    "winner_score": 567561.9862436999,
     "winner_objectives": {
       "link_clarity": 293000.0,
       "label_clarity": 248472.0,
       "container_respect": 8400.0,
-      "canvas_fit": 17023.258487581825
+      "canvas_fit": 17689.986243699917
     },
-    "pareto_size": 10,
+    "pareto_size": 12,
     "pareto_axis_ranges": [
       [
         22400.0,
@@ -134,20 +134,20 @@
         9000.0
       ],
       [
-        385.01672547349324,
-        8511.629243790912
+        682.3727254010066,
+        8844.993121849959
       ]
     ]
   },
   "visual_topology_multivariant.yaml": {
-    "winner_score": 996074.5116006965,
+    "winner_score": 997782.7878214939,
     "winner_objectives": {
       "link_clarity": 849350.0,
       "label_clarity": 111316.0,
       "container_respect": 14400.0,
-      "canvas_fit": 21008.51160069643
+      "canvas_fit": 22716.787821493905
     },
-    "pareto_size": 35,
+    "pareto_size": 34,
     "pareto_axis_ranges": [
       [
         4250.0,
@@ -162,18 +162,18 @@
         18000.0
       ],
       [
-        356.2797762498236,
-        13986.552058578141
+        1018.5298965135768,
+        14663.069999985835
       ]
     ]
   },
   "visual_topology_ultrawide.yaml": {
-    "winner_score": 364856.0964594914,
+    "winner_score": 365425.5218664239,
     "winner_objectives": {
       "link_clarity": 283350.0,
       "label_clarity": 65144.0,
       "container_respect": 7200.0,
-      "canvas_fit": 9162.096459491402
+      "canvas_fit": 9731.521866423895
     },
     "pareto_size": 9,
     "pareto_axis_ranges": [
@@ -190,8 +190,8 @@
         18000.0
       ],
       [
-        520.6617301723434,
-        11653.097597492631
+        1048.0854226645392,
+        12329.615538900325
       ]
     ]
   }
