@@ -178,7 +178,16 @@ class TopologyContext:
         return self._node_index.get(parent_id)
 
     def create_reference(self, source_id: str, parent_id: str) -> HierarchyNode:
-        """Create (or return) a REFERENCE node pointing to ``source_id`` under ``parent_id``."""
+        """Create (or return) a REFERENCE node pointing to ``source_id`` under ``parent_id``.
+
+        LCA semantics: the returned reference is a normal tree node — LCA
+        between the reference and any other node is computed from tree
+        structure alone, NOT followed back to ``source_id``'s ancestor.
+        Concretely: ``lca(source_id, reference.id) == lca(source_id, parent_id)``.
+        Rules relying on link labels / visual placement at the reference's
+        location can therefore link directly to ``reference.id`` and trust
+        LCA finalisation to anchor the label where the reference is drawn.
+        """
         if "@" in source_id or "@" in parent_id:
             raise ValueError(
                 f"Cannot create reference: '@' is reserved as ref-id separator "
