@@ -369,6 +369,13 @@ When a visual test fails or a screenshot looks wrong:
 Reference: [docs/observability.md](docs/observability.md) for full workflow.
 Knob cheatsheet: [docs/scoring-knobs.md](docs/scoring-knobs.md).
 
+**Hard error metrics** (Phase G, should be 0 in healthy layouts):
+- `child_overflow_penalty` — child containers placed past parent bounds
+- `host_outside_container_penalty` — hosts/clouds outside any container
+- `scale_floor_penalty` — layout scale < 0.5 (icons overlap padding; canvas too small)
+
+If `doctor` flags any of these as ERROR, treat as a regression first; only adjust the knob as a last resort. The witness tests in `test_visual_witnesses.py` pin these as zero for canonical fixtures.
+
 **Adding a new ScoreWeight is a multi-step process** — see `docs/observability.md` ("Adding a new ScoreWeight"). The CI `test_knob_registry_matches_axis_names` parity test fails if you forget the registry update.
 
 Never spelunk through `git log -S "weight"` looking for the right knob. Use these tools.

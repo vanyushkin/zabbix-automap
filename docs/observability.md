@@ -169,8 +169,8 @@ symptom, default, search range, and most sensitive fixtures for all 11 weights.
 
 ## Witness tests
 
-`tests/integration/calibration/test_visual_witnesses.py` contains 4 hard property
-tests. Each pins a class of regression that was introduced and fixed during Phases A-E.
+`tests/integration/calibration/test_visual_witnesses.py` contains hard property
+tests. Each pins a class of regression that was introduced and fixed during Phases A-G.
 If a witness fails, the failure message tells you which regression class you reintroduced.
 
 Run them with:
@@ -181,6 +181,27 @@ scripts/test unit tests/integration/calibration/test_visual_witnesses.py
 
 Witnesses are fast (no Docker, no live API) — they replay recorded scoring geometry
 from the fixture YAML and check hard numeric bounds.
+
+### Phase G hard-error witnesses (G2 + G5)
+
+Phase G added three new hard-error metrics that surface previously-blind layout issues.
+Unlike calibration weights, these are geometry invariants — non-zero values mean a
+layout bug, not a calibration issue:
+
+- **`child_overflow_penalty`** (G2): child container rect extends past parent bounds.
+  Witness `test_no_child_overflow_in_canonical_fixtures` pins this to 0 across all
+  canonical fixtures. Non-zero → investigate `adaptive.py` containment geometry.
+- **`host_outside_container_penalty`** (G2): host or cloud element center lies outside
+  every container. Witness `test_no_host_outside_container_in_canonical_fixtures` pins
+  to 0. Non-zero → check `geometry_hint` right-edge placements in `adaptive.py`.
+- **`scale_floor_penalty`** (G5): layout scale < 0.5 (icons overlap padding; map
+  unreadable). Witness `test_admin_overview_scale_above_floor` ensures admin-overview
+  never triggers this. A separate known-issue marker
+  `test_test_client_scale_floor_triggers_known_canvas_too_small` pins the test-client
+  map as a known canvas-too-small case — that test EXPECTS the trigger to fire.
+
+All knob entries and `doctor` heuristics are documented in `knob_registry.py` and
+`docs/scoring-knobs.md`.
 
 ## Doctor overflow heuristics (G2)
 

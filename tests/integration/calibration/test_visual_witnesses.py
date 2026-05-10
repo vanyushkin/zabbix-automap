@@ -1,7 +1,7 @@
-"""Visual witnesses for Phase A-E regressions.
+"""Visual witnesses for Phase A-G regressions.
 
-Hard property tests that pin 4 layout-quality invariants caught manually
-during Phases A-E. Each witness encodes a specific regression that appeared
+Hard property tests that pin layout-quality invariants caught manually
+during Phases A-G. Each witness encodes a specific regression that appeared
 in the past, with a docstring pointing at the relevant phase and failure mode.
 
 Unlike ``test_baseline_drift.py`` (which tolerates ±10% drift), witnesses are
@@ -28,6 +28,7 @@ from zabbix_automap.contracts.render import RendererCapabilities
 from zabbix_automap.contracts.scoring import ScoreWeights
 from zabbix_automap.generator.orchestrator import TopologyGenerator
 from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
+from zabbix_automap.observability.explain import FixtureExplain, explain_fixture
 from zabbix_automap.pipeline import Pipeline
 from zabbix_automap.renderers._testing import CapturingMapRenderer
 from zabbix_automap.sources._testing import FakeMonitoringSource
@@ -210,6 +211,172 @@ def test_iterative_canvas_fit_below_threshold() -> None:
 # ---------------------------------------------------------------------------
 # Witness 4 — multivariant per-variant aspect deviation
 # ---------------------------------------------------------------------------
+
+
+# ---------------------------------------------------------------------------
+# Witness 5 — G2 regression net: no child container overflow in canonical fixtures
+# ---------------------------------------------------------------------------
+
+
+def test_no_child_overflow_in_canonical_fixtures() -> None:
+    """child_overflow_parent_area must be 0 for all canonical fixtures.
+
+    G2 regression net: layout produces correct geometry where child containers
+    fit within parents. Any non-zero value indicates a layout bug in adaptive.py
+    geometry accounting — not a calibration issue.
+
+    Pinned as a zero-tolerance witness: adjust the knob is NEVER the right fix
+    when this fires. Investigate adaptive.py containment bounds logic instead.
+    """
+    fixtures = [
+        Path("tests/integration/fixtures/visual_topology.yaml"),
+        Path("tests/integration/fixtures/visual_topology_default.yaml"),
+        Path("tests/integration/fixtures/visual_topology_iterative.yaml"),
+    ]
+    for fixture in fixtures:
+        result: FixtureExplain = explain_fixture(fixture, weights=ScoreWeights())
+        for m in result.maps:
+            container_axis = next(
+                (a for a in m.score_axes if a.axis_name == "container_respect"), None
+            )
+            assert container_axis is not None, (
+                f"{fixture.name} :: {m.map_name}: no 'container_respect' axis found"
+            )
+            overflow_term = next(
+                (t for t in container_axis.terms if t.term_name == "child_overflow_penalty"),
+                None,
+            )
+            assert overflow_term is not None, (
+                f"{fixture.name} :: {m.map_name}: no 'child_overflow_penalty' term found"
+            )
+            assert overflow_term.raw_metric == 0.0, (
+                f"{fixture.name} :: {m.map_name}: "
+                f"child_overflow_parent_area={overflow_term.raw_metric} "
+                f"(expected 0). Layout produced overflow geometry — investigate "
+                f"adaptive.py containment bounds, not the knob value."
+            )
+
+
+# ---------------------------------------------------------------------------
+# Witness 6 — G2 regression net: no host/cloud outside any container
+# ---------------------------------------------------------------------------
+
+
+def test_no_host_outside_container_in_canonical_fixtures() -> None:
+    """host_outside_container_count must be 0 for all canonical fixtures.
+
+    G2 regression net: hosts and cloud elements must be positioned inside the
+    containment hierarchy. Any non-zero value indicates Internet/localnet clouds
+    or waypoints were placed outside city container geometry — check
+    geometry_hint right-edge placements in adaptive.py.
+
+    Like child_overflow_penalty this is a hard geometry invariant, not a
+    calibration issue. The knob amplifies the alarm but cannot fix the root cause.
+    """
+    fixtures = [
+        Path("tests/integration/fixtures/visual_topology.yaml"),
+        Path("tests/integration/fixtures/visual_topology_default.yaml"),
+        Path("tests/integration/fixtures/visual_topology_iterative.yaml"),
+    ]
+    for fixture in fixtures:
+        result: FixtureExplain = explain_fixture(fixture, weights=ScoreWeights())
+        for m in result.maps:
+            container_axis = next(
+                (a for a in m.score_axes if a.axis_name == "container_respect"), None
+            )
+            assert container_axis is not None, (
+                f"{fixture.name} :: {m.map_name}: no 'container_respect' axis found"
+            )
+            outside_term = next(
+                (
+                    t
+                    for t in container_axis.terms
+                    if t.term_name == "host_outside_container_penalty"
+                ),
+                None,
+            )
+            assert outside_term is not None, (
+                f"{fixture.name} :: {m.map_name}: no 'host_outside_container_penalty' term found"
+            )
+            assert outside_term.raw_metric == 0.0, (
+                f"{fixture.name} :: {m.map_name}: "
+                f"host_outside_container_count={outside_term.raw_metric} "
+                f"(expected 0). Hosts/clouds placed outside container geometry — "
+                f"check geometry_hint right-edge placements in adaptive.py."
+            )
+
+
+# ---------------------------------------------------------------------------
+# Witness 7 — G5 regression net: admin-overview scale stays above floor
+# ---------------------------------------------------------------------------
+
+
+def test_admin_overview_scale_above_floor() -> None:
+    """admin-overview must use scale >= 0.5; below = unreadable.
+
+    G5 regression net: admin-overview uses fit_to_content (scale=1.0) so this
+    should always pass for the default canvas. If it ever fails, it means the
+    canvas got smaller OR the topology grew unexpectedly.
+
+    The fix is canvas resize OR fit_to_content OR scope split — not a knob bump.
+    scale_floor_penalty is a diagnostic alarm, not a layout lever.
+    """
+    result: FixtureExplain = explain_fixture(
+        Path("tests/integration/fixtures/visual_topology.yaml"),
+        weights=ScoreWeights(),
+    )
+    admin = next((m for m in result.maps if "admin-overview" in m.map_name), None)
+    assert admin is not None, (
+        "No admin-overview map found in visual_topology.yaml — "
+        "check that output.admin_overview is enabled in the fixture."
+    )
+    canvas_axis = next((a for a in admin.score_axes if a.axis_name == "canvas_fit"), None)
+    assert canvas_axis is not None, "No 'canvas_fit' axis in admin-overview score breakdown"
+    floor_term = next((t for t in canvas_axis.terms if t.term_name == "scale_floor_penalty"), None)
+    assert floor_term is not None, "No 'scale_floor_penalty' term in canvas_fit axis"
+    assert floor_term.raw_metric == 0.0, (
+        f"admin-overview triggered scale_floor (raw={floor_term.raw_metric}); "
+        f"layout scale dropped below the 0.5 floor. Canvas may have shrunk or "
+        f"topology grew. Fix: resize canvas, switch to fit_to_content, or split scope."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Witness 8 — G5 known-issue marker: test-client scale_floor MUST fire
+# ---------------------------------------------------------------------------
+
+
+def test_test_client_scale_floor_triggers_known_canvas_too_small() -> None:
+    """Known issue: test-automap-test-client uses 1920x1080 canvas which is too
+    small for the topology. Layout settles at scale < 0.5, below the floor.
+
+    This test pins this as a KNOWN ISSUE — it EXPECTS the trigger. If the trigger
+    stops firing, EITHER (a) test-client became fittable (positive — investigate
+    why: did canvas dimensions increase, topology shrink, or fit_to_content kick in?),
+    or (b) the metric stopped working (regression — investigate immediately).
+
+    The fix is canvas resize OR fit_to_content OR scope split — not a knob bump.
+    Do NOT remove this test if it starts failing without investigating which of
+    the two cases above is responsible.
+    """
+    result: FixtureExplain = explain_fixture(
+        Path("tests/integration/fixtures/visual_topology.yaml"),
+        weights=ScoreWeights(),
+    )
+    client = next((m for m in result.maps if "test-client" in m.map_name), None)
+    assert client is not None, (
+        "No test-client map found in visual_topology.yaml — "
+        "check that output.per_client_maps is enabled in the fixture."
+    )
+    canvas_axis = next((a for a in client.score_axes if a.axis_name == "canvas_fit"), None)
+    assert canvas_axis is not None, "No 'canvas_fit' axis in test-client score breakdown"
+    floor_term = next((t for t in canvas_axis.terms if t.term_name == "scale_floor_penalty"), None)
+    assert floor_term is not None, "No 'scale_floor_penalty' term in canvas_fit axis"
+    assert floor_term.raw_metric > 0.0, (
+        "test-client scale_floor stopped triggering — unexpected fit. Either the "
+        "canvas grew, topology shrank, fit_to_content was enabled, or the metric "
+        "is broken. Investigate before accepting this change."
+    )
 
 
 @pytest.mark.skip(
