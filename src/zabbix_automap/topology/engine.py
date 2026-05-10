@@ -119,6 +119,12 @@ class TopologyEngine:
                         message=str(exc),
                     )
                 )
+                continue
+            logger.info(
+                "topology rule applied: rule=%s priority=%d",
+                entry.rule.name,
+                entry.rule.priority,
+            )
 
         finalize_links(tree)
         # Prune AFTER finalize_links: empty containers cannot be the LCA of any
