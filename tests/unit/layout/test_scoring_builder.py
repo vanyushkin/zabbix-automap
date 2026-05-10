@@ -2,33 +2,46 @@
 
 from __future__ import annotations
 
+import pytest
+
 from zabbix_automap.contracts import NodeType
 from zabbix_automap.contracts.render import RendererCapabilities
 from zabbix_automap.layout.scoring_builder import _label_band_for
 
 
-def test_host_label_band_includes_trigger_row() -> None:
-    """Host label band reserves space for max_visible_trigger_rows."""
-    caps_no_trigger = RendererCapabilities(
+def _caps(**overrides: object) -> RendererCapabilities:
+    """Return a ``RendererCapabilities`` with sensible defaults and any overrides."""
+    defaults: dict[str, object] = dict(
         supports_nested_maps=True,
         supports_link_labels=True,
         supports_macros_in_labels=True,
         max_elements_per_map=None,
         supports_dynamic_metrics=True,
         supports_explicit_layout=True,
-        max_visible_trigger_rows=0,
     )
-    caps_one_trigger = RendererCapabilities(
-        supports_nested_maps=True,
-        supports_link_labels=True,
-        supports_macros_in_labels=True,
-        max_elements_per_map=None,
-        supports_dynamic_metrics=True,
-        supports_explicit_layout=True,
-        max_visible_trigger_rows=1,
-    )
-    band_zero = _label_band_for(NodeType.HOST, caps_no_trigger)
-    band_one = _label_band_for(NodeType.HOST, caps_one_trigger)
+    defaults.update(overrides)
+    return RendererCapabilities(**defaults)  # type: ignore[arg-type]
 
-    assert band_one > band_zero
-    assert band_one - band_zero == caps_no_trigger.font_char_px * 2  # one line ≈ 12 px
+
+_CAPS_ZERO = _caps(max_visible_trigger_rows=0)
+
+
+@pytest.mark.parametrize("n_rows", [0, 1, 3, 5])
+def test_host_label_band_scales_linearly_with_trigger_rows(n_rows: int) -> None:
+    """HOST band grows by exactly n_rows * line_h relative to the zero-row baseline."""
+    caps_n = _caps(max_visible_trigger_rows=n_rows)
+    band_zero = _label_band_for(NodeType.HOST, _CAPS_ZERO)
+    band_n = _label_band_for(NodeType.HOST, caps_n)
+    line_h = _CAPS_ZERO.font_char_px * 2
+    assert band_n - band_zero == n_rows * line_h, (
+        f"n_rows={n_rows}: expected delta {n_rows * line_h} px, got {band_n - band_zero}"
+    )
+
+
+def test_only_host_band_grows_with_trigger_rows() -> None:
+    """GATEWAY / INTERNET / LOCALNET / REFERENCE bands must not change with trigger rows."""
+    caps_many = _caps(max_visible_trigger_rows=10)
+    for nt in (NodeType.GATEWAY, NodeType.INTERNET, NodeType.LOCALNET, NodeType.REFERENCE):
+        assert _label_band_for(nt, _CAPS_ZERO) == _label_band_for(nt, caps_many), (
+            f"{nt}: trigger row should NOT affect non-HOST bands"
+        )
