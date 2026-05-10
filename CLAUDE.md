@@ -318,8 +318,9 @@ hosts → cloud target, 1 host → router target.
 - **NO suppressions.** `# type: ignore`, `# noqa`, `# pylint: disable`, `# nosec`,
   `# pragma: no cover` are all forbidden in source code (`src/`). If a tool
   complains, fix the underlying issue or update the rule globally in
-  `pyproject.toml`. Tests have a single relaxation (test fixtures may use looser
-  typing) — see `[[tool.mypy.overrides]]` in `pyproject.toml`.
+  `pyproject.toml`. The only `[[tool.mypy.overrides]]` blocks present are for
+  stub-less third-party libraries (`skopt`, `skimage`, `tifffile`); test code
+  is held to the same strict typing rules as `src/`.
 - **Provenance is foundational.** Every `ResolvedField` carries `(source,
   confidence, detail)`. Every `HierarchyNode` and `TopologyLink` carries
   `applied_rules`. This is the foundation for future `doctor`/`explain` commands.
