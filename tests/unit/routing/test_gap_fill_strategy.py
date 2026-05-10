@@ -108,9 +108,12 @@ def test_gapfill_unlabeled_link_is_left_alone() -> None:
     )
 
 
-def test_gap_fill_skips_link_when_no_free_slot(caplog: pytest.LogCaptureFixture) -> None:
-    """When the bitmap can't find a free area, GapFill must leave the link
-    unchanged and emit logger.warning — no degraded midpoint waypoint."""
+def test_gap_fill_uses_fallback_waypoint_when_no_free_slot(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """J1: When the bitmap can't find a free area, GapFill must insert a
+    perpendicular-offset fallback waypoint and emit a warning.  The original
+    link is replaced with two segments threading through the waypoint."""
     h1 = HierarchyNode(
         id="host:1",
         label="a",
@@ -157,14 +160,18 @@ def test_gap_fill_skips_link_when_no_free_slot(caplog: pytest.LogCaptureFixture)
     with caplog.at_level(logging.WARNING, logger="zabbix_automap.routing.gap_fill"):
         out = GapFillStrategy().route(layout)
 
-    # Link must be passed through unchanged (one link, original endpoints).
-    assert len(out.tree.links) == 1
-    assert out.tree.links[0].source_id == "host:1"
-    assert out.tree.links[0].target_id == "host:2"
+    # J1: link is split into two segments via a fallback waypoint.
+    assert len(out.tree.links) == 2
+    wp_id = "wp:host:1:host:2"
+    assert any(lnk.source_id == "host:1" and lnk.target_id == wp_id for lnk in out.tree.links)
+    assert any(lnk.source_id == wp_id and lnk.target_id == "host:2" for lnk in out.tree.links)
 
-    # No degraded waypoint inserted.
+    # Fallback waypoint is inserted.
     waypoint_count = sum(1 for c in out.tree.root.children if c.node_type == NodeType.WAYPOINT)
-    assert waypoint_count == 0, "no degraded waypoint must be inserted on fallback"
+    assert waypoint_count == 1, "fallback waypoint must be inserted even when bitmap is full"
 
-    # Warning must mention the link endpoints.
-    assert any("host:1" in rec.message and "host:2" in rec.message for rec in caplog.records)
+    # Warning must mention the link endpoints and the word "fallback".
+    assert any(
+        "host:1" in rec.message and "host:2" in rec.message and "fallback" in rec.message
+        for rec in caplog.records
+    )

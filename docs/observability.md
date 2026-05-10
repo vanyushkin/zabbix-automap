@@ -274,6 +274,26 @@ canonical fixtures. **After H1**: `label_clarity` contributes 2-38% depending on
 fixture, with `link_clarity` (40-60%) and `canvas_fit` (7-31%) now able to exert
 real pressure.
 
+### J1 (Phase J): gap_fill fallback waypoints at perpendicular offset
+
+When `gap_fill` cannot find a free canvas area near a link midpoint, it previously
+skipped waypoint creation entirely, letting Zabbix draw a straight line with the label
+at the midpoint. On cramped layouts where multiple links failed this way, all their
+labels landed at nearly-identical midpoints and stacked on top of each other.
+
+**J1 fix**: on bitmap-full fallback, a waypoint is still created at the midpoint plus
+a deterministic perpendicular offset derived from a hash of `(source_id, target_id)`.
+Different links get different offsets (±20–50 px range), so labels spread out instead
+of stacking. The offset is stable across reruns (same link, same position).
+
+**Effect**: For the `test-client` fixture with a cramped 1920×1080 canvas, the
+fallback-waypoint collision count dropped from the theoretical maximum (all labels at
+the same midpoint) to 0 — verified by the J1 in-memory check in
+`tests/unit/routing/test_gap_fill_fallback_offset.py`.
+
+Calibration baseline was regenerated (J1) to absorb the scoring change from having
+more waypoints routed in dense maps.
+
 ### H2 (Phase H): Multivariant scopes honour per-variant canvas
 
 When a scope has multiple variants configured (`per_scope_layout_search.<scope>.variants: [...]`),

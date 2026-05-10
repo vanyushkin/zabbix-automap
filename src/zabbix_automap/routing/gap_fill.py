@@ -8,6 +8,7 @@ pass through untouched (Zabbix draws straight lines).
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from collections.abc import Sequence
 
@@ -33,6 +34,45 @@ _LABEL_H = 56
 _CELL_RATIO = 4
 
 
+def _fallback_offset_position(
+    link: TopologyLink,
+    src_geom: Geometry,
+    tgt_geom: Geometry,
+    mid_x: int,
+    mid_y: int,
+) -> tuple[int, int]:
+    """Compute perpendicular-offset waypoint position when gap_fill fails.
+
+    Uses a deterministic hash of (source_id, target_id) to vary the offset
+    direction and magnitude — different links get different fallback positions
+    so multiple straight-line labels don't stack.
+    """
+    sx = src_geom.x + src_geom.width // 2
+    sy = src_geom.y + src_geom.height // 2
+    tx = tgt_geom.x + tgt_geom.width // 2
+    ty = tgt_geom.y + tgt_geom.height // 2
+    dx = tx - sx
+    dy = ty - sy
+    norm = (dx * dx + dy * dy) ** 0.5
+    if norm < 1.0:  # degenerate (src == tgt)
+        return mid_x, mid_y
+
+    # Perpendicular unit vector (rotate 90° CCW): (-dy, dx) / norm
+    perp_x = -dy / norm
+    perp_y = dx / norm
+
+    # Stable signed offset in [-1.0, +1.0] derived from link hash.
+    # usedforsecurity=False: non-cryptographic use — deterministic waypoint placement.
+    h = hashlib.md5(f"{link.source_id}:{link.target_id}".encode(), usedforsecurity=False).digest()
+    hv = (int.from_bytes(h[:4], "big") % 1000) / 500.0 - 1.0
+    # Scale to [-50, +50] px; guarantee non-zero
+    offset = int(hv * 50.0)
+    if offset == 0:
+        offset = 20
+
+    return mid_x + int(perp_x * offset), mid_y + int(perp_y * offset)
+
+
 class GapFillStrategy:
     """One label-host waypoint per labeled link, placed in the nearest free canvas rectangle.
 
@@ -53,9 +93,10 @@ class GapFillStrategy:
         """Insert a label-host waypoint per labeled link in ``links`` near its midpoint.
 
         Unlabeled links pass through untouched. If the bitmap has no free
-        rectangle for the waypoint label, the link also passes through
-        with a warning — per the Protocol fallback contract. Links in
-        ``layout.tree.links`` outside ``links`` are left untouched.
+        rectangle near the midpoint, a deterministic perpendicular-offset
+        fallback position is used instead so labels on cramped layouts don't
+        stack. Links in ``layout.tree.links`` outside ``links`` are left
+        untouched.
         """
         if not links:
             return layout
@@ -113,15 +154,20 @@ class GapFillStrategy:
                 max_radius=2 * icon_size,
             )
             if placement is None:
+                # Fallback: place waypoint at midpoint with stable perpendicular offset.
+                # Different links get different offsets (deterministic hash-based) so
+                # multiple straight-line fallbacks don't stack their labels.
+                wx, wy = _fallback_offset_position(link, src.geometry, tgt.geometry, mid_x, mid_y)
                 logger.warning(
-                    "gap_fill: no free area for %s->%s; skipping link "
-                    "(downstream renderer draws straight line)",
+                    "gap_fill: no free area for %s->%s; using perpendicular-offset fallback "
+                    "at (%d,%d)",
                     link.source_id,
                     link.target_id,
+                    wx,
+                    wy,
                 )
-                new_links.append(link)
-                continue
-            wx, wy = placement
+            else:
+                wx, wy = placement
 
             wp_id = f"wp:{link.source_id}:{link.target_id}"
             wp = HierarchyNode(

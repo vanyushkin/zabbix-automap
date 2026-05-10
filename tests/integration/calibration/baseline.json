@@ -1,9 +1,9 @@
 {
   "visual_topology.yaml": {
-    "winner_score": 151941.57132570003,
+    "winner_score": 101424.07132570003,
     "winner_objectives": {
-      "link_clarity": 85084.0,
-      "label_clarity": 8541.4,
+      "link_clarity": 34540.0,
+      "label_clarity": 8567.9,
       "container_respect": 13818.0,
       "canvas_fit": 44498.17132570003
     },
@@ -28,22 +28,22 @@
     ]
   },
   "visual_topology_astar.yaml": {
-    "winner_score": 451614.2763640169,
+    "winner_score": 451830.2763640169,
     "winner_objectives": {
-      "link_clarity": 309686.0,
-      "label_clarity": 83353.3,
+      "link_clarity": 309736.0,
+      "label_clarity": 83519.3,
       "container_respect": 7644.0,
       "canvas_fit": 50930.97636401693
     },
     "pareto_size": 4,
     "pareto_axis_ranges": [
       [
-        309686.0,
+        309736.0,
         4384406.0
       ],
       [
         20976.7,
-        83353.3
+        83519.3
       ],
       [
         4704.0,
@@ -56,10 +56,10 @@
     ]
   },
   "visual_topology_default.yaml": {
-    "winner_score": 164812.74057216328,
+    "winner_score": 114295.24057216328,
     "winner_objectives": {
-      "link_clarity": 85634.0,
-      "label_clarity": 13449.2,
+      "link_clarity": 35090.0,
+      "label_clarity": 13475.7,
       "container_respect": 20286.0,
       "canvas_fit": 45443.54057216328
     },
@@ -99,7 +99,7 @@
       ],
       [
         96.5,
-        806.1999999999999
+        827.1999999999999
       ],
       [
         0.0,
@@ -140,17 +140,17 @@
     ]
   },
   "visual_topology_lane.yaml": {
-    "winner_score": 183316.03433810582,
+    "winner_score": 183767.03433810582,
     "winner_objectives": {
-      "link_clarity": 114520.0,
-      "label_clarity": 54011.6,
+      "link_clarity": 114820.0,
+      "label_clarity": 54162.6,
       "container_respect": 7056.0,
       "canvas_fit": 7728.434338105827
     },
     "pareto_size": 18,
     "pareto_axis_ranges": [
       [
-        57260.0,
+        57410.0,
         2253442.0
       ],
       [
@@ -168,10 +168,10 @@
     ]
   },
   "visual_topology_multivariant.yaml": {
-    "winner_score": 581932.6448887357,
+    "winner_score": 581937.6448887357,
     "winner_objectives": {
       "link_clarity": 380610.0,
-      "label_clarity": 29925.9,
+      "label_clarity": 29930.9,
       "container_respect": 17934.0,
       "canvas_fit": 153462.74488873576
     },
