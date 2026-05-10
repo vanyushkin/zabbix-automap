@@ -1,0 +1,1391 @@
+{
+  "strategy": "bayesian",
+  "iteration_count": 60,
+  "duration_seconds": 73.6125615000492,
+  "space": {
+    "crossings": [
+      50.0,
+      1000.0
+    ],
+    "host_label_overlap": [
+      0.5,
+      4.0
+    ],
+    "aspect_penalty": [
+      10000.0,
+      200000.0
+    ],
+    "canvas_growth": [
+      1000.0,
+      10000.0
+    ],
+    "edge_overlap": [
+      10.0,
+      200.0
+    ],
+    "container_label_overlap": [
+      1.0,
+      16.0
+    ],
+    "container_border_cross": [
+      100.0,
+      2000.0
+    ],
+    "cluster_aspect_penalty": [
+      10.0,
+      1000.0
+    ],
+    "icon_label_overlap": [
+      1.0,
+      20.0
+    ],
+    "parent_fill_penalty": [
+      10.0,
+      1000.0
+    ],
+    "link_label_overlap": [
+      1.0,
+      20.0
+    ],
+    "child_overflow_penalty": [
+      10.0,
+      10000.0
+    ],
+    "host_outside_container_penalty": [
+      1000.0,
+      200000.0
+    ],
+    "scale_floor_penalty": [
+      100000.0,
+      5000000.0
+    ]
+  },
+  "top_candidates": [
+    {
+      "weights": {
+        "crossings": 1000.0,
+        "host_label_overlap": 4.0,
+        "link_label_overlap": 20.0,
+        "aspect_penalty": 97938.8118215322,
+        "canvas_growth": 1000.0,
+        "canvas_growth_budget": 0.3,
+        "canvas_hard_cap": 0.6,
+        "edge_overlap": 10.0,
+        "edge_overlap_angle_tol_deg": 5.0,
+        "edge_overlap_dist_tol_px": 4.0,
+        "container_label_overlap": 16.0,
+        "container_border_cross": 1135.3203928828736,
+        "cluster_aspect_penalty": 10.0,
+        "icon_label_overlap": 1.0,
+        "parent_fill_penalty": 650.0510766956409,
+        "child_overflow_penalty": 100.0,
+        "host_outside_container_penalty": 50000.0,
+        "scale_floor_penalty": 2000000.0
+      },
+      "objective_value": 9.327546546883797,
+      "per_fixture": [
+        {
+          "fixture": "visual_topology",
+          "winner_score": 101424.07132570003,
+          "winner_objectives": {
+            "link_clarity": 34540.0,
+            "label_clarity": 8567.9,
+            "container_respect": 13818.0,
+            "canvas_fit": 44498.17132570003
+          },
+          "pareto_size": 3,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              36324.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              43552.80207923678
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_astar",
+          "winner_score": 451830.2763640169,
+          "winner_objectives": {
+            "link_clarity": 309736.0,
+            "label_clarity": 83519.3,
+            "container_respect": 7644.0,
+            "canvas_fit": 50930.97636401693
+          },
+          "pareto_size": 4,
+          "pareto_axis_ranges": [
+            [
+              309736.0,
+              4384406.0
+            ],
+            [
+              20976.7,
+              83519.3
+            ],
+            [
+              4704.0,
+              36253128.0
+            ],
+            [
+              44023.21817813053,
+              349529.8154282246
+            ]
+          ],
+          "winner_aspect_deviation": 0.18156288156288164
+        },
+        {
+          "fixture": "visual_topology_default",
+          "winner_score": 114295.24057216328,
+          "winner_objectives": {
+            "link_clarity": 35090.0,
+            "label_clarity": 13475.7,
+            "container_respect": 20286.0,
+            "canvas_fit": 45443.54057216328
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              36324.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              43552.80207923678
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_gap",
+          "winner_score": 974.6889189920191,
+          "winner_objectives": {
+            "link_clarity": 0.0,
+            "label_clarity": 97.0,
+            "container_respect": 294.0,
+            "canvas_fit": 583.6889189920191
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              0.0,
+              35256.0
+            ],
+            [
+              96.5,
+              827.1999999999999
+            ],
+            [
+              0.0,
+              294.0
+            ],
+            [
+              583.6889189920191,
+              583.6889189920191
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_iterative",
+          "winner_score": 131842.71728158166,
+          "winner_objectives": {
+            "link_clarity": 11538.0,
+            "label_clarity": 9130.5,
+            "container_respect": 5292.0,
+            "canvas_fit": 105882.21728158166
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              2031938.0
+            ],
+            [
+              1273.3,
+              13017.3
+            ],
+            [
+              4116.0,
+              38544328.0
+            ],
+            [
+              18239.89342540511,
+              291740.81435533054
+            ]
+          ],
+          "winner_aspect_deviation": 0.47175368139223545
+        },
+        {
+          "fixture": "visual_topology_lane",
+          "winner_score": 183409.17507448286,
+          "winner_objectives": {
+            "link_clarity": 114508.0,
+            "label_clarity": 54201.6,
+            "container_respect": 7056.0,
+            "canvas_fit": 7643.575074482852
+          },
+          "pareto_size": 18,
+          "pareto_axis_ranges": [
+            [
+              57254.0,
+              2253442.0
+            ],
+            [
+              6864.9,
+              31350.3
+            ],
+            [
+              882.0,
+              33640458.0
+            ],
+            [
+              3798.988516495504,
+              448395.479925381
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_multivariant",
+          "winner_score": 650060.5208956513,
+          "winner_objectives": {
+            "link_clarity": 460058.0,
+            "label_clarity": 19197.999999999996,
+            "container_respect": 17640.0,
+            "canvas_fit": 153164.52089565145
+          },
+          "pareto_size": 28,
+          "pareto_axis_ranges": [
+            [
+              11588.0,
+              9295104.0
+            ],
+            [
+              960.0,
+              17438.1
+            ],
+            [
+              4704.0,
+              71618420.0
+            ],
+            [
+              1775.9175537027622,
+              869290.5782241803
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_ultrawide",
+          "winner_score": 374165.4847606351,
+          "winner_objectives": {
+            "link_clarity": 350164.0,
+            "label_clarity": 12503.8,
+            "container_respect": 6468.0,
+            "canvas_fit": 5029.684760635117
+          },
+          "pareto_size": 7,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              2031938.0
+            ],
+            [
+              1273.3,
+              20363.1
+            ],
+            [
+              4116.0,
+              38544328.0
+            ],
+            [
+              5000.903432542545,
+              434050.258799775
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        }
+      ]
+    },
+    {
+      "weights": {
+        "crossings": 50.0,
+        "host_label_overlap": 4.0,
+        "link_label_overlap": 1.0,
+        "aspect_penalty": 90393.58249494011,
+        "canvas_growth": 5152.623447591436,
+        "canvas_growth_budget": 0.3,
+        "canvas_hard_cap": 0.6,
+        "edge_overlap": 10.0,
+        "edge_overlap_angle_tol_deg": 5.0,
+        "edge_overlap_dist_tol_px": 4.0,
+        "container_label_overlap": 16.0,
+        "container_border_cross": 2000.0,
+        "cluster_aspect_penalty": 10.0,
+        "icon_label_overlap": 3.8229427121064505,
+        "parent_fill_penalty": 1000.0,
+        "child_overflow_penalty": 100.0,
+        "host_outside_container_penalty": 50000.0,
+        "scale_floor_penalty": 2000000.0
+      },
+      "objective_value": 9.327546546883797,
+      "per_fixture": [
+        {
+          "fixture": "visual_topology",
+          "winner_score": 101424.07132570003,
+          "winner_objectives": {
+            "link_clarity": 34540.0,
+            "label_clarity": 8567.9,
+            "container_respect": 13818.0,
+            "canvas_fit": 44498.17132570003
+          },
+          "pareto_size": 4,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              306160.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              266496.87751883426
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_astar",
+          "winner_score": 451830.2763640169,
+          "winner_objectives": {
+            "link_clarity": 309736.0,
+            "label_clarity": 83519.3,
+            "container_respect": 7644.0,
+            "canvas_fit": 50930.97636401693
+          },
+          "pareto_size": 4,
+          "pareto_axis_ranges": [
+            [
+              309736.0,
+              4384406.0
+            ],
+            [
+              20976.7,
+              83519.3
+            ],
+            [
+              4704.0,
+              36253128.0
+            ],
+            [
+              44023.21817813053,
+              349529.8154282246
+            ]
+          ],
+          "winner_aspect_deviation": 0.18156288156288164
+        },
+        {
+          "fixture": "visual_topology_default",
+          "winner_score": 114295.24057216328,
+          "winner_objectives": {
+            "link_clarity": 35090.0,
+            "label_clarity": 13475.7,
+            "container_respect": 20286.0,
+            "canvas_fit": 45443.54057216328
+          },
+          "pareto_size": 7,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              306160.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              266496.87751883426
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_gap",
+          "winner_score": 974.6889189920191,
+          "winner_objectives": {
+            "link_clarity": 0.0,
+            "label_clarity": 97.0,
+            "container_respect": 294.0,
+            "canvas_fit": 583.6889189920191
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              0.0,
+              35256.0
+            ],
+            [
+              96.5,
+              827.1999999999999
+            ],
+            [
+              0.0,
+              294.0
+            ],
+            [
+              583.6889189920191,
+              583.6889189920191
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_iterative",
+          "winner_score": 131842.71728158166,
+          "winner_objectives": {
+            "link_clarity": 11538.0,
+            "label_clarity": 9130.5,
+            "container_respect": 5292.0,
+            "canvas_fit": 105882.21728158166
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              2031938.0
+            ],
+            [
+              1273.3,
+              13017.3
+            ],
+            [
+              4116.0,
+              38544328.0
+            ],
+            [
+              18239.89342540511,
+              291740.81435533054
+            ]
+          ],
+          "winner_aspect_deviation": 0.47175368139223545
+        },
+        {
+          "fixture": "visual_topology_lane",
+          "winner_score": 183409.17507448286,
+          "winner_objectives": {
+            "link_clarity": 114508.0,
+            "label_clarity": 54201.6,
+            "container_respect": 7056.0,
+            "canvas_fit": 7643.575074482852
+          },
+          "pareto_size": 16,
+          "pareto_axis_ranges": [
+            [
+              57254.0,
+              2253442.0
+            ],
+            [
+              7022.8,
+              31350.3
+            ],
+            [
+              882.0,
+              29542728.0
+            ],
+            [
+              3798.988516495504,
+              447599.76097072696
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_multivariant",
+          "winner_score": 650060.5208956513,
+          "winner_objectives": {
+            "link_clarity": 460058.0,
+            "label_clarity": 19197.999999999996,
+            "container_respect": 17640.0,
+            "canvas_fit": 153164.52089565145
+          },
+          "pareto_size": 29,
+          "pareto_axis_ranges": [
+            [
+              11588.0,
+              9295104.0
+            ],
+            [
+              960.0,
+              17438.1
+            ],
+            [
+              4704.0,
+              71618420.0
+            ],
+            [
+              1775.9175537027622,
+              869290.5782241803
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_ultrawide",
+          "winner_score": 374165.4847606351,
+          "winner_objectives": {
+            "link_clarity": 350164.0,
+            "label_clarity": 12503.8,
+            "container_respect": 6468.0,
+            "canvas_fit": 5029.684760635117
+          },
+          "pareto_size": 7,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              2031938.0
+            ],
+            [
+              1273.3,
+              20363.1
+            ],
+            [
+              4116.0,
+              38544328.0
+            ],
+            [
+              5000.903432542545,
+              434050.258799775
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        }
+      ]
+    },
+    {
+      "weights": {
+        "crossings": 50.0,
+        "host_label_overlap": 4.0,
+        "link_label_overlap": 1.0,
+        "aspect_penalty": 93505.91988040286,
+        "canvas_growth": 1000.0,
+        "canvas_growth_budget": 0.3,
+        "canvas_hard_cap": 0.6,
+        "edge_overlap": 10.0,
+        "edge_overlap_angle_tol_deg": 5.0,
+        "edge_overlap_dist_tol_px": 4.0,
+        "container_label_overlap": 16.0,
+        "container_border_cross": 100.0,
+        "cluster_aspect_penalty": 10.0,
+        "icon_label_overlap": 1.0,
+        "parent_fill_penalty": 1000.0,
+        "child_overflow_penalty": 100.0,
+        "host_outside_container_penalty": 50000.0,
+        "scale_floor_penalty": 2000000.0
+      },
+      "objective_value": 9.359123215331099,
+      "per_fixture": [
+        {
+          "fixture": "visual_topology",
+          "winner_score": 101424.07132570003,
+          "winner_objectives": {
+            "link_clarity": 34540.0,
+            "label_clarity": 8567.9,
+            "container_respect": 13818.0,
+            "canvas_fit": 44498.17132570003
+          },
+          "pareto_size": 3,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              36324.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              43552.80207923678
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_astar",
+          "winner_score": 451830.2763640169,
+          "winner_objectives": {
+            "link_clarity": 309736.0,
+            "label_clarity": 83519.3,
+            "container_respect": 7644.0,
+            "canvas_fit": 50930.97636401693
+          },
+          "pareto_size": 4,
+          "pareto_axis_ranges": [
+            [
+              309736.0,
+              4384406.0
+            ],
+            [
+              20976.7,
+              83519.3
+            ],
+            [
+              4704.0,
+              36253128.0
+            ],
+            [
+              44023.21817813053,
+              349529.8154282246
+            ]
+          ],
+          "winner_aspect_deviation": 0.18156288156288164
+        },
+        {
+          "fixture": "visual_topology_default",
+          "winner_score": 114295.24057216328,
+          "winner_objectives": {
+            "link_clarity": 35090.0,
+            "label_clarity": 13475.7,
+            "container_respect": 20286.0,
+            "canvas_fit": 45443.54057216328
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              36324.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              43552.80207923678
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_gap",
+          "winner_score": 974.6889189920191,
+          "winner_objectives": {
+            "link_clarity": 0.0,
+            "label_clarity": 97.0,
+            "container_respect": 294.0,
+            "canvas_fit": 583.6889189920191
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              0.0,
+              35256.0
+            ],
+            [
+              96.5,
+              827.1999999999999
+            ],
+            [
+              0.0,
+              294.0
+            ],
+            [
+              583.6889189920191,
+              583.6889189920191
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_iterative",
+          "winner_score": 133082.0382212849,
+          "winner_objectives": {
+            "link_clarity": 11538.0,
+            "label_clarity": 9251.4,
+            "container_respect": 5292.0,
+            "canvas_fit": 107000.6382212849
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              878886.0
+            ],
+            [
+              1266.8,
+              13018.3
+            ],
+            [
+              4116.0,
+              38265928.0
+            ],
+            [
+              16254.000109477967,
+              291804.65927519323
+            ]
+          ],
+          "winner_aspect_deviation": 0.47627175368139213
+        },
+        {
+          "fixture": "visual_topology_lane",
+          "winner_score": 183767.03433810582,
+          "winner_objectives": {
+            "link_clarity": 114820.0,
+            "label_clarity": 54162.6,
+            "container_respect": 7056.0,
+            "canvas_fit": 7728.434338105827
+          },
+          "pareto_size": 16,
+          "pareto_axis_ranges": [
+            [
+              57410.0,
+              2253442.0
+            ],
+            [
+              7035.599999999999,
+              31350.3
+            ],
+            [
+              882.0,
+              29543022.0
+            ],
+            [
+              3841.4011821803347,
+              446456.00353523146
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_multivariant",
+          "winner_score": 648182.8561843119,
+          "winner_objectives": {
+            "link_clarity": 457986.0,
+            "label_clarity": 19165.3,
+            "container_respect": 17640.0,
+            "canvas_fit": 153391.55618431207
+          },
+          "pareto_size": 27,
+          "pareto_axis_ranges": [
+            [
+              11588.0,
+              9295104.0
+            ],
+            [
+              960.0,
+              17457.1
+            ],
+            [
+              4704.0,
+              71618420.0
+            ],
+            [
+              1775.9175537027622,
+              869363.4844146152
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_ultrawide",
+          "winner_score": 374427.1223516561,
+          "winner_objectives": {
+            "link_clarity": 350214.0,
+            "label_clarity": 12508.8,
+            "container_respect": 6468.0,
+            "canvas_fit": 5236.322351656073
+          },
+          "pareto_size": 7,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              1216694.0
+            ],
+            [
+              1266.8,
+              20358.3
+            ],
+            [
+              4116.0,
+              38265928.0
+            ],
+            [
+              5207.293497955418,
+              434114.1037196377
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        }
+      ]
+    },
+    {
+      "weights": {
+        "crossings": 812.4893251844211,
+        "host_label_overlap": 3.360300849090391,
+        "link_label_overlap": 1.0,
+        "aspect_penalty": 80965.72586760516,
+        "canvas_growth": 1000.0,
+        "canvas_growth_budget": 0.3,
+        "canvas_hard_cap": 0.6,
+        "edge_overlap": 10.0,
+        "edge_overlap_angle_tol_deg": 5.0,
+        "edge_overlap_dist_tol_px": 4.0,
+        "container_label_overlap": 16.0,
+        "container_border_cross": 2000.0,
+        "cluster_aspect_penalty": 10.0,
+        "icon_label_overlap": 3.7217096044701687,
+        "parent_fill_penalty": 1000.0,
+        "child_overflow_penalty": 100.0,
+        "host_outside_container_penalty": 50000.0,
+        "scale_floor_penalty": 2000000.0
+      },
+      "objective_value": 9.891040771759743,
+      "per_fixture": [
+        {
+          "fixture": "visual_topology",
+          "winner_score": 101424.07132570003,
+          "winner_objectives": {
+            "link_clarity": 34540.0,
+            "label_clarity": 8567.9,
+            "container_respect": 13818.0,
+            "canvas_fit": 44498.17132570003
+          },
+          "pareto_size": 4,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              306160.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              266496.87751883426
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_astar",
+          "winner_score": 451830.2763640169,
+          "winner_objectives": {
+            "link_clarity": 309736.0,
+            "label_clarity": 83519.3,
+            "container_respect": 7644.0,
+            "canvas_fit": 50930.97636401693
+          },
+          "pareto_size": 4,
+          "pareto_axis_ranges": [
+            [
+              309736.0,
+              4384406.0
+            ],
+            [
+              20976.7,
+              83519.3
+            ],
+            [
+              4704.0,
+              36253128.0
+            ],
+            [
+              44023.21817813053,
+              349529.8154282246
+            ]
+          ],
+          "winner_aspect_deviation": 0.18156288156288164
+        },
+        {
+          "fixture": "visual_topology_default",
+          "winner_score": 114295.24057216328,
+          "winner_objectives": {
+            "link_clarity": 35090.0,
+            "label_clarity": 13475.7,
+            "container_respect": 20286.0,
+            "canvas_fit": 45443.54057216328
+          },
+          "pareto_size": 7,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              306160.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              266496.87751883426
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_gap",
+          "winner_score": 974.6889189920191,
+          "winner_objectives": {
+            "link_clarity": 0.0,
+            "label_clarity": 97.0,
+            "container_respect": 294.0,
+            "canvas_fit": 583.6889189920191
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              0.0,
+              35256.0
+            ],
+            [
+              96.5,
+              827.1999999999999
+            ],
+            [
+              0.0,
+              294.0
+            ],
+            [
+              583.6889189920191,
+              583.6889189920191
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_iterative",
+          "winner_score": 132091.43287618237,
+          "winner_objectives": {
+            "link_clarity": 11538.0,
+            "label_clarity": 9251.9,
+            "container_respect": 5292.0,
+            "canvas_fit": 106009.53287618236
+          },
+          "pareto_size": 6,
+          "pareto_axis_ranges": [
+            [
+              450.0,
+              578748.0
+            ],
+            [
+              1263.3,
+              16613.199999999997
+            ],
+            [
+              4116.0,
+              38265928.0
+            ],
+            [
+              18367.209020005826,
+              291811.9510517719
+            ]
+          ],
+          "winner_aspect_deviation": 0.47175368139223545
+        },
+        {
+          "fixture": "visual_topology_lane",
+          "winner_score": 287548.6806450598,
+          "winner_objectives": {
+            "link_clarity": 169456.0,
+            "label_clarity": 50407.0,
+            "container_respect": 5292.0,
+            "canvas_fit": 62393.680645059794
+          },
+          "pareto_size": 18,
+          "pareto_axis_ranges": [
+            [
+              57254.0,
+              2253442.0
+            ],
+            [
+              6864.9,
+              31350.3
+            ],
+            [
+              882.0,
+              33650058.0
+            ],
+            [
+              3883.8128326049264,
+              445527.7748409534
+            ]
+          ],
+          "winner_aspect_deviation": 0.13249354005167985
+        },
+        {
+          "fixture": "visual_topology_multivariant",
+          "winner_score": 646556.7861942995,
+          "winner_objectives": {
+            "link_clarity": 456270.0,
+            "label_clarity": 19159.5,
+            "container_respect": 17640.0,
+            "canvas_fit": 153487.2861942995
+          },
+          "pareto_size": 28,
+          "pareto_axis_ranges": [
+            [
+              11588.0,
+              9295104.0
+            ],
+            [
+              960.0,
+              17216.6
+            ],
+            [
+              4704.0,
+              71618420.0
+            ],
+            [
+              1775.9175537027622,
+              869382.762235899
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_ultrawide",
+          "winner_score": 374427.1223516561,
+          "winner_objectives": {
+            "link_clarity": 350214.0,
+            "label_clarity": 12508.8,
+            "container_respect": 6468.0,
+            "canvas_fit": 5236.322351656073
+          },
+          "pareto_size": 7,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              1216694.0
+            ],
+            [
+              1266.8,
+              20358.3
+            ],
+            [
+              4116.0,
+              38265928.0
+            ],
+            [
+              5207.293497955418,
+              434114.1037196377
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        }
+      ]
+    },
+    {
+      "weights": {
+        "crossings": 1000.0,
+        "host_label_overlap": 3.6662700524860075,
+        "link_label_overlap": 9.89919460434968,
+        "aspect_penalty": 55922.67431425355,
+        "canvas_growth": 1000.0,
+        "canvas_growth_budget": 0.3,
+        "canvas_hard_cap": 0.6,
+        "edge_overlap": 10.0,
+        "edge_overlap_angle_tol_deg": 5.0,
+        "edge_overlap_dist_tol_px": 4.0,
+        "container_label_overlap": 16.0,
+        "container_border_cross": 1393.916374385112,
+        "cluster_aspect_penalty": 10.0,
+        "icon_label_overlap": 1.0,
+        "parent_fill_penalty": 1000.0,
+        "child_overflow_penalty": 100.0,
+        "host_outside_container_penalty": 50000.0,
+        "scale_floor_penalty": 2000000.0
+      },
+      "objective_value": 9.893310625748317,
+      "per_fixture": [
+        {
+          "fixture": "visual_topology",
+          "winner_score": 101424.07132570003,
+          "winner_objectives": {
+            "link_clarity": 34540.0,
+            "label_clarity": 8567.9,
+            "container_respect": 13818.0,
+            "canvas_fit": 44498.17132570003
+          },
+          "pareto_size": 3,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              36324.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              43552.80207923678
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_astar",
+          "winner_score": 451830.2763640169,
+          "winner_objectives": {
+            "link_clarity": 309736.0,
+            "label_clarity": 83519.3,
+            "container_respect": 7644.0,
+            "canvas_fit": 50930.97636401693
+          },
+          "pareto_size": 4,
+          "pareto_axis_ranges": [
+            [
+              309736.0,
+              4384406.0
+            ],
+            [
+              20976.7,
+              83519.3
+            ],
+            [
+              4704.0,
+              36253128.0
+            ],
+            [
+              44023.21817813053,
+              349529.8154282246
+            ]
+          ],
+          "winner_aspect_deviation": 0.18156288156288164
+        },
+        {
+          "fixture": "visual_topology_default",
+          "winner_score": 114295.24057216328,
+          "winner_objectives": {
+            "link_clarity": 35090.0,
+            "label_clarity": 13475.7,
+            "container_respect": 20286.0,
+            "canvas_fit": 45443.54057216328
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              550.0,
+              36324.0
+            ],
+            [
+              2305.7,
+              4907.8
+            ],
+            [
+              6468.0,
+              14893456.0
+            ],
+            [
+              945.3692464632453,
+              43552.80207923678
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_gap",
+          "winner_score": 974.6889189920191,
+          "winner_objectives": {
+            "link_clarity": 0.0,
+            "label_clarity": 97.0,
+            "container_respect": 294.0,
+            "canvas_fit": 583.6889189920191
+          },
+          "pareto_size": 5,
+          "pareto_axis_ranges": [
+            [
+              0.0,
+              35256.0
+            ],
+            [
+              96.5,
+              827.1999999999999
+            ],
+            [
+              0.0,
+              294.0
+            ],
+            [
+              583.6889189920191,
+              583.6889189920191
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_iterative",
+          "winner_score": 131842.71728158166,
+          "winner_objectives": {
+            "link_clarity": 11538.0,
+            "label_clarity": 9130.5,
+            "container_respect": 5292.0,
+            "canvas_fit": 105882.21728158166
+          },
+          "pareto_size": 6,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              2031938.0
+            ],
+            [
+              1273.3,
+              16517.199999999997
+            ],
+            [
+              4116.0,
+              38544328.0
+            ],
+            [
+              18239.89342540511,
+              291740.81435533054
+            ]
+          ],
+          "winner_aspect_deviation": 0.47175368139223545
+        },
+        {
+          "fixture": "visual_topology_lane",
+          "winner_score": 287377.9619824458,
+          "winner_objectives": {
+            "link_clarity": 169456.0,
+            "label_clarity": 50406.0,
+            "container_respect": 5292.0,
+            "canvas_fit": 62223.961982445806
+          },
+          "pareto_size": 18,
+          "pareto_axis_ranges": [
+            [
+              57254.0,
+              2253442.0
+            ],
+            [
+              6864.9,
+              31350.3
+            ],
+            [
+              882.0,
+              33640458.0
+            ],
+            [
+              3798.988516495504,
+              448395.479925381
+            ]
+          ],
+          "winner_aspect_deviation": 0.13249354005167985
+        },
+        {
+          "fixture": "visual_topology_multivariant",
+          "winner_score": 650060.5208956513,
+          "winner_objectives": {
+            "link_clarity": 460058.0,
+            "label_clarity": 19197.999999999996,
+            "container_respect": 17640.0,
+            "canvas_fit": 153164.52089565145
+          },
+          "pareto_size": 28,
+          "pareto_axis_ranges": [
+            [
+              11588.0,
+              9295104.0
+            ],
+            [
+              960.0,
+              17438.1
+            ],
+            [
+              4704.0,
+              71618420.0
+            ],
+            [
+              1775.9175537027622,
+              869290.5782241803
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        },
+        {
+          "fixture": "visual_topology_ultrawide",
+          "winner_score": 374165.4847606351,
+          "winner_objectives": {
+            "link_clarity": 350164.0,
+            "label_clarity": 12503.8,
+            "container_respect": 6468.0,
+            "canvas_fit": 5029.684760635117
+          },
+          "pareto_size": 7,
+          "pareto_axis_ranges": [
+            [
+              11538.0,
+              2031938.0
+            ],
+            [
+              1273.3,
+              20363.1
+            ],
+            [
+              4116.0,
+              38544328.0
+            ],
+            [
+              5000.903432542545,
+              434050.258799775
+            ]
+          ],
+          "winner_aspect_deviation": 0.0
+        }
+      ]
+    }
+  ],
+  "validation_reports": []
+}
