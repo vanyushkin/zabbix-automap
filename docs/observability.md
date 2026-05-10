@@ -347,6 +347,21 @@ output:
 The override is opt-in per variant. Variants without `canvas_strategy` keep the existing
 `is_variant` behaviour (fit_to_screen, honoured configured canvas dimensions).
 
+## Metric correlation investigation (Phase M2)
+
+`scripts/scoring-correlation` runs sensitivity sweep across canonical fixtures
+and outputs a Pearson correlation matrix between calibration knobs. Use this
+to identify which metrics measure related visual signals.
+
+**Excluded**: safety-net metrics (`child_overflow_penalty`,
+`host_outside_container_penalty`, `scale_floor_penalty`) — they're zero on
+canonical fixtures by design.
+
+Latest report: [docs/calibration-reports/phase-m-correlation.md](calibration-reports/phase-m-correlation.md)
+
+The report does NOT recommend removing metrics. It identifies high-correlation
+pairs and "fires alone" cases that inform FUTURE calibration + algorithmic work.
+
 ## Adding a new ScoreWeight
 
 Follow all steps or the CI parity test `test_knob_registry_matches_axis_names` will
