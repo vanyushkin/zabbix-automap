@@ -588,3 +588,98 @@ served by `zabbix-automap calibrate`. Historical experiments can be
 reproduced by writing a custom `--space` YAML that pins all axes except
 the dimension under study to a single bracketed range, and running
 `--strategy random --budget N`.
+
+## Adaptive heuristics (per-density, hybrid routing, cluster aspect)
+
+Three independent improvements localise heuristic decisions where a
+single global value previously applied to heterogeneous inputs.
+
+### Per-density A* `cell_size`
+
+`src/zabbix_automap/layout/density.py` exposes `compute_density(layout)`
+(hosts per megapixel) and `density_aware_cell_size_ratio(density)`
+(maps to 8 for sparse layouts, 16 for dense). The Staged search anchor
+seeds `astar_cell_size_ratio` from the density-derived value before
+evaluating the static `(8, 16)` pair; Smart's perturbation menu cycles
+through both values starting from the density default. Density-seeded
+initialisation of the search loop is documented as a deferred follow-up
+(the static iteration `(8, 16)` already covers both candidate values
+for current fixture sizes); the helper is wired and tested standalone.
+
+### Hybrid routing per link characteristic
+
+`HybridRoutingStrategy` (in `src/zabbix_automap/routing/hybrid.py`)
+classifies each link via `routing/_classify.py::classify_link` and
+dispatches to `gap_fill` (short_local: ≤ 200 px Manhattan AND same
+parent container) or `astar` (long_cross_container: otherwise). Lane-
+track is intentionally NOT in the dispatcher: lanes require a global
+allocation pass; lane_track stays as a whole-layout strategy in the
+search loop.
+
+The dispatcher is enabled by a Protocol extension on `EdgeRouter`:
+
+```python
+class EdgeRouter(Protocol):
+    def route(self, layout: LayoutResult) -> LayoutResult: ...
+    def route_subset(
+        self, layout: LayoutResult, links: Sequence[TopologyLink]
+    ) -> LayoutResult: ...
+```
+
+Existing `route(layout)` is preserved as a thin delegate that calls
+`route_subset(layout, layout.tree.links)`. All three pre-existing
+routers (`AStarRoutingStrategy`, `LaneTrackStrategy`, `GapFillStrategy`)
+implement `route_subset`. The internal A* sub-router inside
+`HybridRoutingStrategy` always runs with `use_cache=False` to avoid
+cache-key collisions documented on `AStarRoutingStrategy.route_subset`.
+
+The hybrid strategy registers under the name `"hybrid"` in
+`zabbix_automap.routing.ROUTERS`; `_ROUTING_NAMES` and
+`_ROUTING_ESCALATION` in both Staged and Smart now include `"hybrid"`,
+so the search loop can propose it as any other strategy.
+
+### Cluster-aware aspect penalty
+
+`ScoreWeights.cluster_aspect_penalty` (default 100.0) and
+`Metrics.cluster_aspect_deviation_sum` introduce a per-container aspect
+penalty. `ScoringGeometryBuilder` enumerates non-root containers with
+≥2 children and exposes `aspect_qualifying_container_rects`; the
+scorer sums per-container `max(0, |aspect - target| - tolerance)` and
+folds the result into `canvas_fit`:
+
+```
+canvas_fit =
+    weights.aspect_penalty × canvas_aspect_deviation
+  + weights.canvas_growth × canvas_growth_over_budget
+  + weights.cluster_aspect_penalty × cluster_aspect_deviation_sum
+```
+
+The `ObjectiveVector` 4-axis contract from sub-project 2 is preserved:
+the new term is added to existing `canvas_fit`, NOT a new axis. Math
+identity `objectives.total() == score` continues to hold (verified by
+`test_score_equals_objectives_total_with_cluster_aspect`).
+
+### Calibration
+
+`WeightSearchSpace` extends to 8 axes with `cluster_aspect_penalty`
+bounds `(10.0, 1000.0)`. All three optimizers (`Random`, `Grid`,
+`Bayesian`) sample the new axis automatically; their per-axis tuples
+gain one entry. Grid's full-factorial size becomes `levels^8` (default
+3 levels = 6561 evaluations). `default_space.yaml` and `baseline.json`
+are extended.
+
+### Future deferreds
+
+- Per-density tuning for non-A* routers (lane_track grid step,
+  gap_fill spacing) — unjustified until calibration shows real drift.
+- Lane_track in hybrid routing — requires lane allocator rewrite.
+- 5th `ObjectiveVector` axis for cluster aspect — the rolled-into-
+  canvas_fit approach preserves the sub-project 2 contract; promoting
+  to a 5th axis would require revisiting `dominates`, `pareto_front`,
+  the CLI explain block, and every consumer of the 4-axis shape.
+- Multi-bucket hybrid classifier (host-cloud, mid-range trunks) —
+  the v1 two-bucket split is deliberate; extend if calibration data
+  shows clear per-class wins.
+- Density-seeded initialisation of `astar_cell_size_ratio` in the
+  search loop's first iteration — the helper is in place; the search
+  integration is left for a follow-up.
