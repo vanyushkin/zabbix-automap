@@ -603,6 +603,41 @@ def doctor_cmd(
     typer.echo(output)
 
 
+@app.command("sensitivity")
+def sensitivity_cmd(
+    fixture: Annotated[Path, typer.Argument(help="Fixture YAML path")],
+    perturbation_pct: Annotated[
+        float,
+        typer.Option(
+            "--perturbation-pct",
+            help="Perturb each weight by ±this fraction (0 < value ≤ 1)",
+        ),
+    ] = 0.5,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Machine-readable JSON output")
+    ] = False,
+) -> None:
+    """Auto-perturb each calibrated weight ±perturbation_pct; report Δ winner_score per map."""
+    from zabbix_automap.observability.sensitivity import (
+        format_sensitivity_json,
+        format_sensitivity_text,
+        run_sensitivity_sweep,
+    )
+
+    if not fixture.exists():
+        typer.echo(f"Fixture not found: {fixture}", err=True)
+        raise typer.Exit(code=1)
+
+    try:
+        report = run_sensitivity_sweep(fixture, perturbation_pct=perturbation_pct)
+    except ValueError as exc:
+        typer.echo(f"sensitivity error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    output = format_sensitivity_json(report) if json_output else format_sensitivity_text(report)
+    typer.echo(output)
+
+
 @app.command("calibrate")
 def calibrate_cmd(
     strategy: Annotated[
