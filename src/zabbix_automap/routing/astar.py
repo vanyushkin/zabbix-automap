@@ -65,7 +65,13 @@ class AStarRoutingStrategy:
         layout: LayoutResult,
         links: Sequence[TopologyLink],
     ) -> LayoutResult:
-        """Route only ``links``; leave other links in ``layout.tree.links`` untouched."""
+        """Route only ``links``; leave other links in ``layout.tree.links`` untouched.
+
+        Note: ``compute_routing_hash`` keys on the full ``layout``, not on
+        ``links``, so cache hits across whole-route and subset-route invocations
+        of the same layout will reuse the same polyline dict. Callers that
+        require strict per-subset semantics must pass ``use_cache=False``.
+        """
         if not links:
             return layout
 
