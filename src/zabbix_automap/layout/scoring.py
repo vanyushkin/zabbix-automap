@@ -36,6 +36,32 @@ _LEAF_TYPES: frozenset[NodeType] = frozenset(
 GrowthReference = Literal["target", "iteration_baseline"]
 
 
+@dataclass(frozen=True, slots=True)
+class _AxisInputs:
+    """Raw metric values extracted from ScoringGeometry/tree for one scoring call.
+
+    Separates measurement (what the geometry looks like) from weighted scoring
+    (how much each measurement costs). Returned by ``GeometryScorer._compute_axis_inputs``
+    and consumed by ``GeometryScorer.score``.
+    """
+
+    crossings: int
+    host_ov: int
+    link_ov: int
+    edge_ov: int
+    container_lbl_ov: int
+    container_borders: int
+    icon_lbl_ov: int
+    parent_fill_dev: float
+    child_overflow_area: float
+    host_outside_count: int
+    ratio: float
+    deviation: float
+    cluster_aspect_dev_sum: float
+    growth: float
+    scale_below_floor: float
+
+
 @dataclass
 class GeometryScorer:
     """Scores a ``ScoringGeometry`` against ``ScoreWeights`` (lower is better)."""
@@ -78,6 +104,74 @@ class GeometryScorer:
         candidates (``score == math.inf``), ``objectives.canvas_fit ==
         math.inf`` so the identity holds.
         """
+        inp = self._compute_axis_inputs(sg, baseline, tree)
+
+        link_clarity = (
+            self.weights.crossings * inp.crossings + self.weights.edge_overlap * inp.edge_ov
+        )
+        label_clarity = (
+            self.weights.host_label_overlap * inp.host_ov
+            + self.weights.link_label_overlap * inp.link_ov
+            + self.weights.container_label_overlap * inp.container_lbl_ov
+            + self.weights.icon_label_overlap * inp.icon_lbl_ov
+        )
+        container_respect = (
+            self.weights.container_border_cross * inp.container_borders
+            + self.weights.child_overflow_penalty * inp.child_overflow_area
+            + self.weights.host_outside_container_penalty * inp.host_outside_count
+        )
+
+        over_cap = (inp.growth - 1.0) > self.weights.canvas_hard_cap
+        if over_cap:
+            canvas_fit: float = math.inf
+        else:
+            growth_over_budget = max(0.0, inp.growth - 1.0 - self.weights.canvas_growth_budget)
+            canvas_fit = (
+                self.weights.aspect_penalty * inp.deviation
+                + self.weights.canvas_growth * growth_over_budget
+                + self.weights.cluster_aspect_penalty * inp.cluster_aspect_dev_sum
+                + self.weights.parent_fill_penalty * inp.parent_fill_dev  # C2
+                + self.weights.scale_floor_penalty * inp.scale_below_floor  # G5
+            )
+
+        total = link_clarity + label_clarity + container_respect + canvas_fit
+        metrics = Metrics(
+            crossings=inp.crossings,
+            host_label_overlap_px=inp.host_ov,
+            link_label_overlap_px=inp.link_ov,
+            canvas_aspect=inp.ratio,
+            aspect_deviation=inp.deviation,
+            canvas_growth_ratio=inp.growth,
+            edge_overlap_px=inp.edge_ov,
+            container_label_overlap_px=inp.container_lbl_ov,
+            container_border_crossings=inp.container_borders,
+            over_hard_cap=over_cap,
+            cluster_aspect_deviation_sum=inp.cluster_aspect_dev_sum,
+            icon_label_overlap_px=inp.icon_lbl_ov,
+            parent_fill_deviation_sum=inp.parent_fill_dev,
+            child_overflow_parent_area=inp.child_overflow_area,
+            host_outside_container_count=inp.host_outside_count,
+            scale_below_floor=inp.scale_below_floor,
+        )
+        objectives = ObjectiveVector(
+            link_clarity=link_clarity,
+            label_clarity=label_clarity,
+            container_respect=container_respect,
+            canvas_fit=canvas_fit,
+        )
+        return total, metrics, objectives
+
+    def _compute_axis_inputs(
+        self,
+        sg: ScoringGeometry,
+        baseline: ScoringGeometry | None,
+        tree: TopologyTree | None,
+    ) -> _AxisInputs:
+        """Extract all raw metric values from sg/baseline/tree into an _AxisInputs bundle.
+
+        Separates measurement from weighted scoring so score() stays concise and
+        _AxisInputs is independently testable.
+        """
         crossings = _count_crossings(sg.polylines)
         host_ov, link_ov = _label_overlap_split(sg.label_rects, sg.polylines)
         edge_ov = _edge_overlap(
@@ -116,84 +210,26 @@ class GeometryScorer:
             reference_area = max(1, self.canvas.width * self.canvas.height)
 
         growth = sg.area / reference_area
-        link_clarity = self.weights.crossings * crossings + self.weights.edge_overlap * edge_ov
-        label_clarity = (
-            self.weights.host_label_overlap * host_ov
-            + self.weights.link_label_overlap * link_ov
-            + self.weights.container_label_overlap * container_lbl_ov
-            + self.weights.icon_label_overlap * icon_lbl_ov
-        )
-        container_respect = (
-            self.weights.container_border_cross * container_borders
-            + self.weights.child_overflow_penalty * child_overflow_area
-            + self.weights.host_outside_container_penalty * host_outside_count
-        )
-
         # G5: penalise layouts where scale < 0.5 (icons overlap their padding — unreadable).
         scale_below_floor = max(0.0, 0.5 - sg.layout_scale)
 
-        over_cap = (growth - 1.0) > self.weights.canvas_hard_cap
-        if over_cap:
-            metrics = Metrics(
-                crossings=crossings,
-                host_label_overlap_px=host_ov,
-                link_label_overlap_px=link_ov,
-                canvas_aspect=ratio,
-                aspect_deviation=deviation,
-                canvas_growth_ratio=growth,
-                edge_overlap_px=edge_ov,
-                container_label_overlap_px=container_lbl_ov,
-                container_border_crossings=container_borders,
-                over_hard_cap=True,
-                cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
-                icon_label_overlap_px=icon_lbl_ov,
-                parent_fill_deviation_sum=parent_fill_dev,
-                child_overflow_parent_area=child_overflow_area,
-                host_outside_container_count=host_outside_count,
-                scale_below_floor=scale_below_floor,
-            )
-            objectives = ObjectiveVector(
-                link_clarity=link_clarity,
-                label_clarity=label_clarity,
-                container_respect=container_respect,
-                canvas_fit=math.inf,
-            )
-            return math.inf, metrics, objectives
-
-        growth_over_budget = max(0.0, growth - 1.0 - self.weights.canvas_growth_budget)
-        canvas_fit = (
-            self.weights.aspect_penalty * deviation
-            + self.weights.canvas_growth * growth_over_budget
-            + self.weights.cluster_aspect_penalty * cluster_aspect_dev_sum
-            + self.weights.parent_fill_penalty * parent_fill_dev  # C2
-            + self.weights.scale_floor_penalty * scale_below_floor  # G5
-        )
-        score = link_clarity + label_clarity + container_respect + canvas_fit
-        metrics = Metrics(
+        return _AxisInputs(
             crossings=crossings,
-            host_label_overlap_px=host_ov,
-            link_label_overlap_px=link_ov,
-            canvas_aspect=ratio,
-            aspect_deviation=deviation,
-            canvas_growth_ratio=growth,
-            edge_overlap_px=edge_ov,
-            container_label_overlap_px=container_lbl_ov,
-            container_border_crossings=container_borders,
-            over_hard_cap=False,
-            cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
-            icon_label_overlap_px=icon_lbl_ov,
-            parent_fill_deviation_sum=parent_fill_dev,
-            child_overflow_parent_area=child_overflow_area,
-            host_outside_container_count=host_outside_count,
+            host_ov=host_ov,
+            link_ov=link_ov,
+            edge_ov=edge_ov,
+            container_lbl_ov=container_lbl_ov,
+            container_borders=container_borders,
+            icon_lbl_ov=icon_lbl_ov,
+            parent_fill_dev=parent_fill_dev,
+            child_overflow_area=child_overflow_area,
+            host_outside_count=host_outside_count,
+            ratio=ratio,
+            deviation=deviation,
+            cluster_aspect_dev_sum=cluster_aspect_dev_sum,
+            growth=growth,
             scale_below_floor=scale_below_floor,
         )
-        objectives = ObjectiveVector(
-            link_clarity=link_clarity,
-            label_clarity=label_clarity,
-            container_respect=container_respect,
-            canvas_fit=canvas_fit,
-        )
-        return score, metrics, objectives
 
 
 # ── helpers ────────────────────────────────────────────────────────────
