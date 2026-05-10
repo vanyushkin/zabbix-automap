@@ -45,10 +45,18 @@ class SourceConfig(BaseModel):
     their own connection schemas without polluting the top-level surface.
     The ``type`` field selects the registry key in ``SOURCES``; the matching
     sub-block (e.g. ``zabbix:`` for ``type: zabbix``) MUST be present.
+
+    ``host_filter_tag``: when set, only hosts that carry at least one tag
+    whose name starts with this prefix are returned by the source. The
+    default ``None`` preserves the prior behaviour (no filtering). Use
+    ``"automap."`` on test stacks to exclude the bundled Zabbix upstream
+    host; use any site-specific prefix (e.g. ``"department."``) in
+    production to scope automap to managed hosts only.
     """
 
     type: str = "zabbix"  # registry key in SOURCES
     zabbix: ZabbixSourceConfig | None = None
+    host_filter_tag: str | None = None
 
     @model_validator(mode="after")
     def _require_backend_block(self) -> SourceConfig:

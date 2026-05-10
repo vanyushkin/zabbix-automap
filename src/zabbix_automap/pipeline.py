@@ -238,7 +238,10 @@ class Pipeline:
                 f"got {self._config.source.type!r}. Pass source=... explicitly "
                 f"for non-Zabbix backends."
             )
-        return ZabbixMonitoringSource(zapi=self._zapi)
+        return ZabbixMonitoringSource(
+            zapi=self._zapi,
+            host_filter_tag=self._config.source.host_filter_tag,
+        )
 
     def _build_renderer(self) -> MapRenderer:
         if self._explicit_renderer is not None:

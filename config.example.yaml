@@ -10,6 +10,13 @@ source:
     api_token: "your-token-here"
     # user: "Admin"
     # password: "zabbix"
+  # host_filter_tag: "automap."
+  # When set, only hosts carrying at least one tag whose name starts with
+  # this prefix are included in map generation.  The bundled Zabbix
+  # self-monitoring host ("Zabbix server 127.0.0.1") carries no such tags
+  # and is silently dropped.  Default: null (no filtering — all enabled
+  # hosts are returned).  Use "automap." for test stacks; use your own
+  # site prefix (e.g. "department.", "project.") in production.
 
 # Map renderer backend selection + behavior.
 # `type` selects the registered MapRenderer (default: zabbix_sysmap).

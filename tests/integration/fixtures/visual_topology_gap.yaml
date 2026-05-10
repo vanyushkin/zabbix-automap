@@ -15,6 +15,7 @@ source:
     url: "http://localhost:8081"
     user: "Admin"
     password: "zabbix"
+  host_filter_tag: "automap."
 
 renderer:
   type: zabbix_sysmap

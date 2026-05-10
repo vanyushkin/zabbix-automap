@@ -12,6 +12,20 @@ from zabbix_automap.contracts import HostInterface, HostItem, RawHostFacts
 from zabbix_automap.sources.base import HostQuery, SourceHealth
 
 
+def _filter_hosts_by_tag_prefix(
+    hosts: list[RawHostFacts], prefix: str | None
+) -> list[RawHostFacts]:
+    """Return only hosts that carry at least one tag whose name starts with *prefix*.
+
+    When *prefix* is ``None`` the list is returned unchanged (opt-in, no
+    default filtering).  Tag names are compared against the prefix using
+    ``str.startswith`` — the tag value is not considered.
+    """
+    if prefix is None:
+        return hosts
+    return [h for h in hosts if any(tag.startswith(prefix) for tag in h.tags)]
+
+
 class ZabbixMonitoringSource:
     """``MonitoringSource`` adapter for Zabbix.
 
@@ -21,8 +35,9 @@ class ZabbixMonitoringSource:
 
     name: str = "zabbix"
 
-    def __init__(self, zapi: ZabbixAPI) -> None:
+    def __init__(self, zapi: ZabbixAPI, *, host_filter_tag: str | None = None) -> None:
         self._zapi = zapi
+        self._host_filter_tag = host_filter_tag
 
     def fetch_hosts(self, query: HostQuery) -> list[RawHostFacts]:
         """Fetch hosts matching ``query`` via ``host.get``; merges template-inherited macros."""
@@ -75,13 +90,14 @@ class ZabbixMonitoringSource:
             all_template_ids.update(tids)
         template_macros = self._fetch_template_macros(sorted(all_template_ids))
 
-        return [
+        facts = [
             self._to_facts(
                 h,
                 self._merge_template_macros(host_template_ids, template_macros, str(h["hostid"])),
             )
             for h in raw_hosts
         ]
+        return _filter_hosts_by_tag_prefix(facts, self._host_filter_tag)
 
     def _fetch_template_macros(self, template_ids: list[str]) -> dict[str, dict[str, str]]:
         """Return ``{template_id: {macro: value}}`` for every requested template.

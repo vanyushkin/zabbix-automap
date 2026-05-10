@@ -207,7 +207,7 @@ in `src/zabbix_automap/config/`.
 
 | Section | Schema | Purpose |
 |---|---|---|
-| `source` | `SourceConfig` | Monitoring backend selection + connection. `type: zabbix` selects `ZabbixMonitoringSource` from the `SOURCES` registry. Token-first auth (`api_token` overrides `user`/`password`). |
+| `source` | `SourceConfig` | Monitoring backend selection + connection. `type: zabbix` selects `ZabbixMonitoringSource` from the `SOURCES` registry. Token-first auth (`api_token` overrides `user`/`password`). Optional `host_filter_tag` (e.g. `"automap."`) filters out hosts without a matching tag prefix — use this to suppress the bundled Zabbix upstream host on test stacks, or any unmanaged hosts in production. |
 | `renderer` | `RendererConfig` | Map renderer backend (`type: zabbix_sysmap`) plus `automap_name_prefix` and `automap_description_marker` (the marker that makes cleanup safe). |
 | `enrichment` | `EnrichmentConfig` | Per-field resolver chains. Each resolver tries its `sources` in order until one returns a value (`multi: true` collects all values). Source types: `inventory_field`, `tag_namespace`, `macro`, `host_group`, `subnet_rule`, `hostname_pattern`, `yaml_override`, `default`. |
 | `topology` | `RulesConfig` | Ordered list of topology rules to run. Engine sorts by registered `rule.priority`, so list order is informational. `enabled: false` skips a rule without removing it. |
