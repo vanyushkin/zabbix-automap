@@ -82,12 +82,15 @@ def _dump_svg_if_requested(page: Page, fixture_name: str, scope: str) -> None:
         out_path.write_text(svg_content, encoding="utf-8")
 
 
-# All four strategy-scenario fixtures the visual suite parametrizes over.
+# All strategy-scenario fixtures the visual suite parametrizes over.
 # Each fixture maps 1:1 to a routing strategy so per-strategy quality
 # regressions can be attributed unambiguously. Indirect parametrize routes
 # the value through ``fixture_name`` in conftest, which in turn drives
-# ``app_config`` and ``generated_maps``.
+# ``app_config`` and ``generated_maps``. The default fixture is the
+# production-default reference: pure defaults with no per-scope overrides,
+# all three output scopes enabled.
 _ALL_FIXTURES = [
+    pytest.param("visual_topology_default.yaml", id="default"),
     pytest.param("visual_topology.yaml", id="baseline"),
     pytest.param("visual_topology_lane.yaml", id="lane_track"),
     pytest.param("visual_topology_gap.yaml", id="gap_fill"),
