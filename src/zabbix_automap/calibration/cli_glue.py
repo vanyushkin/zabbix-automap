@@ -115,6 +115,7 @@ def _load_config_with_weights(yaml_path: Path, weights: ScoreWeights) -> AppConf
         "container_label_overlap": weights.container_label_overlap,
         "container_border_cross": weights.container_border_cross,
         "cluster_aspect_penalty": weights.cluster_aspect_penalty,
+        "icon_label_overlap": weights.icon_label_overlap,
     }
     return AppConfig.model_validate(raw)
 
@@ -151,6 +152,7 @@ def _yardstick_score_and_objectives(
         label_clarity = (
             weights.label_overlap * metrics.label_overlap_px
             + weights.container_label_overlap * metrics.container_label_overlap_px
+            + weights.icon_label_overlap * metrics.icon_label_overlap_px
         )
         container_respect = weights.container_border_cross * metrics.container_border_crossings
         return math.inf, ObjectiveVector(
@@ -166,6 +168,7 @@ def _yardstick_score_and_objectives(
     label_clarity = (
         weights.label_overlap * metrics.label_overlap_px
         + weights.container_label_overlap * metrics.container_label_overlap_px
+        + weights.icon_label_overlap * metrics.icon_label_overlap_px
     )
     container_respect = weights.container_border_cross * metrics.container_border_crossings
     canvas_fit = (

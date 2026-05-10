@@ -62,6 +62,7 @@ class WeightsConfig(BaseModel):
     container_label_overlap: float = 4.0
     container_border_cross: float = 600.0
     cluster_aspect_penalty: float = 100.0  # NEW: T6
+    icon_label_overlap: float = 5.0  # B2: per-pixel² cost of icon × label rect overlap
 
 
 class LayoutSearchConfig(BaseModel):

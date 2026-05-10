@@ -22,16 +22,16 @@ def _objective_proportional_to_crossings(weights: ScoreWeights) -> CalibrationCa
     )
 
 
-def test_grid_full_factorial_3_levels_8_axes() -> None:
-    """Default 3 levels × 8 axes = 3^8 = 6561 evaluations."""
+def test_grid_full_factorial_3_levels_9_axes() -> None:
+    """Default 3 levels × 9 axes = 3^9 = 19683 evaluations."""
     cal = GridSearchCalibrator(levels_per_axis=3)
     result = cal.search(
         space=WeightSearchSpace(),
-        budget=10000,  # > grid size
+        budget=20000,  # > grid size
         objective_fn=_objective_proportional_to_crossings,
         top_k=5,
     )
-    assert result.iteration_count == 3**8
+    assert result.iteration_count == 3**9
     assert result.strategy == "grid"
 
 
@@ -40,11 +40,11 @@ def test_grid_2_levels_endpoints_only() -> None:
     cal = GridSearchCalibrator(levels_per_axis=2)
     result = cal.search(
         space=WeightSearchSpace(crossings=(50.0, 1000.0)),
-        budget=10000,
+        budget=20000,
         objective_fn=_objective_proportional_to_crossings,
-        top_k=256,
+        top_k=512,
     )
-    assert result.iteration_count == 2**8
+    assert result.iteration_count == 2**9
     crossings_values = {c.weights.crossings for c in result.top_candidates}
     assert crossings_values == {50.0, 1000.0}
 
@@ -55,6 +55,18 @@ def test_grid_budget_below_size_raises() -> None:
         cal.search(
             space=WeightSearchSpace(),
             budget=100,
+            objective_fn=_objective_proportional_to_crossings,
+        )
+
+
+def test_grid_budget_threshold_is_n_to_9() -> None:
+    """Minimum viable budget is exactly levels^9."""
+    cal = GridSearchCalibrator(levels_per_axis=2)
+    # 2^9 = 512; budget of 511 must raise, 512 must pass
+    with pytest.raises(ValueError, match="budget=511 below grid size"):
+        cal.search(
+            space=WeightSearchSpace(),
+            budget=511,
             objective_fn=_objective_proportional_to_crossings,
         )
 

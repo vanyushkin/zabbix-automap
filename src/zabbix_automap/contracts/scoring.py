@@ -116,6 +116,11 @@ class ScoreWeights:
     # borders only, which is the visual noise the user wants to reduce.
     container_border_cross: float = 600.0
     cluster_aspect_penalty: float = 100.0  # NEW: per-container aspect deviation penalty (T6)
+    # Per-pixel² cost of an icon (host/cloud/gateway) overlapping a label rect
+    # (host_label or link_label). Captures the failure mode where a cloud
+    # icon sits on top of a neighbour's trigger-row label, which the
+    # label×polyline test misses entirely.
+    icon_label_overlap: float = 5.0
 
 
 @dataclass(frozen=True)
@@ -145,3 +150,4 @@ class Metrics:
     container_border_crossings: int = 0
     over_hard_cap: bool = False
     cluster_aspect_deviation_sum: float = 0.0  # NEW: sum of per-container aspect deviations (T6)
+    icon_label_overlap_px: int = 0

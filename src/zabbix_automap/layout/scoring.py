@@ -74,6 +74,9 @@ class GeometryScorer:
         # container, so the segment passes straight through visually
         # without legitimate purpose.
         container_borders = _container_border_crossings(sg.polylines, sg.container_rects)
+        # B2: icon × label overlap — catches cloud/gateway icons sitting on
+        # top of neighbour host-label areas (missed by label×polyline test).
+        icon_lbl_ov = _icon_label_overlap(sg.icon_rects, sg.label_rects)
         target = self.canvas.aspect_ratio
         ratio = sg.aspect
         deviation = max(0.0, abs(ratio - target) - self.canvas.aspect_tolerance)
@@ -93,6 +96,7 @@ class GeometryScorer:
         label_clarity = (
             self.weights.label_overlap * overlap
             + self.weights.container_label_overlap * container_lbl_ov
+            + self.weights.icon_label_overlap * icon_lbl_ov
         )
         container_respect = self.weights.container_border_cross * container_borders
 
@@ -109,6 +113,7 @@ class GeometryScorer:
                 container_border_crossings=container_borders,
                 over_hard_cap=True,
                 cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
+                icon_label_overlap_px=icon_lbl_ov,
             )
             objectives = ObjectiveVector(
                 link_clarity=link_clarity,
@@ -136,6 +141,7 @@ class GeometryScorer:
             container_border_crossings=container_borders,
             over_hard_cap=False,
             cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
+            icon_label_overlap_px=icon_lbl_ov,
         )
         objectives = ObjectiveVector(
             link_clarity=link_clarity,
@@ -286,6 +292,20 @@ def _label_overlap(
             for s, t in zip(poly, poly[1:], strict=False):
                 if _segment_intersects_rect(s, t, label.rect):
                     total += _segment_in_rect_pixels(s, t, label.rect)
+    return total
+
+
+def _icon_label_overlap(
+    icons: tuple[Geometry, ...],
+    labels: tuple[LabelBox, ...],
+) -> int:
+    """Sum of pixel² overlap between icon rects and non-container label rects."""
+    total = 0
+    for icon in icons:
+        for label in labels:
+            if label.kind == "container_label":
+                continue
+            total += _rect_overlap(icon, label.rect)
     return total
 
 

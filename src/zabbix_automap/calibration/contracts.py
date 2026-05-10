@@ -27,12 +27,13 @@ _AXIS_NAMES: tuple[str, ...] = (
     "container_label_overlap",
     "container_border_cross",
     "cluster_aspect_penalty",
+    "icon_label_overlap",  # B2: icon × label overlap (closes cloud-on-label blind spot)
 )
 
 
 @dataclass(frozen=True)
 class WeightSearchSpace:
-    """Per-weight (min, max) bounds for the 8 tunable ScoreWeights fields.
+    """Per-weight (min, max) bounds for the 9 tunable ScoreWeights fields.
 
     Constants (canvas_growth_budget, canvas_hard_cap, edge_overlap_angle_tol_deg,
     edge_overlap_dist_tol_px) are not tuned by calibration — they're
@@ -47,6 +48,7 @@ class WeightSearchSpace:
     container_label_overlap: tuple[float, float] = (1.0, 16.0)
     container_border_cross: tuple[float, float] = (100.0, 2000.0)
     cluster_aspect_penalty: tuple[float, float] = (10.0, 1000.0)
+    icon_label_overlap: tuple[float, float] = (1.0, 20.0)  # B2
 
     def __post_init__(self) -> None:
         for name in _AXIS_NAMES:
@@ -60,7 +62,7 @@ class WeightSearchSpace:
 
     @classmethod
     def axis_names(cls) -> tuple[str, ...]:
-        """Names of the 8 tuned axes, in canonical order."""
+        """Names of the 9 tuned axes, in canonical order."""
         return _AXIS_NAMES
 
 
