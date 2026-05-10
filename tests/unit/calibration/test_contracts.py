@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import FrozenInstanceError
+from pathlib import Path
 
 import pytest
 
@@ -12,6 +13,8 @@ from zabbix_automap.calibration.contracts import (
     FixtureRunSummary,
     ValidationReport,
     WeightSearchSpace,
+    load_default_space,
+    load_search_space_from_yaml,
 )
 from zabbix_automap.contracts import ObjectiveVector
 from zabbix_automap.contracts.scoring import ScoreWeights
@@ -93,3 +96,48 @@ def test_validation_report_passed_field() -> None:
     )
     assert report.passed is True
     assert report.drift_ratio == pytest.approx(0.2)
+
+
+def test_load_search_space_from_yaml(tmp_path: Path) -> None:
+    yaml = tmp_path / "space.yaml"
+    yaml.write_text(
+        "crossings: [10.0, 20.0]\n"
+        "label_overlap: [0.5, 4.0]\n"
+        "aspect_penalty: [1000.0, 10000.0]\n"
+        "canvas_growth: [1000.0, 10000.0]\n"
+        "edge_overlap: [10.0, 200.0]\n"
+        "container_label_overlap: [1.0, 16.0]\n"
+        "container_border_cross: [100.0, 2000.0]\n",
+        encoding="utf-8",
+    )
+    space = load_search_space_from_yaml(yaml)
+    assert space.crossings == (10.0, 20.0)
+
+
+def test_load_search_space_missing_axis_raises(tmp_path: Path) -> None:
+    yaml = tmp_path / "incomplete.yaml"
+    yaml.write_text("crossings: [10.0, 20.0]\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="missing axis"):
+        load_search_space_from_yaml(yaml)
+
+
+def test_load_search_space_bad_bounds_shape_raises(tmp_path: Path) -> None:
+    yaml = tmp_path / "malformed.yaml"
+    yaml.write_text(
+        "crossings: 50.0\n"  # not a list
+        "label_overlap: [0.5, 4.0]\n"
+        "aspect_penalty: [1000.0, 10000.0]\n"
+        "canvas_growth: [1000.0, 10000.0]\n"
+        "edge_overlap: [10.0, 200.0]\n"
+        "container_label_overlap: [1.0, 16.0]\n"
+        "container_border_cross: [100.0, 2000.0]\n",
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="2-element list"):
+        load_search_space_from_yaml(yaml)
+
+
+def test_load_default_space() -> None:
+    space = load_default_space()
+    # Must match the dataclass defaults.
+    assert space == WeightSearchSpace()

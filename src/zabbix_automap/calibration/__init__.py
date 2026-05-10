@@ -14,6 +14,8 @@ from zabbix_automap.calibration.contracts import (
     FixtureRunSummary,
     ValidationReport,
     WeightSearchSpace,
+    load_default_space,
+    load_search_space_from_yaml,
 )
 
 __all__ = [
@@ -22,4 +24,6 @@ __all__ = [
     "FixtureRunSummary",
     "ValidationReport",
     "WeightSearchSpace",
+    "load_default_space",
+    "load_search_space_from_yaml",
 ]

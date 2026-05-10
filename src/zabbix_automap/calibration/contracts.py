@@ -11,6 +11,9 @@ optional ValidationReport entries from the Playwright harness.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pathlib import Path
+
+import yaml
 
 from zabbix_automap.contracts import ObjectiveVector
 from zabbix_automap.contracts.scoring import ScoreWeights
@@ -103,3 +106,28 @@ class CalibrationResult:
     duration_seconds: float
     space: WeightSearchSpace
     validation_reports: tuple[ValidationReport, ...]
+
+
+def load_search_space_from_yaml(path: Path) -> WeightSearchSpace:
+    """Load a WeightSearchSpace from a YAML file.
+
+    Each axis must appear; values must be a 2-element [min, max] list.
+    Raises ValueError on malformed input.
+    """
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected mapping at top level")
+    kwargs: dict[str, tuple[float, float]] = {}
+    for axis in _AXIS_NAMES:
+        if axis not in data:
+            raise ValueError(f"{path}: missing axis {axis!r}")
+        bounds = data[axis]
+        if not (isinstance(bounds, list) and len(bounds) == 2):
+            raise ValueError(f"{path}: axis {axis!r} must be a 2-element list")
+        kwargs[axis] = (float(bounds[0]), float(bounds[1]))
+    return WeightSearchSpace(**kwargs)
+
+
+def load_default_space() -> WeightSearchSpace:
+    """Load the package-shipped ``default_space.yaml``."""
+    return load_search_space_from_yaml(Path(__file__).parent / "default_space.yaml")
