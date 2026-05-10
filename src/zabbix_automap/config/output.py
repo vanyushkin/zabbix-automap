@@ -52,7 +52,7 @@ class WeightsConfig(BaseModel):
 
     crossings: float = 200.0
     host_label_overlap: float = 1.0  # WAS: label_overlap
-    link_label_overlap: float = 5.0  # D2: NEW — link labels scored separately from host labels
+    link_label_overlap: float = 2.0  # D2: NEW — link labels scored separately from host labels
     aspect_penalty: float = 4000.0
     canvas_growth: float = 5000.0
     canvas_growth_budget: float = 0.30
