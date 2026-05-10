@@ -65,9 +65,9 @@ def _dump_svg_if_requested(page: Page, fixture_name: str, scope: str) -> None:
 
     Writes ``<fixture_stem>.<scope>.svg`` into the snapshot screenshots dir.
     The file is created only when the page contains an ``<svg>`` element;
-    silently skips otherwise. Used by the M9 calibration sweep harness in
-    ``tests/integration/calibration/run_sweep.py`` — no effect on regular
-    visual test runs (env var unset).
+    silently skips otherwise. Consumed by
+    ``tests/integration/calibration/test_validation_harness.py`` — no effect
+    on regular visual test runs (env var unset).
     """
     if os.environ.get("AUTOMAP_DUMP_SVG") != "1":
         return
@@ -637,9 +637,9 @@ def test_unscoped_map(
 
     Mirrors :func:`test_admin_overview_map` for the unscoped scope so that
     fixtures with only ``output.unscoped_map=true`` (iterative / ultrawide /
-    multivariant) participate in the calibration sweep — without this test
-    they'd skip both parametrized scopes and ``run_sweep.py`` would never
-    see their SVGs.
+    multivariant) participate in calibration validation — without this test
+    they'd skip both parametrized scopes and the validation harness would
+    never see their SVGs.
     """
     if not app_config.output.unscoped_map:
         pytest.skip("fixture disables unscoped_map")
