@@ -21,4 +21,7 @@ def test_edge_router_protocol_still_runtime_checkable() -> None:
         def route(self, layout):  # type: ignore[no-untyped-def]
             return layout
 
+        def route_subset(self, layout, links):  # type: ignore[no-untyped-def]
+            return layout
+
     assert isinstance(_DummyRouter(), EdgeRouter)

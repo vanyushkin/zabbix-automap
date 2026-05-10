@@ -10,6 +10,7 @@ that bend along the row/col channels. One waypoint per link is marked
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
 
 from zabbix_automap.contracts import (
     LabelPlacement,
@@ -36,11 +37,21 @@ class LaneTrackStrategy:
     name: str = "lane_track"
 
     def route(self, layout: LayoutResult) -> LayoutResult:
-        """Replace each labeled link with two waypoints aligned to the nearest reserved row lane.
+        """Route every labeled link (delegates to ``route_subset``)."""
+        return self.route_subset(layout, layout.tree.links)
+
+    def route_subset(
+        self,
+        layout: LayoutResult,
+        links: Sequence[TopologyLink],
+    ) -> LayoutResult:
+        """Replace each labeled link in ``links`` with waypoints on the nearest reserved row lane.
 
         Unlabeled links pass through untouched. If no free label slot is found
         on the row lane between source and target, the link also passes through
-        with a warning — per the Protocol fallback contract.
+        with a warning — per the Protocol fallback contract. Links in
+        ``layout.tree.links`` outside ``links`` are left untouched. The
+        ``lane_strategy='reserved'`` precondition is checked unconditionally.
         """
         tree = layout.tree
         root_grid = tree.root.metadata.lane_grid
@@ -49,6 +60,9 @@ class LaneTrackStrategy:
                 "LaneTrackStrategy requires lane_strategy='reserved'; "
                 "got a layout with no populated lane_grid"
             )
+
+        if not links:
+            return layout
 
         nodes_by_id = {n.id: n for n in walk_nodes(tree.root)}
 
@@ -60,8 +74,9 @@ class LaneTrackStrategy:
         label_h = 56
         label_band = layout.icon_size * 2  # same heuristic used in _build_obstacle_bitmap
 
-        new_links: list[TopologyLink] = []
-        for link in tree.links:
+        subset_ids = {id(link) for link in links}
+        new_links: list[TopologyLink] = [link for link in tree.links if id(link) not in subset_ids]
+        for link in links:
             src = nodes_by_id.get(link.source_id)
             tgt = nodes_by_id.get(link.target_id)
             if src is None or tgt is None or src.geometry is None or tgt.geometry is None:

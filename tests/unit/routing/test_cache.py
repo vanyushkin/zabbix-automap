@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Sequence
 from pathlib import Path
 
 import pytest
@@ -91,6 +92,13 @@ def test_compute_hash_changes_when_strategy_changes() -> None:
         name: str = "other"
 
         def route(self, layout: LayoutResult) -> LayoutResult:
+            return layout
+
+        def route_subset(
+            self,
+            layout: LayoutResult,
+            links: Sequence[TopologyLink],
+        ) -> LayoutResult:
             return layout
 
     layout = _layout()
@@ -203,10 +211,24 @@ def test_cache_key_handles_non_dataclass_strategy() -> None:
         def route(self, layout: LayoutResult) -> LayoutResult:
             return layout
 
+        def route_subset(
+            self,
+            layout: LayoutResult,
+            links: Sequence[TopologyLink],
+        ) -> LayoutResult:
+            return layout
+
     class _PlainStrategyB:
         name = "plain_b"
 
         def route(self, layout: LayoutResult) -> LayoutResult:
+            return layout
+
+        def route_subset(
+            self,
+            layout: LayoutResult,
+            links: Sequence[TopologyLink],
+        ) -> LayoutResult:
             return layout
 
     layout = _layout()
