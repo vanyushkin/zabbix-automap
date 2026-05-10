@@ -15,7 +15,6 @@ Transformation applied:
   - Template name gets " - Synthetic" appended so it doesn't clash with the
     built-in original.
 """
-# pylint: disable=duplicate-code  # standalone script; login pattern mirrors main.py by design
 
 from __future__ import annotations
 

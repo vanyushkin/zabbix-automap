@@ -172,6 +172,14 @@ DEP002 = [
 [tool.coverage.run]
 source = ["src/zabbix_automap"]
 branch = true
+# observability/scripts/ holds operator-facing dev tooling (visual_diff,
+# scoring_correlation, regen_scoring_knobs_doc) — argparse entry points that
+# read fixtures, run sweeps, and print Markdown. They're invoked from
+# scripts/, not from the import graph the SDK ships, so they shouldn't drag
+# the SDK coverage gate down. The CLI plumbing is exercised manually; the
+# correlation maths inside scoring_correlation.py is covered indirectly by
+# observability/sensitivity tests.
+omit = ["src/zabbix_automap/observability/scripts/*"]
 
 [tool.coverage.report]
 fail_under = 90
