@@ -171,8 +171,8 @@ project-root-aware, and callable from any directory.
 | `scripts/demo [args]` | end-to-end demo on 8080 (uses demo stack); see `scripts/demo --help` |
 | `scripts/visual-diff` | SSIM regression diff: compare `latest/` screenshots vs `golden/`; `--update` rebaselines |
 | `scripts/regen-calibration-baseline` | Regenerate `tests/integration/calibration/baseline.json` after intentional weight changes; run when `test_baseline_drift.py` fails by design |
-| `scripts/regen-scoring-knobs-doc` | Regenerate `docs/scoring-knobs.md` from the `knob_registry`; run after adding/removing a `ScoreWeight` |
-| `scripts/scoring-correlation` | Run a metric-vs-weight correlation sweep on a fixture (M2 observability); outputs ranked Markdown |
+| `scripts/regen-scoring-knobs-doc` | Regenerate auto-managed sensitivity sections in `docs/scoring-knobs.md` from canonical fixture sweeps; updates `<!-- BEGIN/END AUTO-GENERATED -->` blocks |
+| `scripts/scoring-correlation` | Compute Pearson correlation matrix between calibration knobs across canonical fixtures (M2 observability); outputs analytical Markdown report |
 
 ### Demo vs tests stacks
 
