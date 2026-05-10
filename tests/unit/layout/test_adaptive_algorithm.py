@@ -555,27 +555,17 @@ def test_layout_children_inside_parent(root: HierarchyNode) -> None:
     _check(result.tree.root)
 
 
-@settings(max_examples=15, deadline=None)
-@given(_container_strategy(depth=3))
-def test_host_label_rects_inside_parent(root: HierarchyNode) -> None:
-    """Every host-label rect (icon-position + label band) must fit
-    inside its nearest-ancestor container's geometry.
+def _assert_host_labels_inside_parents(
+    result: LayoutResult,
+    caps: RendererCapabilities,
+) -> None:
+    """Assert that every host-label rect fits inside its nearest-ancestor container.
 
-    Uses a small padding (16 px) to ensure the 64 px label band exceeds
-    2*padding=32 — the regime where the bug is latent.  With the default
-    padding=56 the extra buffer happens to absorb the label band, masking
-    the root cause; with padding=16 the spillover is observable.
+    Shared helper for the label-spillover property tests so multiple padding
+    regimes can reuse the same assertion logic without duplication.
     """
     from zabbix_automap.layout.scoring_builder import ScoringGeometryBuilder
 
-    _renumber_ids(root)
-    caps = _caps()
-    result = AdaptiveLayoutAlgorithm(
-        host_size=24,
-        padding=16,
-        min_container_height=0,
-        canvas_strategy="fit_to_content",
-    ).compute(TopologyTree(root=root), caps)
     sg = ScoringGeometryBuilder(caps).build(result)
 
     # Map node_id -> geometry for every non-root container.
@@ -613,3 +603,51 @@ def test_host_label_rects_inside_parent(root: HierarchyNode) -> None:
             f"label_bottom={label.rect.y + label.rect.height} > "
             f"container_bottom={ancestor.y + ancestor.height}"
         )
+
+
+@settings(max_examples=15, deadline=None)
+@given(_container_strategy(depth=3))
+def test_host_label_rects_inside_parent(root: HierarchyNode) -> None:
+    """Every host-label rect (icon-position + label band) must fit
+    inside its nearest-ancestor container's geometry.
+
+    Uses a small padding (16 px) to ensure the 64 px label band exceeds
+    2*padding=32 — the regime where the bug originally manifested and is most
+    likely to regress.  With the default padding=56 the extra buffer happens
+    to absorb the label band, masking the root cause; with padding=16 the
+    spillover is directly observable.  This test is the primary regression
+    marker for the inner_h label-band fix.
+
+    See also: test_host_label_rects_inside_parent_default_padding which pins
+    the same invariant at the default padding to catch future regressions that
+    only manifest at the standard configuration.
+    """
+    _renumber_ids(root)
+    caps = _caps()
+    result = AdaptiveLayoutAlgorithm(
+        host_size=24,
+        padding=16,
+        min_container_height=0,
+        canvas_strategy="fit_to_content",
+    ).compute(TopologyTree(root=root), caps)
+    _assert_host_labels_inside_parents(result, caps)
+
+
+@settings(max_examples=15, deadline=None)
+@given(_container_strategy(depth=3))
+def test_host_label_rects_inside_parent_default_padding(root: HierarchyNode) -> None:
+    """Every host-label rect must fit inside its nearest-ancestor container
+    even at the default padding=56.
+
+    At default padding, 2*padding=112 > 64 px label band, so the bug was
+    historically masked — the fix is still required for correctness and a
+    future regression could silently break the invariant without this test.
+    This companion test to test_host_label_rects_inside_parent ensures the
+    invariant is permanently pinned across the full standard configuration.
+    """
+    _renumber_ids(root)
+    caps = _caps()
+    result = AdaptiveLayoutAlgorithm(
+        canvas_strategy="fit_to_content",
+    ).compute(TopologyTree(root=root), caps)
+    _assert_host_labels_inside_parents(result, caps)
