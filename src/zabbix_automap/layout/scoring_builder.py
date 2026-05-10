@@ -32,13 +32,15 @@ def _label_band_for(node_type: NodeType, caps: RendererCapabilities) -> int:
     """F-22: pick the dead-zone height per leaf type.
 
     HOST is the densest (4-line label band) so it gets the full
-    ``label_below_icon_px``. Gateways carry name + IP (2 lines) so 40 px
-    is enough. Cloud-style icons (INTERNET, LOCALNET) and reference
-    nodes carry a single-line label so 24 px clears the text without
-    inflating the surrounding cell.
+    ``label_below_icon_px`` plus space for any firing trigger rows.
+    Each trigger row is ``font_char_px * 2`` tall. Gateways carry
+    name + IP (2 lines) so 40 px is enough. Cloud-style icons
+    (INTERNET, LOCALNET) and reference nodes carry a single-line label
+    so 24 px clears the text without inflating the surrounding cell.
     """
+    line_h = caps.font_char_px * 2
     if node_type == NodeType.HOST:
-        return caps.label_below_icon_px
+        return caps.label_below_icon_px + caps.max_visible_trigger_rows * line_h
     if node_type == NodeType.GATEWAY:
         return caps.label_below_gateway_px
     if node_type in (NodeType.INTERNET, NodeType.LOCALNET):

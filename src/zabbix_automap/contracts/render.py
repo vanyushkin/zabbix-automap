@@ -129,6 +129,11 @@ class RendererCapabilities:
     # grow but scale compresses them at render time, net-zero) and needs a
     # different fix path — see F-15 candidate followup.
     label_horizontal_margin_px: int = 8
+    # Number of trigger lines that can fire on a host's label simultaneously.
+    # Each fired trigger adds a line to the rendered label height. Default 1
+    # (single firing trigger) reserves 12 px above the base 64 px host band.
+    # Tune up when hosts in the deployment routinely show multiple triggers.
+    max_visible_trigger_rows: int = 1
 
 
 @dataclass(frozen=True)
