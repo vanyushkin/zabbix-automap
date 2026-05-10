@@ -790,6 +790,149 @@ def test_overflow_both_fire_independently() -> None:
     assert "host_outside_container_penalty" in knobs_fired
 
 
+# ── scale_floor heuristic (G5) ────────────────────────────────────────────────
+
+
+def _map_with_scale_floor(scale_below_floor: float = 0.0) -> MapExplain:
+    """Build a MapExplain with a controlled scale_floor_penalty raw metric.
+
+    A crossings baseline (500 × 50 = 25 000) keeps link_clarity non-trivial
+    so the dominant-axis heuristic does not fire unexpectedly.
+    """
+    link_terms: tuple[TermContribution, ...] = (
+        _term("crossings", 500.0, 50.0),
+        _term("edge_overlap", 0.0, 156.0),
+    )
+    link_total = sum(t.contribution for t in link_terms)
+    label_terms: tuple[TermContribution, ...] = (
+        _term("host_label_overlap", 0.0, 0.5),
+        _term("link_label_overlap", 0.0, 20.0),
+        _term("icon_label_overlap", 0.0, 1.0),
+        _term("container_label_overlap", 0.0, 4.3),
+    )
+    container_terms: tuple[TermContribution, ...] = (_term("container_border_cross", 0.0, 294.0),)
+    canvas_terms: tuple[TermContribution, ...] = (
+        _term("aspect_penalty", 0.0, 220000.0),
+        _term("canvas_growth", 0.0, 1000.0),
+        _term("cluster_aspect_penalty", 0.0, 990.0),
+        _term("parent_fill_penalty", 0.0, 10.0),
+        _term("scale_floor_penalty", scale_below_floor, 2_000_000.0),
+    )
+    canvas_total = sum(t.contribution for t in canvas_terms)
+    total_score = link_total + canvas_total
+    if total_score == 0.0:
+        total_score = 1.0
+
+    def _pct(v: float) -> float:
+        return round(v / total_score * 100.0, 1)
+
+    axes = (
+        AxisBreakdown(
+            axis_name="link_clarity",
+            total=link_total,
+            pct_of_score=_pct(link_total),
+            terms=link_terms,
+        ),
+        AxisBreakdown(
+            axis_name="label_clarity",
+            total=0.0,
+            pct_of_score=0.0,
+            terms=label_terms,
+        ),
+        AxisBreakdown(
+            axis_name="container_respect",
+            total=0.0,
+            pct_of_score=0.0,
+            terms=container_terms,
+        ),
+        AxisBreakdown(
+            axis_name="canvas_fit",
+            total=canvas_total,
+            pct_of_score=_pct(canvas_total),
+            terms=canvas_terms,
+        ),
+    )
+    return MapExplain(
+        map_name="scale-floor-test",
+        canvas_width=1920,
+        canvas_height=1080,
+        canvas_aspect_target=1.78,
+        canvas_aspect_actual=1.78,
+        aspect_deviation=0.0,
+        winner_score=total_score,
+        score_axes=axes,
+        alt_candidates=(),
+        pareto_size=3,
+    )
+
+
+def test_scale_floor_fires_error_when_scale_below_half() -> None:
+    """scale=0.23 → scale_below_floor=0.27 → error diagnosis fires."""
+    m = _map_with_scale_floor(scale_below_floor=0.27)  # 0.5 - 0.23
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    floor_diag = [d for d in diagnoses if d.suggested_knob == "scale_floor_penalty"]
+    assert len(floor_diag) >= 1
+    error_diag = [d for d in floor_diag if d.severity == "error"]
+    assert len(error_diag) >= 1, "expected ERROR severity for scale < 0.5"
+    assert "0.23" in error_diag[0].summary
+    assert "below 0.5 floor" in error_diag[0].summary
+
+
+def test_scale_floor_silent_when_scale_at_or_above_half() -> None:
+    """scale_below_floor=0.0 → no scale_floor diagnosis."""
+    m = _map_with_scale_floor(scale_below_floor=0.0)
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    floor_diag = [d for d in diagnoses if d.suggested_knob == "scale_floor_penalty"]
+    assert not floor_diag
+
+
+def test_scale_floor_action_mentions_canvas_resize() -> None:
+    """Suggested action for scale_floor error must point to canvas resize, not knob bump."""
+    m = _map_with_scale_floor(scale_below_floor=0.1)  # scale ≈ 0.4
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    # Filter to ERROR severity scale_floor diagnoses from _diagnose_scale_floor
+    # (the dominant-axis heuristic may also fire a WARNING for the same knob, but
+    # its suggested_action is generic — we care about the _diagnose_scale_floor entry)
+    floor_error_diag = [
+        d for d in diagnoses if d.suggested_knob == "scale_floor_penalty" and d.severity == "error"
+    ]
+    assert floor_error_diag, "expected at least one ERROR scale_floor_penalty diagnosis"
+    action = floor_error_diag[0].suggested_action or ""
+    assert "canvas" in action.lower()
+    assert "Bumping the knob does NOT fix root cause" in action
+
+
+def test_scale_floor_no_canvas_fit_axis_returns_empty() -> None:
+    """When the canvas_fit axis is absent entirely, scale_floor is silent."""
+    link_terms: tuple[TermContribution, ...] = (_term("crossings", 100.0, 50.0),)
+    axes = (
+        AxisBreakdown(
+            axis_name="link_clarity",
+            total=5000.0,
+            pct_of_score=100.0,
+            terms=link_terms,
+        ),
+    )
+    m = MapExplain(
+        map_name="no-canvas-axis",
+        canvas_width=1920,
+        canvas_height=1080,
+        canvas_aspect_target=1.78,
+        canvas_aspect_actual=1.78,
+        aspect_deviation=0.0,
+        winner_score=5000.0,
+        score_axes=axes,
+        alt_candidates=(),
+        pareto_size=3,
+    )
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    assert not any(d.suggested_knob == "scale_floor_penalty" for d in diagnoses)
+
+
 def test_overflow_no_container_respect_axis_returns_empty() -> None:
     """When the container_respect axis is missing, overflow heuristic is silent."""
     # Build a MapExplain with no container_respect axis at all

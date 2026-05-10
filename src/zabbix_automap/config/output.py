@@ -67,6 +67,7 @@ class WeightsConfig(BaseModel):
     parent_fill_penalty: float = 10.0  # C2: lowered Phase E (removes tall-stack reward)
     child_overflow_penalty: float = 100.0  # G2: px² cost of child exceeding parent bounds
     host_outside_container_penalty: float = 50_000.0  # G2: per-host cost of outside-container
+    scale_floor_penalty: float = 2_000_000.0  # G5: catastrophic penalty when scale < 0.5
 
 
 class LayoutSearchConfig(BaseModel):

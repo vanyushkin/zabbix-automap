@@ -238,6 +238,33 @@ def _diagnose_pareto_health(m: MapExplain) -> list[Diagnosis]:
     return []
 
 
+def _diagnose_scale_floor(m: MapExplain) -> list[Diagnosis]:
+    """G5: layout scale below 0.5 means icons overlap their padding — unreadable."""
+    canvas_axis = next((a for a in m.score_axes if a.axis_name == "canvas_fit"), None)
+    if canvas_axis is None:
+        return []
+    floor_term = next((t for t in canvas_axis.terms if t.term_name == "scale_floor_penalty"), None)
+    if floor_term is None or floor_term.raw_metric <= 0:
+        return []
+    inferred_scale = 0.5 - floor_term.raw_metric
+    return [
+        Diagnosis(
+            severity="error",
+            map_name=m.map_name,
+            summary=(
+                f"layout scale ≈ {inferred_scale:.2f} (below 0.5 floor); "
+                f"icons overlap their padding — map is unreadable"
+            ),
+            suggested_knob="scale_floor_penalty",
+            suggested_action=(
+                "increase canvas dimensions OR set canvas_strategy='fit_to_content' "
+                "OR reduce topology scope (split into per-client maps). "
+                "Bumping the knob does NOT fix root cause."
+            ),
+        )
+    ]
+
+
 def _diagnose_overflow(m: MapExplain) -> list[Diagnosis]:
     """G2: element-position overflow heuristics — these should be 0 in healthy layouts.
 
@@ -317,6 +344,7 @@ def diagnose(explain: FixtureExplain) -> tuple[Diagnosis, ...]:
         diagnoses.extend(_diagnose_canvas_growth(m))
         diagnoses.extend(_diagnose_pareto_health(m))
         diagnoses.extend(_diagnose_overflow(m))
+        diagnoses.extend(_diagnose_scale_floor(m))
     return tuple(diagnoses)
 
 

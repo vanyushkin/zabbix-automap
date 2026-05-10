@@ -198,6 +198,37 @@ issue.
 When these fire, the correct action is to investigate geometry accounting in
 `adaptive.py`, not to adjust the knob value.
 
+## Doctor scale-floor heuristic (G5)
+
+`doctor` fires ERROR when the layout scale is below 0.5 (`scale_floor_penalty`).
+A scale below 0.5 means the 24 px icons (smallest supported size) are placed closer
+together than their padding allows — the map is visually unreadable even before any
+overlap with labels or links is considered.
+
+The error summary infers the approximate scale from `0.5 - raw_metric` and points
+directly at the root cause and the actionable fixes:
+
+```
+✗ [test-automap-test-client] layout scale ≈ 0.23 (below 0.5 floor);
+    icons overlap their padding — map is unreadable
+  → knob `scale_floor_penalty`: increase canvas dimensions OR set
+    canvas_strategy='fit_to_content' OR reduce topology scope (split into
+    per-client maps). Bumping the knob does NOT fix root cause.
+```
+
+**Root cause options** (in order of preference):
+1. **Increase canvas dimensions** (`output.layout_search.canvas.width` / `.height`
+   in the per-scope config block).
+2. **Switch to `fit_to_content`** canvas strategy — the canvas grows with the topology
+   instead of being clamped to a fixed viewport.
+3. **Split into per-client maps** (`output.per_client_maps: true`) — each client's
+   map is smaller and can fit within a reasonable canvas.
+
+**Knob tuning**: `scale_floor_penalty` is a diagnostic alarm knob, not a layout knob.
+Raising it makes the signal louder in the score breakdown but does not change the map
+appearance. Lowering it below the default (2M) silences the alarm even when the issue
+is present — this is rarely the right approach.
+
 ## Adding a new ScoreWeight
 
 Follow all steps or the CI parity test `test_knob_registry_matches_axis_names` will

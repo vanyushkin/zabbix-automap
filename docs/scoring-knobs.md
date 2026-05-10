@@ -203,11 +203,12 @@ to prevent over-separation.
 
 ---
 
-## Structure layer (4 knobs)
+## Structure layer (5 knobs)
 
-These weights drive the `canvas_fit` axis. They control the global shape of the
-layout: how well it fills the target canvas, whether containers are square, and whether
-there are dead zones.
+These weights drive the `canvas_fit` and `container_respect` axes. They control the
+global shape of the layout: how well it fills the target canvas, whether containers are
+square, whether there are dead zones, and whether the layout is readable at the chosen
+icon scale.
 
 ---
 
@@ -369,6 +370,46 @@ will determine the production optimum.
 
 ---
 
+---
+
+### scale_floor_penalty
+
+| Field | Value |
+|---|---|
+| **Default** | 2000000.0 |
+| **Search range** | [100000.0, 5000000.0] |
+| **Layer** | structure |
+| **Scoring axis** | canvas_fit |
+
+**Visual symptom (too low)**: layouts where the computed scale is below 0.5 (icons
+overlap their padding — map is unreadable) are chosen as the search winner without any
+alarm, and doctor does not surface the issue.
+
+**Visual symptom (too high)**: search may reject valid layouts that require a slightly
+smaller scale to fit content (scale 0.45–0.50 range), even when the map is visually
+acceptable.
+
+**Doctor behaviour**: fires ERROR when `scale_below_floor > 0` (i.e. the winner layout
+has scale < 0.5). The error summary infers the approximate scale from
+`0.5 - raw_metric`. The **suggested action always points at the root cause** (canvas
+too small for the topology) rather than at this knob:
+- Increase canvas dimensions (`output.layout_search.canvas.width` / `.height`).
+- Set `canvas_strategy='fit_to_content'` in the per-scope override.
+- Reduce topology scope (split into per-client maps instead of admin overview).
+
+**Important**: bumping this knob does NOT fix root cause — it only amplifies the alarm
+signal. Increasing the knob makes the penalty more visible in the score breakdown but
+doesn't change the map appearance at all.
+
+**Most sensitive fixtures**: `visual_topology.yaml` test-client map (1920×1080 canvas,
+topology that requires ~1168×4600 — scale settles at ~0.23 without canvas resize).
+
+**Calibration history**: added Phase G5 as a "diagnostic alarm" knob. Default 2M
+makes the metric visible (contribution ~540K on test-client) but stays below the
+canvas_hard_cap threshold so the search still produces a winner to inspect.
+
+---
+
 ## Quick reference table
 
 | Knob | Layer | Default | Range | Scoring axis |
@@ -386,3 +427,4 @@ will determine the production optimum.
 | parent_fill_penalty | structure | 10.0 | [10.0, 1000.0] | canvas_fit |
 | child_overflow_penalty | structure | 100.0 | [10.0, 10000.0] | container_respect |
 | host_outside_container_penalty | structure | 50000.0 | [1000.0, 200000.0] | container_respect |
+| scale_floor_penalty | structure | 2000000.0 | [100000.0, 5000000.0] | canvas_fit |

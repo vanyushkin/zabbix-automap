@@ -162,6 +162,17 @@ KNOBS: dict[str, KnobInfo] = {
         ),
         symptom_too_high="search rejects valid right-edge cloud placements",
     ),
+    "scale_floor_penalty": KnobInfo(
+        name="scale_floor_penalty",
+        layer="structure",
+        default=2_000_000.0,
+        range_lo=100_000.0,
+        range_hi=5_000_000.0,
+        symptom_too_low=(
+            "layouts at scale<0.5 (icons overlap padding) chosen as winner without alarm"
+        ),
+        symptom_too_high="search rejects valid layouts that need slight scaling-down",
+    ),
 }
 
 

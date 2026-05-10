@@ -129,6 +129,9 @@ class GeometryScorer:
             + self.weights.host_outside_container_penalty * host_outside_count
         )
 
+        # G5: penalise layouts where scale < 0.5 (icons overlap their padding — unreadable).
+        scale_below_floor = max(0.0, 0.5 - sg.layout_scale)
+
         over_cap = (growth - 1.0) > self.weights.canvas_hard_cap
         if over_cap:
             metrics = Metrics(
@@ -147,6 +150,7 @@ class GeometryScorer:
                 parent_fill_deviation_sum=parent_fill_dev,
                 child_overflow_parent_area=child_overflow_area,
                 host_outside_container_count=host_outside_count,
+                scale_below_floor=scale_below_floor,
             )
             objectives = ObjectiveVector(
                 link_clarity=link_clarity,
@@ -162,6 +166,7 @@ class GeometryScorer:
             + self.weights.canvas_growth * growth_over_budget
             + self.weights.cluster_aspect_penalty * cluster_aspect_dev_sum
             + self.weights.parent_fill_penalty * parent_fill_dev  # C2
+            + self.weights.scale_floor_penalty * scale_below_floor  # G5
         )
         score = link_clarity + label_clarity + container_respect + canvas_fit
         metrics = Metrics(
@@ -180,6 +185,7 @@ class GeometryScorer:
             parent_fill_deviation_sum=parent_fill_dev,
             child_overflow_parent_area=child_overflow_area,
             host_outside_container_count=host_outside_count,
+            scale_below_floor=scale_below_floor,
         )
         objectives = ObjectiveVector(
             link_clarity=link_clarity,

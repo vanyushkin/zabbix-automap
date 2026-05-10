@@ -72,6 +72,7 @@ def test_pipeline_build_search_args_propagates_every_field() -> None:
         parent_fill_penalty=cfg.parent_fill_penalty,  # C2
         child_overflow_penalty=cfg.child_overflow_penalty,  # G2
         host_outside_container_penalty=cfg.host_outside_container_penalty,  # G2
+        scale_floor_penalty=cfg.scale_floor_penalty,  # G5
     )
     for name, expected in sentinel_values.items():
         actual = getattr(sw, name)

@@ -216,6 +216,12 @@ def _breakdown_axes(
             weight=weights.parent_fill_penalty,
             contribution=weights.parent_fill_penalty * metrics.parent_fill_deviation_sum,
         ),
+        TermContribution(
+            term_name="scale_floor_penalty",
+            raw_metric=metrics.scale_below_floor,
+            weight=weights.scale_floor_penalty,
+            contribution=weights.scale_floor_penalty * metrics.scale_below_floor,
+        ),
     )
     canvas_total = sum(t.contribution for t in canvas_terms)
 

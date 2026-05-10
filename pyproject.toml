@@ -101,12 +101,12 @@ min-public-methods = 1
 # AdaptiveLayoutAlgorithm._build_lane_grid_for (groups + sorts + emits per-axis
 # LaneSegments). Both are inherently variable-rich; splitting them would just
 # spread the same state across helpers.
-# max-attributes 16 covers (a) AdaptiveLayoutAlgorithm's __init__-stored
+# max-attributes 18 covers (a) AdaptiveLayoutAlgorithm's __init__-stored
 # config bag (padding, host_size, min sizes, max_columns, map dims,
 # auto_size, lane_* knobs, caches), and (b) ScoreWeights, which is a flat
-# weight container — one field per calibration axis (currently 11 axes
-# plus 4 measurement-constant fields). Both are deliberate config-bag
-# classes, not god objects.
+# weight container — one field per calibration axis (14 tuned axes
+# plus 4 measurement-constant fields = 18 total after G5 scale_floor_penalty).
+# Both are deliberate config-bag classes, not god objects.
 # max-positional-arguments 12: Typer CLI entry points (calibrate_cmd) expose
 # each CLI option as a typed parameter; grouping into a config dataclass would
 # require Typer callback tricks that obscure --help output. 12 = current max
@@ -115,7 +115,7 @@ max-args = 15
 max-positional-arguments = 12
 max-locals = 31
 max-branches = 15
-max-attributes = 16
+max-attributes = 18
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -120,6 +120,7 @@ def _load_config_with_weights(yaml_path: Path, weights: ScoreWeights) -> AppConf
         "parent_fill_penalty": weights.parent_fill_penalty,
         "child_overflow_penalty": weights.child_overflow_penalty,  # G2
         "host_outside_container_penalty": weights.host_outside_container_penalty,  # G2
+        "scale_floor_penalty": weights.scale_floor_penalty,  # G5
     }
     return AppConfig.model_validate(raw)
 
@@ -190,6 +191,7 @@ def _yardstick_score_and_objectives(
         + weights.canvas_growth * growth_over_budget
         + weights.cluster_aspect_penalty * metrics.cluster_aspect_deviation_sum
         + weights.parent_fill_penalty * metrics.parent_fill_deviation_sum
+        + weights.scale_floor_penalty * metrics.scale_below_floor  # G5
     )
     score = link_clarity + label_clarity + container_respect + canvas_fit
     return score, ObjectiveVector(

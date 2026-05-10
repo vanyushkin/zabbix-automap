@@ -72,6 +72,7 @@ class ScoringGeometryBuilder:
             container_rects=tuple(containers),
             aspect_qualifying_container_rects=tuple(qualifying),
             parent_children_rects=tuple(parent_children),
+            layout_scale=layout.scale,  # G5: carry scale for scale_below_floor metric
         )
 
     def _walk(

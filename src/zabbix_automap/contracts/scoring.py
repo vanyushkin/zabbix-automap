@@ -55,6 +55,10 @@ class ScoringGeometry:
     # Only containers with ≥2 direct children are included (same filter as
     # aspect_qualifying_container_rects).
     parent_children_rects: tuple[tuple[Geometry, tuple[Geometry, ...]], ...] = ()
+    # G5: layout scale from LayoutResult.scale — carried through ScoringGeometry so
+    # GeometryScorer.score() can compute the scale_below_floor metric without needing
+    # a direct LayoutResult reference.
+    layout_scale: float = 1.0
 
     @property
     def area(self) -> int:
@@ -144,6 +148,11 @@ class ScoreWeights:
     # G2: penalty per host/leaf element placed outside every container in the tree.
     # Default 50 000 ≈ "half a typical link_clarity term" — notable but not catastrophic.
     host_outside_container_penalty: float = 50_000.0
+    # G5: applied when layout scale < 0.5 (icons overlap their padding — unreadable).
+    # Default 2M makes the penalty dominant-but-not-catastrophic: scale=0.23 → metric=0.27
+    # → contribution=540K, roughly 65% of a typical test-client score. Bumping the knob
+    # does NOT fix the root cause (canvas too small); doctor surfaces the actionable fix.
+    scale_floor_penalty: float = 2_000_000.0
 
 
 @dataclass(frozen=True)
@@ -185,3 +194,6 @@ class Metrics:
     # Top-level hosts in a container-free tree are exempt (no containment hierarchy
     # to violate). Non-zero signals clouds or waypoints placed past city right-edge.
     host_outside_container_count: int = 0
+    # G5: max(0, 0.5 - scale) — positive when the layout scale is below 0.5,
+    # meaning icons will overlap their padding and the map is unreadable.
+    scale_below_floor: float = 0.0
