@@ -25,7 +25,7 @@ def test_layout_search_config_defaults() -> None:
     assert cfg.canvas.height == 1080
     # Phase E recalibration: crossings lowered to 50 (aspect-fitness now dominant).
     assert cfg.weights.crossings == 50.0
-    assert cfg.weights.aspect_penalty == 120000.0
+    assert cfg.weights.aspect_penalty == 220000.0
     assert cfg.weights.parent_fill_penalty == 10.0
 
 

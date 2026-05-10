@@ -90,10 +90,15 @@ class ScoreWeights:
     # the 1-column layout saved ~105k in label/crossing penalties vs 2-column; the
     # aspect difference (1.22 vs 0.20) needs >103k penalty to override → 120k adds
     # enough margin so wide-grid wins even on worst-case fixture label density.
+    # Phase E.3: raised to 220000 after full-topology analysis of visual_topology_default
+    # showed the production fixture's 4-city topology saves ~223k in label/crossing
+    # penalties in a 1-column (portrait) layout vs 2-column (wide) — the actual
+    # penalty gap is 2× larger than the E.2 estimate. The flip threshold is ~213k;
+    # 220k adds a ~7k margin to ensure wide-grid wins on this fixture.
     crossings: float = 50.0
     host_label_overlap: float = 0.5  # WAS: label_overlap
     link_label_overlap: float = 20.0  # NEW: link labels are denser / more critical
-    aspect_penalty: float = 120000.0
+    aspect_penalty: float = 220000.0
     canvas_growth: float = 1000.0
     canvas_growth_budget: float = 0.30
     canvas_hard_cap: float = 0.60
