@@ -355,3 +355,20 @@ hosts → cloud target, 1 host → router target.
   expressed as Hypothesis properties in `tests/unit/layout/`.
 - **Per-rule + per-source unit tests.** Every file in `topology/rules/` and
   `enrichment/sources/` has a matching test file.
+
+## Debugging visual quality
+
+When a visual test fails or a screenshot looks wrong:
+
+1. **`doctor`**: `.venv/bin/zabbix-automap doctor <fixture.yaml>` — outputs heuristic warnings + suggested knobs to adjust.
+2. **`explain`**: `.venv/bin/zabbix-automap explain <fixture.yaml> [--map <name>]` — full per-map breakdown showing which scoring axis dominates and which weights × metrics contribute most.
+3. **`--what-if`**: `.venv/bin/zabbix-automap explain <fixture> --what-if "aspect_penalty=400000"` — dry-run with override, no recalibration needed.
+4. **`sensitivity`**: `.venv/bin/zabbix-automap sensitivity <fixture>` — perturbs each knob ±50%, ranks by impact.
+5. **Witnesses**: `tests/integration/calibration/test_visual_witnesses.py` are hard property tests; if a witness fails, you know which class of regression.
+
+Reference: [docs/observability.md](docs/observability.md) for full workflow.
+Knob cheatsheet: [docs/scoring-knobs.md](docs/scoring-knobs.md).
+
+**Adding a new ScoreWeight is a multi-step process** — see `docs/observability.md` ("Adding a new ScoreWeight"). The CI `test_knob_registry_matches_axis_names` parity test fails if you forget the registry update.
+
+Never spelunk through `git log -S "weight"` looking for the right knob. Use these tools.

@@ -1,0 +1,325 @@
+# Scoring Knobs Cheatsheet
+
+This file documents all 11 calibration weights used by `GeometryScorer`. Each weight
+is a multiplier applied to a raw metric to produce a score contribution.
+
+> **Auto-regen note**: To refresh the "Most sensitive fixtures" data, run:
+> ```bash
+> for f in tests/integration/fixtures/visual_topology*.yaml; do
+>     .venv/bin/zabbix-automap sensitivity "$f" --json
+> done > /tmp/sens.json
+> ```
+> Then update the per-knob entries from `/tmp/sens.json`.
+> The intent is for this doc to be regenerated periodically; treat the
+> "Most sensitive fixtures" line as approximate, not authoritative.
+
+Weights live in `WeightsConfig` (`src/zabbix_automap/config/output.py`) and can be
+overridden in config under `output.score_weights`. The registry of all knobs with
+their visual symptoms is `src/zabbix_automap/observability/knob_registry.py`.
+
+---
+
+## Readability layer (4 knobs)
+
+These weights drive the `label_clarity` scoring axis. Readability penalties dominate
+the score on most fixtures (typically 80-90% of total). They control how harshly the
+search penalises overlapping text elements.
+
+---
+
+### host_label_overlap
+
+| Field | Value |
+|---|---|
+| **Default** | 0.5 |
+| **Search range** | [0.5, 4.0] |
+| **Layer** | readability |
+| **Scoring axis** | label_clarity |
+
+**Visual symptom (too low)**: host name labels collide horizontally on dense maps.
+
+**Visual symptom (too high)**: hosts pushed apart with extra vertical or horizontal
+space; canvas grows larger than necessary.
+
+**Most sensitive fixtures**: `visual_topology_lane` (label-dense /24 hub with many
+VMs), `visual_topology_default` (admin overview, moderate density).
+
+**Calibration history**: default set at 0.5 (Phase E); search range upper bound 4.0
+allows aggressive separation on label-dense topologies.
+
+---
+
+### link_label_overlap
+
+| Field | Value |
+|---|---|
+| **Default** | 20.0 |
+| **Search range** | [1.0, 20.0] |
+| **Layer** | readability |
+| **Scoring axis** | label_clarity |
+
+**Visual symptom (too low)**: link-speed labels (e.g. "100M in / 50M out") stack on
+each other in dense link clusters where many edges converge.
+
+**Visual symptom (too high)**: search routes links around dense areas to avoid label
+overlap, which can crowd host name labels instead. A classic cross-penalty regression.
+
+**Most sensitive fixtures**: `visual_topology_default` (admin overview, 3888 px²
+overlap baseline), `visual_topology_lane` (dense hub with many link labels).
+
+**Calibration history**: tuned during sub-project 4 routing rebalance; range upper
+bound 20.0 is also the default so the search can only reduce it.
+
+---
+
+### icon_label_overlap
+
+| Field | Value |
+|---|---|
+| **Default** | 1.0 |
+| **Search range** | [1.0, 20.0] |
+| **Layer** | readability |
+| **Scoring axis** | label_clarity |
+
+**Visual symptom (too low)**: a cloud or gateway icon sits on top of a neighbouring
+host's label rectangle.
+
+**Visual symptom (too high)**: icons spread further apart; less compaction in dense
+subnets.
+
+**Most sensitive fixtures**: low sensitivity on most fixtures (contributes 0 on
+`visual_topology_default`); most relevant on topologies with many gateway/cloud icons
+near host labels.
+
+**Calibration history**: set at 1.0 during initial calibration; search range allows
+amplification up to 20x if cloud-icon crowding becomes a problem.
+
+---
+
+### container_label_overlap
+
+| Field | Value |
+|---|---|
+| **Default** | 4.3 |
+| **Search range** | [1.0, 16.0] |
+| **Layer** | readability |
+| **Scoring axis** | label_clarity |
+
+**Visual symptom (too low)**: link lines cross container title bars (e.g. the
+"Frankfurt" or "Germany" text at the top of a city container).
+
+**Visual symptom (too high)**: links route awkwardly around title bars, introducing
+larger gaps above containers and wasting vertical space.
+
+**Most sensitive fixtures**: all fixtures — this is consistently the #1 most
+sensitive knob across `visual_topology_default`, `visual_topology_lane`,
+`visual_topology_iterative`, and `visual_topology_ultrawide`. A ±50% perturbation
+moves total score by 14-49%.
+
+**Calibration history**: original ~1.0; raised to 4.3 during sub-project 3 to fix
+title-bar crossing regression; current value is a calibration optimum across the
+fixture matrix.
+
+---
+
+## Connectivity layer (3 knobs)
+
+These weights drive the `link_clarity` and `container_respect` axes. They control
+penalties for visual clutter from crossing or overlapping edges.
+
+---
+
+### crossings
+
+| Field | Value |
+|---|---|
+| **Default** | 50.0 |
+| **Search range** | [50.0, 1000.0] |
+| **Layer** | connectivity |
+| **Scoring axis** | link_clarity |
+
+**Visual symptom (too low)**: link lines cross frequently in dense areas — viewers
+cannot tell which link connects which hosts.
+
+**Visual symptom (too high)**: layout spreads out widely to avoid every crossing,
+wasting canvas area and making sparse topologies look oddly spread out.
+
+**Most sensitive fixtures**: low impact on most default/lane fixtures (contributes
+~0.0% of score perturbation); most relevant on dense hub topologies with many
+cross-container links.
+
+**Calibration history**: original 1000 → 200 (sub-project 4 routing rebalance) →
+50 (Phase E). Current low default reflects that A* routing resolves most crossings
+structurally; the weight is a soft nudge, not the primary crossing-reduction mechanism.
+
+---
+
+### container_border_cross
+
+| Field | Value |
+|---|---|
+| **Default** | 294.0 |
+| **Search range** | [100.0, 2000.0] |
+| **Layer** | connectivity |
+| **Scoring axis** | container_respect |
+
+**Visual symptom (too low)**: link lines pierce unrelated container borders — a
+link from Frankfurt to Moscow passes through the Berlin container box.
+
+**Visual symptom (too high)**: links take long detours around containers, bloating
+canvas and sometimes making the topology look disconnected.
+
+**Most sensitive fixtures**: `visual_topology_iterative` (large multi-city topology,
+19.4% score change on ±50% perturbation), `visual_topology_ultrawide` (15.0% change).
+
+**Calibration history**: tuned during sub-project 4; value 294 is a calibration
+optimum that keeps inter-city links clean without forcing extreme detours.
+
+---
+
+### edge_overlap
+
+| Field | Value |
+|---|---|
+| **Default** | 156.0 |
+| **Search range** | [10.0, 200.0] |
+| **Layer** | connectivity |
+| **Scoring axis** | link_clarity |
+
+**Visual symptom (too low)**: two or more links lay directly on top of each other
+in parallel — viewers cannot see that there are multiple connections.
+
+**Visual symptom (too high)**: links are forced apart aggressively even when the
+overlap was minor; link curves become pronounced.
+
+**Most sensitive fixtures**: `visual_topology_lane` (13.1% score change, winner
+change on -50%), `visual_topology_default` (4.5% change on admin overview).
+
+**Calibration history**: tuned during sub-project 4 routing rebalance; upper bound
+200 is close to the default, so the search has limited upward headroom — intentional
+to prevent over-separation.
+
+---
+
+## Structure layer (4 knobs)
+
+These weights drive the `canvas_fit` axis. They control the global shape of the
+layout: how well it fills the target canvas, whether containers are square, and whether
+there are dead zones.
+
+---
+
+### aspect_penalty
+
+| Field | Value |
+|---|---|
+| **Default** | 220000.0 |
+| **Search range** | [10000.0, 400000.0] |
+| **Layer** | structure |
+| **Scoring axis** | canvas_fit |
+
+**Visual symptom (too low)**: layout aspect ratio doesn't match the target canvas —
+e.g. a tall narrow topology rendered on a widescreen canvas, leaving large empty
+columns. This was the Phase E single-column regression.
+
+**Visual symptom (too high)**: layout fits the canvas but loses readability — icons
+become cramped or container proportions look unnaturally stretched.
+
+**Most sensitive fixtures**: `visual_topology_ultrawide` (26.1% change on -50%),
+`visual_topology_iterative` (23.7% change, winner change on ±50%). Low sensitivity on
+`visual_topology_default` because that fixture's aspect already matches well.
+
+**Calibration history**: added in Phase E to fix the single-column regression; tuned
+to 220000 as a calibration optimum balancing fill efficiency vs. readability.
+
+---
+
+### canvas_growth
+
+| Field | Value |
+|---|---|
+| **Default** | 1000.0 |
+| **Search range** | [1000.0, 10000.0] |
+| **Layer** | structure |
+| **Scoring axis** | canvas_fit |
+
+**Visual symptom (too low)**: canvas inflates beyond the target size
+(`canvas_growth_ratio > 1.0`) — the map output is larger than configured.
+
+**Visual symptom (too high)**: layout is artificially compressed into the target
+canvas at the cost of label or icon overlap.
+
+**Most sensitive fixtures**: very low sensitivity across all fixtures (< 0.1%
+perturbation impact). The raw `canvas_growth_ratio` metric is small when routing
+works well, so this weight is mostly a backstop.
+
+**Calibration history**: set at 1000 throughout; lower bound = default so the search
+can only increase it.
+
+---
+
+### cluster_aspect_penalty
+
+| Field | Value |
+|---|---|
+| **Default** | 990.0 |
+| **Search range** | [10.0, 1000.0] |
+| **Layer** | structure |
+| **Scoring axis** | canvas_fit |
+
+**Visual symptom (too low)**: sub-containers (individual city or VM subnet blocks)
+come out very wide or very tall (extreme aspect ratios) rather than roughly square.
+
+**Visual symptom (too high)**: every sub-container is forced toward a square; the
+search ignores natural content fit (e.g. a subnet with 8 VMs in a row looks odd
+when compressed to a square).
+
+**Most sensitive fixtures**: `visual_topology_iterative` and `visual_topology_ultrawide`
+(~19% and 15% score change respectively on ±50%).
+
+**Calibration history**: introduced in sub-project 5 (Phase F adaptive heuristics)
+to address sub-container shape variance; tuned to 990 to make the search prefer
+near-square blocks but still allow natural rectangular packing.
+
+---
+
+### parent_fill_penalty
+
+| Field | Value |
+|---|---|
+| **Default** | 10.0 |
+| **Search range** | [10.0, 1000.0] |
+| **Layer** | structure |
+| **Scoring axis** | canvas_fit |
+
+**Visual symptom (too low)**: big dead zones inside containers — a city container
+is half-empty with hosts clustered in one corner. This was the Phase E iterative
+regression.
+
+**Visual symptom (too high)**: children are compressed together inside the parent;
+when combined with a low `aspect_penalty`, this can degenerate into a single-column
+layout where every container is a tall thin stack.
+
+**Most sensitive fixtures**: `visual_topology_iterative` (~19% change on ±50%),
+`visual_topology_ultrawide` (~15%).
+
+**Calibration history**: added in Phase E to fix the iterative regression (dead zones);
+default 10 is intentionally low — structural fill is secondary to readability.
+
+---
+
+## Quick reference table
+
+| Knob | Layer | Default | Range | Scoring axis |
+|---|---|---|---|---|
+| host_label_overlap | readability | 0.5 | [0.5, 4.0] | label_clarity |
+| link_label_overlap | readability | 20.0 | [1.0, 20.0] | label_clarity |
+| icon_label_overlap | readability | 1.0 | [1.0, 20.0] | label_clarity |
+| container_label_overlap | readability | 4.3 | [1.0, 16.0] | label_clarity |
+| crossings | connectivity | 50.0 | [50.0, 1000.0] | link_clarity |
+| container_border_cross | connectivity | 294.0 | [100.0, 2000.0] | container_respect |
+| edge_overlap | connectivity | 156.0 | [10.0, 200.0] | link_clarity |
+| aspect_penalty | structure | 220000.0 | [10000.0, 400000.0] | canvas_fit |
+| canvas_growth | structure | 1000.0 | [1000.0, 10000.0] | canvas_fit |
+| cluster_aspect_penalty | structure | 990.0 | [10.0, 1000.0] | canvas_fit |
+| parent_fill_penalty | structure | 10.0 | [10.0, 1000.0] | canvas_fit |

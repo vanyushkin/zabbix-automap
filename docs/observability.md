@@ -1,0 +1,200 @@
+# Visual Quality Observability
+
+This project ships with three CLI commands for debugging layout and calibration issues:
+`doctor`, `explain`, and `sensitivity`. Use them in this order when something looks
+wrong in a generated map.
+
+## When to use each command
+
+```
+A regression is reported / a screenshot looks wrong
+│
+▼
+1. Run `doctor <fixture.yaml>`
+   → Outputs heuristic warnings + suggested knobs to adjust.
+   → If the problem is clear from doctor output, adjust the knob and re-run.
+│
+▼
+2. Run `explain <fixture.yaml> [--map <name>]`
+   → Full per-map scoring breakdown (which axis dominates, which weight×metric terms).
+   → Use `--what-if "knob=value"` to preview an adjustment without recalibrating.
+│
+▼
+3. Run `sensitivity <fixture.yaml>`
+   → Auto-perturbs each knob ±50%, reports which are most influential.
+   → Confirms that the knob you identified actually moves the needle.
+│
+▼
+4. Adjust weights in config, re-run pipeline, verify witnesses pass.
+   → `scripts/test unit tests/integration/calibration/test_visual_witnesses.py`
+```
+
+## Command reference
+
+### `zabbix-automap doctor <fixture.yaml>`
+
+Heuristic health check. Runs the full pipeline in dry-run mode, then fires a set of
+threshold-based heuristics from `knob_registry.py` against the scoring result. Reports
+warnings and names the most relevant knob for each issue.
+
+```
+$ .venv/bin/zabbix-automap doctor tests/integration/fixtures/visual_topology_default.yaml
+
+⚠ [test-automap-test-client] label_clarity dominates score (88.7%). Biggest term: container_label_overlap (contributes 600860: raw 1.397e+05 x weight 4.3)
+   → knob `container_label_overlap`: if value seems off, the suggested knob is the dominant lever for this axis
+⚠ [test-automap-test-client] host labels overlap by 96648 px² (threshold 5000 px²)
+   → knob `host_label_overlap`: bump 1.5-2x if visually severe
+⚠ [test-automap-test-client] link-speed labels overlap by 3888 px² (threshold 1000 px²)
+   → knob `link_label_overlap`: bump 1.5x if visually severe; but watch for regression where bumping crowds host labels
+⚠ [test-automap-admin-overview] label_clarity dominates score (88.9%). Biggest term: container_label_overlap (contributes 226756: raw 5.273e+04 x weight 4.3)
+   → knob `container_label_overlap`: if value seems off, the suggested knob is the dominant lever for this axis
+⚠ [test-automap-admin-overview] host labels overlap by 102344 px² (threshold 5000 px²)
+   → knob `host_label_overlap`: bump 1.5-2x if visually severe
+```
+
+If doctor outputs no warnings, the heuristics see nothing obviously wrong. That is a
+green light to check the screenshots manually or run witnesses.
+
+### `zabbix-automap explain <fixture.yaml> [--map <name>] [--what-if "k=v"] [--json]`
+
+Per-fixture deep-dive. Shows the winner score broken down by scoring axis, and within
+each axis, by individual `weight × metric` terms. Also shows the top-3 rejected
+candidates and how they differed from the winner.
+
+```
+$ .venv/bin/zabbix-automap explain tests/integration/fixtures/visual_topology_default.yaml --map admin
+
+=== Fixture: visual_topology_default ===
+Maps: test-automap-admin-overview
+Enrichment: 16 hosts; sources: recorded=16
+Topology: 77 rule applications; counts: dedicated_servers=9, hypervisor.subnet_subblocks=6,
+          initial_placement=27, internet.clouds=20, internet.peer_links=3,
+          localnet.placement=8, router.inner_placement=2, vpn_localnet_links=2
+
+--- test-automap-admin-overview ---
+Canvas: target *x* (1.77), actual 5036x2976 (1.69), aspect_dev=0.00
+
+Winner score: 400015
+  link_clarity              36324  (9.1%)
+    crossings                           600  (12 × 50) [connectivity]
+    edge_overlap                      35724  (229 × 156) [connectivity]
+  label_clarity            355688  (88.9%)
+    host_label_overlap                51172  (1.023e+05 × 0.5) [readability]
+    link_label_overlap                77760  (3888 × 20) [readability]
+    icon_label_overlap                    0  (0 × 1) [readability]
+    container_label_overlap          226756  (5.273e+04 × 4.3) [readability]
+  container_respect          7056  (1.8%)
+    container_border_cross             7056  (24 × 294) [connectivity]
+  canvas_fit                  947  (0.2%)
+    aspect_penalty                        0  (0 × 2.2e+05) [structure]
+    canvas_growth                        25  (0.02467 × 1000) [structure]
+    cluster_aspect_penalty              885  (0.8935 × 990) [structure]
+    parent_fill_penalty                  37  (3.74 × 10) [structure]
+
+Top-3 alternative candidates (not chosen):
+  alt#1: score=478017 (Δ +78002) — gap_fill 4228x2448
+    Δlink_clarity -35774
+    Δlabel_clarity +114366
+    Δcontainer_respect -588
+    Δcanvas_fit -1
+  Pareto front: 3 member(s)
+```
+
+Reading the output:
+
+- Each indented line is `term_name  contribution  (raw_metric × weight) [layer]`.
+- The axis percentages tell you which dimension dominates the score.
+- A high percentage on one axis (>75%) is the same signal doctor's "dominates" warning
+  fires on.
+
+#### The `--what-if` flag
+
+Preview what the scores would look like with a different weight value, without
+re-running calibration. Useful for sanity-checking an adjustment before committing it.
+
+```
+$ .venv/bin/zabbix-automap explain tests/integration/fixtures/visual_topology_default.yaml \
+      --map admin --what-if "aspect_penalty=400000"
+
+--- test-automap-admin-overview ---
+Winner score: 400015
+  ...
+  canvas_fit                  947  (0.2%)
+    aspect_penalty                        0  (0 × 4e+05) [structure]   ← overridden
+    canvas_growth                        25  (0.02467 × 1000) [structure]
+```
+
+Note that `--what-if` does NOT re-run the layout search with the new weight; it only
+re-scores the existing winner candidate. If you want the search to explore with the new
+weight, update the config and re-run `zabbix-automap map` or a full calibration run.
+
+### `zabbix-automap sensitivity <fixture.yaml> [--perturbation-pct 0.5] [--json]`
+
+Auto-perturbs each knob ±50% (configurable with `--perturbation-pct`), re-scores
+the same candidate, and reports which knobs move the score the most. Output is a
+ranked Markdown table plus a per-map top-3 summary.
+
+```
+$ .venv/bin/zabbix-automap sensitivity tests/integration/fixtures/visual_topology_default.yaml
+
+=== Sensitivity: visual_topology_default ===
+
+Baseline winner scores:
+  test-automap-test-client: 819510
+  test-automap-admin-overview: 400015
+  test-automap-global: 400015
+
+| knob                    | layer        | direction | perturbed_value | Δ test-automap-admin-overview | winner changed? |
+|-------------------------|--------------|-----------|-----------------|-------------------------------|----------------|
+| container_label_overlap | readability  | -50%      | 2.15            | -113378 (-28.3%)              | no             |
+| container_label_overlap | readability  | +50%      | 6.45            | +113378 (+28.3%)              | no             |
+| edge_overlap            | connectivity | -50%      | 78              | -17862 (-4.5%)                | no             |
+| link_label_overlap      | readability  | -50%      | 10              | -38880 (-9.7%)                | no             |
+...
+
+## Top 3 most sensitive knobs per map
+- test-automap-admin-overview:
+  - container_label_overlap (max |Δ|=113378, layer=readability)
+  - link_label_overlap (max |Δ|=38880, layer=readability)
+  - host_label_overlap (max |Δ|=25586, layer=readability)
+```
+
+Use the "winner changed?" column to find knobs where the perturbation flips the search
+to a different candidate — those are the highest-leverage adjustments.
+
+## Reference: scoring knobs
+
+See [docs/scoring-knobs.md](scoring-knobs.md) — per-knob cheatsheet covering visual
+symptom, default, search range, and most sensitive fixtures for all 11 weights.
+
+## Witness tests
+
+`tests/integration/calibration/test_visual_witnesses.py` contains 4 hard property
+tests. Each pins a class of regression that was introduced and fixed during Phases A-E.
+If a witness fails, the failure message tells you which regression class you reintroduced.
+
+Run them with:
+
+```bash
+scripts/test unit tests/integration/calibration/test_visual_witnesses.py
+```
+
+Witnesses are fast (no Docker, no live API) — they replay recorded scoring geometry
+from the fixture YAML and check hard numeric bounds.
+
+## Adding a new ScoreWeight
+
+Follow all steps or the CI parity test `test_knob_registry_matches_axis_names` will
+fail on the missing entry.
+
+1. Add field to `ScoreWeights` (`src/zabbix_automap/contracts/scoring.py`)
+2. Add field to `WeightsConfig` (`src/zabbix_automap/config/output.py`)
+3. Add axis to `_AXIS_NAMES` and `WeightSearchSpace`
+   (`src/zabbix_automap/calibration/contracts.py`)
+4. **MANDATORY**: Add `KnobInfo` to `KNOBS`
+   (`src/zabbix_automap/observability/knob_registry.py`)
+   — the CI parity test catches missing entries here.
+5. Update yardstick (`src/zabbix_automap/calibration/cli_glue.py`)
+6. Update `pipeline._build_search_args`
+7. Optionally add a `_diagnose_*` heuristic in `doctor.py` for the new knob
+   so `zabbix-automap doctor` surfaces regressions on it automatically.
