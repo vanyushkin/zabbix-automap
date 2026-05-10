@@ -144,9 +144,19 @@ class ScoreWeights:
     # need to enter the child container. Counts unrelated containers'
     # borders only, which is the visual noise the user wants to reduce.
     container_border_cross: float = 294.0
-    # Phase E: raised from 100 → 990 to penalise badly-shaped clusters alongside
-    # the aspect_penalty push.
-    cluster_aspect_penalty: float = 990.0  # NEW: per-container aspect deviation penalty (T6)
+    # ``cluster_aspect_penalty`` and ``aspect_penalty`` BOTH live on the
+    # ``canvas_fit`` axis but operate at different scopes:
+    #   - ``aspect_penalty`` (220000): penalises the *global* canvas aspect
+    #     ratio deviating from target.
+    #   - ``cluster_aspect_penalty`` (990): penalises *per-container* aspect
+    #     ratio deviating from a square-ish ideal (computed in
+    #     layout/scoring.py:_cluster_aspect_deviation_sum).
+    # The two can pull in opposite directions: making one container fatter
+    # to fix its cluster aspect can elongate the global canvas, raising the
+    # aspect_penalty term. The empirically-tuned weight ratio (≈ 220:1) is
+    # what keeps the global term dominant; if you re-balance one, re-run
+    # `scripts/regen-calibration-baseline` and inspect explain output.
+    cluster_aspect_penalty: float = 990.0
     # Per-pixel² cost of an icon (host/cloud/gateway) overlapping a label rect
     # (host_label or link_label). Captures the failure mode where a cloud
     # icon sits on top of a neighbour's trigger-row label, which the
