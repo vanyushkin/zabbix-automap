@@ -1,8 +1,9 @@
-"""Characterisation test for GeometryScorer.score() — pins behavior across the T6 refactor.
+"""Characterisation test for ``GeometryScorer.score()`` — pins structural behavior
+across the T6 refactor.
 
-The test runs the scorer on a hand-built minimal ScoringGeometry and locks
-the returned (score, Metrics, ObjectiveVector) so the T6 refactor is
-verifiably behaviour-preserving.
+Asserts identity (``objectives.total() == score``), sign (axes ≥ 0), and
+finiteness across the over-cap / normal paths. Does NOT lock specific numeric
+values — that responsibility belongs to ``tests/unit/layout/scoring/test_geometry_scorer.py``.
 """
 
 from __future__ import annotations

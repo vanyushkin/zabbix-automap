@@ -167,10 +167,11 @@ class GeometryScorer:
         baseline: ScoringGeometry | None,
         tree: TopologyTree | None,
     ) -> _AxisInputs:
-        """Extract all raw metric values from sg/baseline/tree into an _AxisInputs bundle.
+        """Extract raw metric values from ``sg`` / ``baseline`` / ``tree`` and
+        measurement-tolerance fields from ``self.weights`` into an ``_AxisInputs`` bundle.
 
-        Separates measurement from weighted scoring so score() stays concise and
-        _AxisInputs is independently testable.
+        Separates measurement from weighted scoring so ``score()`` stays concise and
+        ``_AxisInputs`` is independently testable.
         """
         crossings = _count_crossings(sg.polylines)
         host_ov, link_ov = _label_overlap_split(sg.label_rects, sg.polylines)
