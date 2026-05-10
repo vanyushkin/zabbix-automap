@@ -45,17 +45,20 @@ class WeightSearchSpace:
     measurement constants.
     """
 
-    crossings: tuple[float, float] = (50.0, 1000.0)
-    host_label_overlap: tuple[float, float] = (0.5, 4.0)  # WAS: label_overlap
-    aspect_penalty: tuple[float, float] = (10000.0, 200000.0)
-    canvas_growth: tuple[float, float] = (1000.0, 10000.0)
-    edge_overlap: tuple[float, float] = (10.0, 200.0)
-    container_label_overlap: tuple[float, float] = (1.0, 16.0)
-    container_border_cross: tuple[float, float] = (100.0, 2000.0)
-    cluster_aspect_penalty: tuple[float, float] = (10.0, 1000.0)
-    icon_label_overlap: tuple[float, float] = (1.0, 20.0)  # B2
-    parent_fill_penalty: tuple[float, float] = (10.0, 1000.0)  # C2
-    link_label_overlap: tuple[float, float] = (1.0, 20.0)  # D2: NEW
+    # K1: widened bounds — J3 calibration hit 5/14 bounds; wider range lets
+    # optimizer settle on definitive values. aspect_penalty also fixed: old
+    # upper bound (200K) was below the actual default (220K) — a bug.
+    crossings: tuple[float, float] = (10.0, 10000.0)
+    host_label_overlap: tuple[float, float] = (0.1, 50.0)  # WAS: label_overlap
+    aspect_penalty: tuple[float, float] = (10000.0, 500000.0)
+    canvas_growth: tuple[float, float] = (100.0, 50000.0)
+    edge_overlap: tuple[float, float] = (0.1, 500.0)
+    container_label_overlap: tuple[float, float] = (0.5, 200.0)
+    container_border_cross: tuple[float, float] = (10.0, 5000.0)
+    cluster_aspect_penalty: tuple[float, float] = (0.1, 5000.0)
+    icon_label_overlap: tuple[float, float] = (0.1, 50.0)  # B2
+    parent_fill_penalty: tuple[float, float] = (0.1, 5000.0)  # C2
+    link_label_overlap: tuple[float, float] = (0.1, 50.0)  # D2
     child_overflow_penalty: tuple[float, float] = (10.0, 10000.0)  # G2: child overflow area
     host_outside_container_penalty: tuple[float, float] = (1000.0, 200000.0)  # G2
     scale_floor_penalty: tuple[float, float] = (100_000.0, 5_000_000.0)  # G5: scale < 0.5 alarm

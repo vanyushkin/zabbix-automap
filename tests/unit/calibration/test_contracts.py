@@ -21,18 +21,19 @@ from zabbix_automap.contracts.scoring import ScoreWeights
 
 
 def test_weight_search_space_defaults_have_eleven_axes() -> None:
+    # K1: widened bounds — verify the updated K1 defaults are applied.
     space = WeightSearchSpace()
-    assert space.crossings == (50.0, 1000.0)
-    assert space.host_label_overlap == (0.5, 4.0)
-    assert space.aspect_penalty == (10000.0, 200000.0)
-    assert space.canvas_growth == (1000.0, 10000.0)
-    assert space.edge_overlap == (10.0, 200.0)
-    assert space.container_label_overlap == (1.0, 16.0)
-    assert space.container_border_cross == (100.0, 2000.0)
-    assert space.cluster_aspect_penalty == (10.0, 1000.0)
-    assert space.icon_label_overlap == (1.0, 20.0)
-    assert space.parent_fill_penalty == (10.0, 1000.0)
-    assert space.link_label_overlap == (1.0, 20.0)
+    assert space.crossings == (10.0, 10000.0)
+    assert space.host_label_overlap == (0.1, 50.0)
+    assert space.aspect_penalty == (10000.0, 500000.0)
+    assert space.canvas_growth == (100.0, 50000.0)
+    assert space.edge_overlap == (0.1, 500.0)
+    assert space.container_label_overlap == (0.5, 200.0)
+    assert space.container_border_cross == (10.0, 5000.0)
+    assert space.cluster_aspect_penalty == (0.1, 5000.0)
+    assert space.icon_label_overlap == (0.1, 50.0)
+    assert space.parent_fill_penalty == (0.1, 5000.0)
+    assert space.link_label_overlap == (0.1, 50.0)
 
 
 def test_weight_search_space_rejects_inverted_bounds() -> None:
