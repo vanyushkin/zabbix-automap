@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# J2: Regenerate auto-managed sensitivity sections in docs/scoring-knobs.md.
+#
+# Runs sensitivity sweeps on canonical fixtures, then updates the
+# <!-- BEGIN/END AUTO-GENERATED: <knob> --> blocks in the doc.
+# Hand-written sections (visual symptoms, calibration history) are untouched.
+#
+# Usage:
+#   scripts/regen-scoring-knobs-doc
+set -euo pipefail
+cd "$(dirname "$0")/.."
+.venv/bin/python -m zabbix_automap.observability.scripts.regen_scoring_knobs_doc "$@"

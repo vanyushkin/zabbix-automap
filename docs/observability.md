@@ -167,6 +167,25 @@ to a different candidate — those are the highest-leverage adjustments.
 See [docs/scoring-knobs.md](scoring-knobs.md) — per-knob cheatsheet covering visual
 symptom, default, search range, and most sensitive fixtures for all 11 weights.
 
+## Regenerating scoring-knobs.md
+
+The "Most sensitive fixtures" data in `docs/scoring-knobs.md` is auto-generated.
+Run the following after adding or changing knobs to keep it accurate:
+
+```bash
+scripts/regen-scoring-knobs-doc
+```
+
+The script runs sensitivity sweeps on the three canonical fixtures
+(`visual_topology.yaml`, `visual_topology_default.yaml`,
+`visual_topology_iterative.yaml`) and updates the sections between
+`<!-- BEGIN AUTO-GENERATED: <knob> -->` / `<!-- END AUTO-GENERATED: <knob> -->`
+markers. Hand-written sections (visual symptoms, calibration history) are
+preserved — only sensitivity data is regenerated.
+
+Runs entirely in-memory (no Docker required). Takes ~5 minutes for the
+full 3-fixture × 14-knob × 2-direction sweep.
+
 ## Witness tests
 
 `tests/integration/calibration/test_visual_witnesses.py` contains hard property

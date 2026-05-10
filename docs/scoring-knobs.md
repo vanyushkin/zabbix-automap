@@ -53,6 +53,12 @@ tune weights to restore pressure.
 
 ---
 
+
+<!-- BEGIN AUTO-GENERATED: host_label_overlap -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology` (max |Δ score| = 126, direction +50%)
+<!-- END AUTO-GENERATED: host_label_overlap -->
+
 ### link_label_overlap
 
 | Field | Value |
@@ -77,6 +83,12 @@ changed to segment-length-inside-rect; raw values dropped universally. H4 recali
 follows.
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: link_label_overlap -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology` (max |Δ score| = 570, direction -50%)
+<!-- END AUTO-GENERATED: link_label_overlap -->
 
 ### icon_label_overlap
 
@@ -103,6 +115,12 @@ changed to segment-length-inside-rect; raw values dropped universally. H4 recali
 follows.
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: icon_label_overlap -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology_iterative` (max |Δ score| = 2400, direction +50%)
+<!-- END AUTO-GENERATED: icon_label_overlap -->
 
 ### container_label_overlap
 
@@ -137,6 +155,12 @@ regenerated.
 
 ---
 
+
+<!-- BEGIN AUTO-GENERATED: container_label_overlap -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology_iterative` (max |Δ score| = 2118, direction -50%)
+<!-- END AUTO-GENERATED: container_label_overlap -->
+
 ## Connectivity layer (3 knobs)
 
 These weights drive the `link_clarity` and `container_respect` axes. They control
@@ -169,6 +193,12 @@ structurally; the weight is a soft nudge, not the primary crossing-reduction mec
 
 ---
 
+
+<!-- BEGIN AUTO-GENERATED: crossings -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology` (max |Δ score| = 275, direction +50%)
+<!-- END AUTO-GENERATED: crossings -->
+
 ### container_border_cross
 
 | Field | Value |
@@ -191,6 +221,12 @@ canvas and sometimes making the topology look disconnected.
 optimum that keeps inter-city links clean without forcing extreme detours.
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: container_border_cross -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology` (max |Δ score| = 3675, direction -50%)
+<!-- END AUTO-GENERATED: container_border_cross -->
 
 ### edge_overlap
 
@@ -215,6 +251,12 @@ change on -50%), `visual_topology_default` (4.5% change on admin overview).
 to prevent over-separation.
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: edge_overlap -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology` (max |Δ score| = 16770, direction -50%)
+<!-- END AUTO-GENERATED: edge_overlap -->
 
 ## Structure layer (5 knobs)
 
@@ -250,6 +292,12 @@ to 220000 as a calibration optimum balancing fill efficiency vs. readability.
 
 ---
 
+
+<!-- BEGIN AUTO-GENERATED: aspect_penalty -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology_iterative` (max |Δ score| = 52142, direction +50%)
+<!-- END AUTO-GENERATED: aspect_penalty -->
+
 ### canvas_growth
 
 | Field | Value |
@@ -273,6 +321,12 @@ works well, so this weight is mostly a backstop.
 can only increase it.
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: canvas_growth -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology_iterative` (max |Δ score| = 159578, direction -50%)
+<!-- END AUTO-GENERATED: canvas_growth -->
 
 ### cluster_aspect_penalty
 
@@ -299,6 +353,12 @@ near-square blocks but still allow natural rectangular packing.
 
 ---
 
+
+<!-- BEGIN AUTO-GENERATED: cluster_aspect_penalty -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology_iterative` (max |Δ score| = 1261, direction +50%)
+<!-- END AUTO-GENERATED: cluster_aspect_penalty -->
+
 ### parent_fill_penalty
 
 | Field | Value |
@@ -323,6 +383,12 @@ layout where every container is a tall thin stack.
 default 10 is intentionally low — structural fill is secondary to readability.
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: parent_fill_penalty -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology_iterative` (max |Δ score| = 1280, direction +50%)
+<!-- END AUTO-GENERATED: parent_fill_penalty -->
 
 ### child_overflow_penalty
 
@@ -352,6 +418,12 @@ the scoring system. Default 100 gives 100 px² overflow ≈ score 10 000 (conser
 calibration in G6 will tune this).
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: child_overflow_penalty -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology_iterative` (max |Δ score| = 1239, direction -50%)
+<!-- END AUTO-GENERATED: child_overflow_penalty -->
 
 ### host_outside_container_penalty
 
@@ -384,6 +456,12 @@ will determine the production optimum.
 ---
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: host_outside_container_penalty -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology_iterative` (max |Δ score| = 1239, direction -50%)
+<!-- END AUTO-GENERATED: host_outside_container_penalty -->
 
 ### scale_floor_penalty
 
@@ -422,6 +500,12 @@ makes the metric visible (contribution ~540K on test-client) but stays below the
 canvas_hard_cap threshold so the search still produces a winner to inspect.
 
 ---
+
+
+<!-- BEGIN AUTO-GENERATED: scale_floor_penalty -->
+**Sensitivity (auto-generated 2026-05-10)**:
+- Most sensitive fixture: `visual_topology` (max |Δ score| = 21436, direction -50%)
+<!-- END AUTO-GENERATED: scale_floor_penalty -->
 
 ## Quick reference table
 
