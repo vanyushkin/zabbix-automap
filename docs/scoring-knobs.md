@@ -118,7 +118,9 @@ moves total score by 14-49%.
 
 **Calibration history**: original ~1.0; raised to 4.3 during sub-project 3 to fix
 title-bar crossing regression; current value is a calibration optimum across the
-fixture matrix.
+fixture matrix. G1: confirmed the scoring rect uses height=caps.container_label_px
+(~24 px title band only, not full container height) — ensures the metric models
+only the rendered title band, not the full container body.
 
 ---
 

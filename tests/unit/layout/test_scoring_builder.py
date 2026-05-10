@@ -69,3 +69,11 @@ def test_container_label_rect_spans_full_container_width() -> None:
     label = builder._container_label(container)
     assert label.rect.width == 500
     assert label.rect.x == 10
+    # G1: height must be the title band only — NOT the full container height.
+    # Full-height rect caused container_label_overlap to dominate score at
+    # 88-89% because every segment through the container body was counted.
+    assert label.rect.height == _caps().container_label_px, (
+        f"container_label height should be {_caps().container_label_px} px "
+        f"(title band only), not {label.rect.height} (full container height would be 300)"
+    )
+    assert label.rect.height < 300, "rect must not span full container height"
