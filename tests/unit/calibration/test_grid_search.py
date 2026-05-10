@@ -22,16 +22,16 @@ def _objective_proportional_to_crossings(weights: ScoreWeights) -> CalibrationCa
     )
 
 
-def test_grid_full_factorial_3_levels_10_axes() -> None:
-    """Default 3 levels × 10 axes = 3^10 = 59049 evaluations."""
+def test_grid_full_factorial_3_levels_11_axes() -> None:
+    """Default 3 levels × 11 axes = 3^11 = 177147 evaluations."""
     cal = GridSearchCalibrator(levels_per_axis=3)
     result = cal.search(
         space=WeightSearchSpace(),
-        budget=60000,  # > grid size
+        budget=180000,  # > grid size
         objective_fn=_objective_proportional_to_crossings,
         top_k=5,
     )
-    assert result.iteration_count == 3**10
+    assert result.iteration_count == 3**11
     assert result.strategy == "grid"
 
 
@@ -40,11 +40,11 @@ def test_grid_2_levels_endpoints_only() -> None:
     cal = GridSearchCalibrator(levels_per_axis=2)
     result = cal.search(
         space=WeightSearchSpace(crossings=(50.0, 1000.0)),
-        budget=20000,
+        budget=25000,
         objective_fn=_objective_proportional_to_crossings,
-        top_k=1024,
+        top_k=2048,
     )
-    assert result.iteration_count == 2**10
+    assert result.iteration_count == 2**11
     crossings_values = {c.weights.crossings for c in result.top_candidates}
     assert crossings_values == {50.0, 1000.0}
 
@@ -59,14 +59,14 @@ def test_grid_budget_below_size_raises() -> None:
         )
 
 
-def test_grid_budget_threshold_is_n_to_10() -> None:
-    """Minimum viable budget is exactly levels^10."""
+def test_grid_budget_threshold_is_n_to_11() -> None:
+    """Minimum viable budget is exactly levels^11."""
     cal = GridSearchCalibrator(levels_per_axis=2)
-    # 2^10 = 1024; budget of 1023 must raise, 1024 must pass
-    with pytest.raises(ValueError, match="budget=1023 below grid size"):
+    # 2^11 = 2048; budget of 2047 must raise, 2048 must pass
+    with pytest.raises(ValueError, match="budget=2047 below grid size"):
         cal.search(
             space=WeightSearchSpace(),
-            budget=1023,
+            budget=2047,
             objective_fn=_objective_proportional_to_crossings,
         )
 

@@ -15,7 +15,11 @@ from zabbix_automap.layout.scoring import GeometryScorer
 def _scorer() -> GeometryScorer:
     return GeometryScorer(
         weights=ScoreWeights(
-            label_overlap=1.0, crossings=0.0, aspect_penalty=0.0, canvas_growth=0.0
+            host_label_overlap=1.0,
+            link_label_overlap=1.0,
+            crossings=0.0,
+            aspect_penalty=0.0,
+            canvas_growth=0.0,
         ),
         canvas=CanvasTarget(width=1000, height=1000, aspect_tolerance=1.0),
     )
@@ -36,11 +40,11 @@ def test_host_label_x_link_polyline() -> None:
         canvas_height=1000,
     )
     _, metrics, _ = _scorer().score(sg)
-    assert metrics.label_overlap_px > 0
+    assert metrics.host_label_overlap_px > 0
 
 
 def test_link_label_x_link_label() -> None:
-    """Two link labels sharing pixels count as overlap."""
+    """Two link labels sharing pixels count as link_label_overlap_px."""
     a = LabelBox(rect=Geometry(0, 0, 50, 20), kind="link_label", owner_id="l1")
     b = LabelBox(rect=Geometry(20, 0, 50, 20), kind="link_label", owner_id="l2")
     sg = ScoringGeometry(
@@ -51,11 +55,12 @@ def test_link_label_x_link_label() -> None:
         canvas_height=1000,
     )
     _, metrics, _ = _scorer().score(sg)
-    assert metrics.label_overlap_px == 30 * 20  # 30 px wide overlap, 20 tall
+    assert metrics.link_label_overlap_px == 30 * 20  # 30 px wide overlap, 20 tall
+    assert metrics.host_label_overlap_px == 0
 
 
 def test_host_label_x_host_label() -> None:
-    """Two host_labels sharing pixels count as overlap."""
+    """Two host_labels sharing pixels count as host_label_overlap_px."""
     a = LabelBox(rect=Geometry(0, 0, 50, 20), kind="host_label", owner_id="h1")
     b = LabelBox(rect=Geometry(40, 5, 50, 20), kind="host_label", owner_id="h2")
     sg = ScoringGeometry(
@@ -66,7 +71,8 @@ def test_host_label_x_host_label() -> None:
         canvas_height=1000,
     )
     _, metrics, _ = _scorer().score(sg)
-    assert metrics.label_overlap_px == 10 * 15  # 10 wide, 15 tall
+    assert metrics.host_label_overlap_px == 10 * 15  # 10 wide, 15 tall
+    assert metrics.link_label_overlap_px == 0
 
 
 def test_icon_x_icon_not_counted() -> None:
@@ -79,4 +85,5 @@ def test_icon_x_icon_not_counted() -> None:
         canvas_height=1000,
     )
     _, metrics, _ = _scorer().score(sg)
-    assert metrics.label_overlap_px == 0
+    assert metrics.host_label_overlap_px == 0
+    assert metrics.link_label_overlap_px == 0

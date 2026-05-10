@@ -2,7 +2,7 @@
 # Each axis is [min, max]. Bounds are inclusive.
 # These mirror the WeightSearchSpace defaults in contracts.py.
 crossings: [50.0, 1000.0]
-label_overlap: [0.5, 4.0]
+host_label_overlap: [0.5, 4.0]
 aspect_penalty: [1000.0, 10000.0]
 canvas_growth: [1000.0, 10000.0]
 edge_overlap: [10.0, 200.0]
@@ -11,3 +11,4 @@ container_border_cross: [100.0, 2000.0]
 cluster_aspect_penalty: [10.0, 1000.0]
 icon_label_overlap: [1.0, 20.0]
 parent_fill_penalty: [10.0, 1000.0]
+link_label_overlap: [1.0, 20.0]

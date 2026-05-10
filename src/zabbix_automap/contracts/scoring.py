@@ -85,7 +85,8 @@ class ScoreWeights:
     # iterative search naturally trades a few crossings for clean
     # corridor separation.
     crossings: float = 200.0
-    label_overlap: float = 1.0
+    host_label_overlap: float = 1.0  # WAS: label_overlap
+    link_label_overlap: float = 5.0  # NEW: link labels are denser / more critical
     aspect_penalty: float = 4000.0
     canvas_growth: float = 5000.0
     canvas_growth_budget: float = 0.30
@@ -110,7 +111,7 @@ class ScoreWeights:
     # F-19: per-pixel cost of a link crossing a container's title-band
     # rectangle. Container titles are short text rendered in the band at
     # the top of every container; lines crossing the title obscure it.
-    # Mirror of ``label_overlap`` with kind="container_label" enabled
+    # Mirror of ``host_label_overlap`` with kind="container_label" enabled
     # (those labels were previously excluded from the link×label test).
     container_label_overlap: float = 4.0
     # F-19: penalty per link segment that crosses a container's border
@@ -151,7 +152,8 @@ class Metrics:
     """
 
     crossings: int
-    label_overlap_px: int
+    host_label_overlap_px: int  # WAS: label_overlap_px
+    link_label_overlap_px: int  # NEW: link labels scored separately
     canvas_aspect: float
     aspect_deviation: float
     canvas_growth_ratio: float

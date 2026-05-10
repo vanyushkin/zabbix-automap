@@ -529,7 +529,8 @@ class Pipeline:
         )
         weights = ScoreWeights(
             crossings=search_cfg.weights.crossings,
-            label_overlap=search_cfg.weights.label_overlap,
+            host_label_overlap=search_cfg.weights.host_label_overlap,
+            link_label_overlap=search_cfg.weights.link_label_overlap,  # D2
             aspect_penalty=search_cfg.weights.aspect_penalty,
             canvas_growth=search_cfg.weights.canvas_growth,
             canvas_growth_budget=search_cfg.weights.canvas_growth_budget,

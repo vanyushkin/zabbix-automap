@@ -34,7 +34,8 @@ def test_aspect_penalty_table(
     canvas = CanvasTarget(width=1920, height=1080, aspect_tolerance=0.3)
     weights = ScoreWeights(
         crossings=0.0,
-        label_overlap=0.0,
+        host_label_overlap=0.0,
+        link_label_overlap=0.0,
         aspect_penalty=4000.0,
         canvas_growth=0.0,
         canvas_growth_budget=10.0,

@@ -126,7 +126,7 @@ def test_staged_respects_max_iterations() -> None:
     tree = _tree_with_n_cities(6)
     canvas = CanvasTarget(1920, 1080, 0.3)
     scorer = GeometryScorer(
-        weights=ScoreWeights(crossings=1000.0, label_overlap=10.0),
+        weights=ScoreWeights(crossings=1000.0, host_label_overlap=10.0, link_label_overlap=10.0),
         canvas=canvas,
     )
     result = StagedSearchStrategy().search(

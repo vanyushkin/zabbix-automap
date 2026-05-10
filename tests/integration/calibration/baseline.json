@@ -1,9 +1,9 @@
 {
   "visual_topology.yaml": {
-    "winner_score": 913863.3938186448,
+    "winner_score": 937047.3938186448,
     "winner_objectives": {
       "link_clarity": 128350.0,
-      "label_clarity": 757468.0,
+      "label_clarity": 780652.0,
       "container_respect": 21600.0,
       "canvas_fit": 6445.393818644753
     },
@@ -14,8 +14,8 @@
         757500.0
       ],
       [
-        97992.0,
-        659476.0
+        105624.0,
+        675028.0
       ],
       [
         6600.0,
@@ -28,10 +28,10 @@
     ]
   },
   "visual_topology_astar.yaml": {
-    "winner_score": 1269916.2305436628,
+    "winner_score": 1319700.2305436628,
     "winner_objectives": {
       "link_clarity": 926550.0,
-      "label_clarity": 274218.0,
+      "label_clarity": 324002.0,
       "container_respect": 13200.0,
       "canvas_fit": 55948.23054366285
     },
@@ -42,8 +42,8 @@
         1407650.0
       ],
       [
-        274218.0,
-        1375919.0
+        324002.0,
+        1454871.0
       ],
       [
         7200.0,
@@ -52,6 +52,34 @@
       [
         2826.7774124306316,
         55948.23054366285
+      ]
+    ]
+  },
+  "visual_topology_default.yaml": {
+    "winner_score": 1154615.2425386433,
+    "winner_objectives": {
+      "link_clarity": 227950.0,
+      "label_clarity": 886276.0,
+      "container_respect": 28200.0,
+      "canvas_fit": 12189.242538643182
+    },
+    "pareto_size": 12,
+    "pareto_axis_ranges": [
+      [
+        2200.0,
+        757500.0
+      ],
+      [
+        105624.0,
+        675028.0
+      ],
+      [
+        6600.0,
+        28800.0
+      ],
+      [
+        586.6507575895714,
+        5743.848719998428
       ]
     ]
   },
@@ -112,10 +140,10 @@
     ]
   },
   "visual_topology_lane.yaml": {
-    "winner_score": 567561.9862436999,
+    "winner_score": 579081.9862436999,
     "winner_objectives": {
       "link_clarity": 293000.0,
-      "label_clarity": 248472.0,
+      "label_clarity": 259992.0,
       "container_respect": 8400.0,
       "canvas_fit": 17689.986243699917
     },
@@ -126,8 +154,8 @@
         729800.0
       ],
       [
-        124236.0,
-        671772.0
+        129996.0,
+        681996.0
       ],
       [
         1800.0,

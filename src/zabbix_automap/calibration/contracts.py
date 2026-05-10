@@ -20,7 +20,7 @@ from zabbix_automap.contracts.scoring import ScoreWeights
 
 _AXIS_NAMES: tuple[str, ...] = (
     "crossings",
-    "label_overlap",
+    "host_label_overlap",  # WAS: "label_overlap"
     "aspect_penalty",
     "canvas_growth",
     "edge_overlap",
@@ -29,12 +29,13 @@ _AXIS_NAMES: tuple[str, ...] = (
     "cluster_aspect_penalty",
     "icon_label_overlap",  # B2: icon × label overlap (closes cloud-on-label blind spot)
     "parent_fill_penalty",  # C2: per-parent dead-zone penalty
+    "link_label_overlap",  # D2: NEW — link labels scored separately from host labels
 )
 
 
 @dataclass(frozen=True)
 class WeightSearchSpace:
-    """Per-weight (min, max) bounds for the 10 tunable ScoreWeights fields.
+    """Per-weight (min, max) bounds for the 11 tunable ScoreWeights fields.
 
     Constants (canvas_growth_budget, canvas_hard_cap, edge_overlap_angle_tol_deg,
     edge_overlap_dist_tol_px) are not tuned by calibration — they're
@@ -42,7 +43,7 @@ class WeightSearchSpace:
     """
 
     crossings: tuple[float, float] = (50.0, 1000.0)
-    label_overlap: tuple[float, float] = (0.5, 4.0)
+    host_label_overlap: tuple[float, float] = (0.5, 4.0)  # WAS: label_overlap
     aspect_penalty: tuple[float, float] = (1000.0, 10000.0)
     canvas_growth: tuple[float, float] = (1000.0, 10000.0)
     edge_overlap: tuple[float, float] = (10.0, 200.0)
@@ -51,6 +52,7 @@ class WeightSearchSpace:
     cluster_aspect_penalty: tuple[float, float] = (10.0, 1000.0)
     icon_label_overlap: tuple[float, float] = (1.0, 20.0)  # B2
     parent_fill_penalty: tuple[float, float] = (10.0, 1000.0)  # C2
+    link_label_overlap: tuple[float, float] = (1.0, 20.0)  # D2: NEW
 
     def __post_init__(self) -> None:
         for name in _AXIS_NAMES:
@@ -64,7 +66,7 @@ class WeightSearchSpace:
 
     @classmethod
     def axis_names(cls) -> tuple[str, ...]:
-        """Names of the 10 tuned axes, in canonical order."""
+        """Names of the 11 tuned axes, in canonical order."""
         return _AXIS_NAMES
 
 

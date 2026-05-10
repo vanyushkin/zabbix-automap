@@ -22,7 +22,8 @@ from zabbix_automap.contracts.scoring import Metrics, ScoreWeights
 def _metrics(
     *,
     crossings: int = 0,
-    label_overlap_px: int = 0,
+    host_label_overlap_px: int = 0,
+    link_label_overlap_px: int = 0,
     aspect_deviation: float = 0.0,
     canvas_growth_ratio: float = 1.0,
     edge_overlap_px: int = 0,
@@ -32,7 +33,8 @@ def _metrics(
 ) -> Metrics:
     return Metrics(
         crossings=crossings,
-        label_overlap_px=label_overlap_px,
+        host_label_overlap_px=host_label_overlap_px,
+        link_label_overlap_px=link_label_overlap_px,
         canvas_aspect=1.78,
         aspect_deviation=aspect_deviation,
         canvas_growth_ratio=canvas_growth_ratio,
@@ -57,10 +59,16 @@ def test_yardstick_uses_default_weights_for_crossings() -> None:
     assert score == defaults.crossings
 
 
-def test_yardstick_uses_default_weights_for_label_overlap() -> None:
+def test_yardstick_uses_default_weights_for_host_label_overlap() -> None:
     defaults = ScoreWeights()
-    _score, obj = _yardstick_score_and_objectives(_metrics(label_overlap_px=10))
-    assert obj.label_clarity == 10 * defaults.label_overlap
+    _score, obj = _yardstick_score_and_objectives(_metrics(host_label_overlap_px=10))
+    assert obj.label_clarity == 10 * defaults.host_label_overlap
+
+
+def test_yardstick_uses_default_weights_for_link_label_overlap() -> None:
+    defaults = ScoreWeights()
+    _score, obj = _yardstick_score_and_objectives(_metrics(link_label_overlap_px=10))
+    assert obj.label_clarity == 10 * defaults.link_label_overlap
 
 
 def test_yardstick_canvas_hard_cap_returns_inf() -> None:
@@ -83,7 +91,8 @@ def test_yardstick_immune_to_caller_weights() -> None:
     """
     metrics = _metrics(
         crossings=5,
-        label_overlap_px=200,
+        host_label_overlap_px=200,
+        link_label_overlap_px=50,
         edge_overlap_px=30,
         container_label_overlap_px=10,
         container_border_crossings=2,
@@ -107,7 +116,8 @@ def test_yardstick_score_equals_objectives_total() -> None:
     """Math identity: score == sum of axes (sub-project 2 contract preserved)."""
     metrics = _metrics(
         crossings=3,
-        label_overlap_px=50,
+        host_label_overlap_px=50,
+        link_label_overlap_px=20,
         aspect_deviation=0.4,
         canvas_growth_ratio=1.4,
         edge_overlap_px=10,

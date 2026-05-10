@@ -53,7 +53,7 @@ class BayesianSearchCalibrator:
             point = optimizer.ask()
             weights = ScoreWeights(
                 crossings=point[0],
-                label_overlap=point[1],
+                host_label_overlap=point[1],
                 aspect_penalty=point[2],
                 canvas_growth=point[3],
                 edge_overlap=point[4],
@@ -62,6 +62,7 @@ class BayesianSearchCalibrator:
                 cluster_aspect_penalty=point[7],
                 icon_label_overlap=point[8],
                 parent_fill_penalty=point[9],
+                link_label_overlap=point[10],
             )
             cand = objective_fn(weights)
             candidates.append(cand)
@@ -85,10 +86,10 @@ def _seed_from_rng(rng: random.Random | None) -> int:
 
 
 def _to_skopt_space(space: WeightSearchSpace) -> list[Real]:
-    """Map WeightSearchSpace's 10 axes onto skopt Real dimensions; auto log-prior."""
+    """Map WeightSearchSpace's 11 axes onto skopt Real dimensions; auto log-prior."""
     return [
         _to_real(space.crossings, "crossings"),
-        _to_real(space.label_overlap, "label_overlap"),
+        _to_real(space.host_label_overlap, "host_label_overlap"),
         _to_real(space.aspect_penalty, "aspect_penalty"),
         _to_real(space.canvas_growth, "canvas_growth"),
         _to_real(space.edge_overlap, "edge_overlap"),
@@ -97,6 +98,7 @@ def _to_skopt_space(space: WeightSearchSpace) -> list[Real]:
         _to_real(space.cluster_aspect_penalty, "cluster_aspect_penalty"),
         _to_real(space.icon_label_overlap, "icon_label_overlap"),
         _to_real(space.parent_fill_penalty, "parent_fill_penalty"),
+        _to_real(space.link_label_overlap, "link_label_overlap"),
     ]
 
 

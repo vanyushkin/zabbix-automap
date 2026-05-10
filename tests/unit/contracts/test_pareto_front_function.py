@@ -38,7 +38,8 @@ def _cand(
 ) -> IterationCandidate:
     metrics = Metrics(
         crossings=0,
-        label_overlap_px=0,
+        host_label_overlap_px=0,
+        link_label_overlap_px=0,
         canvas_aspect=1.78,
         aspect_deviation=0.0,
         canvas_growth_ratio=1.0,

@@ -104,7 +104,8 @@ def _load_config_with_weights(yaml_path: Path, weights: ScoreWeights) -> AppConf
     layout_search = output.setdefault("layout_search", {})
     layout_search["weights"] = {
         "crossings": weights.crossings,
-        "label_overlap": weights.label_overlap,
+        "host_label_overlap": weights.host_label_overlap,
+        "link_label_overlap": weights.link_label_overlap,
         "aspect_penalty": weights.aspect_penalty,
         "canvas_growth": weights.canvas_growth,
         "canvas_growth_budget": weights.canvas_growth_budget,
@@ -151,7 +152,8 @@ def _yardstick_score_and_objectives(
             weights.crossings * metrics.crossings + weights.edge_overlap * metrics.edge_overlap_px
         )
         label_clarity = (
-            weights.label_overlap * metrics.label_overlap_px
+            weights.host_label_overlap * metrics.host_label_overlap_px
+            + weights.link_label_overlap * metrics.link_label_overlap_px
             + weights.container_label_overlap * metrics.container_label_overlap_px
             + weights.icon_label_overlap * metrics.icon_label_overlap_px
         )
@@ -167,7 +169,8 @@ def _yardstick_score_and_objectives(
         weights.crossings * metrics.crossings + weights.edge_overlap * metrics.edge_overlap_px
     )
     label_clarity = (
-        weights.label_overlap * metrics.label_overlap_px
+        weights.host_label_overlap * metrics.host_label_overlap_px
+        + weights.link_label_overlap * metrics.link_label_overlap_px
         + weights.container_label_overlap * metrics.container_label_overlap_px
         + weights.icon_label_overlap * metrics.icon_label_overlap_px
     )

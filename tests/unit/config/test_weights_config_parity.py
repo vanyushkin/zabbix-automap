@@ -56,7 +56,8 @@ def test_pipeline_build_search_args_propagates_every_field() -> None:
     # Mirror the construction path used by Pipeline._build_search_args.
     sw = ScoreWeights(
         crossings=cfg.crossings,
-        label_overlap=cfg.label_overlap,
+        host_label_overlap=cfg.host_label_overlap,
+        link_label_overlap=cfg.link_label_overlap,  # D2
         aspect_penalty=cfg.aspect_penalty,
         canvas_growth=cfg.canvas_growth,
         canvas_growth_budget=cfg.canvas_growth_budget,

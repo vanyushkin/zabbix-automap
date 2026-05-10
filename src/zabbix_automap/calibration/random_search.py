@@ -55,13 +55,16 @@ def _sample(space: WeightSearchSpace, rng: random.Random) -> ScoreWeights:
     """Return a ScoreWeights with each tuned axis sampled within its bounds."""
     return ScoreWeights(
         crossings=_sample_axis(space.crossings, rng),
-        label_overlap=_sample_axis(space.label_overlap, rng),
+        host_label_overlap=_sample_axis(space.host_label_overlap, rng),
+        link_label_overlap=_sample_axis(space.link_label_overlap, rng),
         aspect_penalty=_sample_axis(space.aspect_penalty, rng),
         canvas_growth=_sample_axis(space.canvas_growth, rng),
         edge_overlap=_sample_axis(space.edge_overlap, rng),
         container_label_overlap=_sample_axis(space.container_label_overlap, rng),
         container_border_cross=_sample_axis(space.container_border_cross, rng),
         cluster_aspect_penalty=_sample_axis(space.cluster_aspect_penalty, rng),
+        icon_label_overlap=_sample_axis(space.icon_label_overlap, rng),
+        parent_fill_penalty=_sample_axis(space.parent_fill_penalty, rng),
     )
 
 

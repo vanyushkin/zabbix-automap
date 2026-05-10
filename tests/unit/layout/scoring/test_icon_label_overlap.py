@@ -101,7 +101,8 @@ def test_icon_label_overlap_reflected_in_metrics() -> None:
         weights=ScoreWeights(
             icon_label_overlap=5.0,
             crossings=0.0,
-            label_overlap=0.0,
+            host_label_overlap=0.0,
+            link_label_overlap=0.0,
             aspect_penalty=0.0,
             canvas_growth=0.0,
         ),

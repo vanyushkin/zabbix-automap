@@ -106,7 +106,8 @@ def test_edge_overlap_contributes_to_score() -> None:
     polys = (((0, 0), (100, 0)), ((20, 0), (80, 0)))
     weights = ScoreWeights(
         crossings=0.0,
-        label_overlap=0.0,
+        host_label_overlap=0.0,
+        link_label_overlap=0.0,
         aspect_penalty=0.0,
         canvas_growth=0.0,
         edge_overlap=50.0,

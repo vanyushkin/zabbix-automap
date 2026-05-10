@@ -22,7 +22,7 @@ _LOG_SCALE_RATIO = 100.0
 
 @dataclass
 class GridSearchCalibrator:
-    """Full-factorial grid over the 10 tuned axes. ``levels_per_axis`` per axis."""
+    """Full-factorial grid over the 11 tuned axes. ``levels_per_axis`` per axis."""
 
     levels_per_axis: int = 3
     name: str = "grid"
@@ -38,16 +38,16 @@ class GridSearchCalibrator:
         """Enumerate the full factorial grid; return top-K by objective_value ascending."""
         del rng  # GridSearch is deterministic; rng accepted for Protocol parity
         start = time.monotonic()
-        grid_size = self.levels_per_axis**10
+        grid_size = self.levels_per_axis**11
         if budget < grid_size:
             raise ValueError(
                 f"GridSearchCalibrator: budget={budget} below grid size {grid_size} "
-                f"({self.levels_per_axis} levels x 10 axes)"
+                f"({self.levels_per_axis} levels x 11 axes)"
             )
 
         axes_levels = (
             _axis_levels(space.crossings, self.levels_per_axis),
-            _axis_levels(space.label_overlap, self.levels_per_axis),
+            _axis_levels(space.host_label_overlap, self.levels_per_axis),
             _axis_levels(space.aspect_penalty, self.levels_per_axis),
             _axis_levels(space.canvas_growth, self.levels_per_axis),
             _axis_levels(space.edge_overlap, self.levels_per_axis),
@@ -56,12 +56,13 @@ class GridSearchCalibrator:
             _axis_levels(space.cluster_aspect_penalty, self.levels_per_axis),
             _axis_levels(space.icon_label_overlap, self.levels_per_axis),
             _axis_levels(space.parent_fill_penalty, self.levels_per_axis),
+            _axis_levels(space.link_label_overlap, self.levels_per_axis),
         )
         candidates: list[CalibrationCandidate] = []
         for combo in itertools.product(*axes_levels):
             weights = ScoreWeights(
                 crossings=combo[0],
-                label_overlap=combo[1],
+                host_label_overlap=combo[1],
                 aspect_penalty=combo[2],
                 canvas_growth=combo[3],
                 edge_overlap=combo[4],
@@ -70,6 +71,7 @@ class GridSearchCalibrator:
                 cluster_aspect_penalty=combo[7],
                 icon_label_overlap=combo[8],
                 parent_fill_penalty=combo[9],
+                link_label_overlap=combo[10],
             )
             candidates.append(objective_fn(weights))
         candidates.sort(key=lambda c: c.objective_value)

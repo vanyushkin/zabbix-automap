@@ -94,7 +94,8 @@ def _make_layout_result() -> LayoutResult:
 def _make_search_result(score: float = 1234.0) -> SearchResult:
     metrics = Metrics(
         crossings=2,
-        label_overlap_px=0,
+        host_label_overlap_px=0,
+        link_label_overlap_px=0,
         canvas_aspect=16 / 9,
         aspect_deviation=0.0,
         canvas_growth_ratio=0.0,

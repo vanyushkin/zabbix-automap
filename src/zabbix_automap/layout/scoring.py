@@ -60,7 +60,7 @@ class GeometryScorer:
         math.inf`` so the identity holds.
         """
         crossings = _count_crossings(sg.polylines)
-        overlap = _label_overlap(sg.label_rects, sg.polylines)
+        host_ov, link_ov = _label_overlap_split(sg.label_rects, sg.polylines)
         edge_ov = _edge_overlap(
             sg.polylines,
             angle_tol_deg=self.weights.edge_overlap_angle_tol_deg,
@@ -96,7 +96,8 @@ class GeometryScorer:
         growth = sg.area / reference_area
         link_clarity = self.weights.crossings * crossings + self.weights.edge_overlap * edge_ov
         label_clarity = (
-            self.weights.label_overlap * overlap
+            self.weights.host_label_overlap * host_ov
+            + self.weights.link_label_overlap * link_ov
             + self.weights.container_label_overlap * container_lbl_ov
             + self.weights.icon_label_overlap * icon_lbl_ov
         )
@@ -106,7 +107,8 @@ class GeometryScorer:
         if over_cap:
             metrics = Metrics(
                 crossings=crossings,
-                label_overlap_px=overlap,
+                host_label_overlap_px=host_ov,
+                link_label_overlap_px=link_ov,
                 canvas_aspect=ratio,
                 aspect_deviation=deviation,
                 canvas_growth_ratio=growth,
@@ -136,7 +138,8 @@ class GeometryScorer:
         score = link_clarity + label_clarity + container_respect + canvas_fit
         metrics = Metrics(
             crossings=crossings,
-            label_overlap_px=overlap,
+            host_label_overlap_px=host_ov,
+            link_label_overlap_px=link_ov,
             canvas_aspect=ratio,
             aspect_deviation=deviation,
             canvas_growth_ratio=growth,
@@ -277,27 +280,45 @@ def _segments_cross(
     return ((d2 < 0 < d1) or (d1 < 0 < d2)) and ((d4 < 0 < d3) or (d3 < 0 < d4))
 
 
-def _label_overlap(
+def _label_overlap_split(
     labels: tuple[LabelBox, ...],
     polys: tuple[tuple[tuple[int, int], ...], ...],
-) -> int:
-    """Sum of pixel² overlap across the 3 monitored collision types."""
-    total = 0
-    # label × label (host_label × host_label and link_label × link_label)
+) -> tuple[int, int]:
+    """Return (host_label_overlap_px, link_label_overlap_px).
+
+    Container labels are excluded from both totals.
+    Mixed pairs (host_label × link_label) are charged to host — the more
+    conservative choice, since host labels tend to be closer to icons and
+    already carry the bulk of crowding risk.
+    """
+    host_total = 0
+    link_total = 0
+    # label × label
     for i, a in enumerate(labels):
         for b in labels[i + 1 :]:
             if a.kind == "container_label" or b.kind == "container_label":
                 continue
-            total += _rect_overlap(a.rect, b.rect)
-    # host_label / link_label × link_polyline
+            ov = _rect_overlap(a.rect, b.rect)
+            if a.kind == "host_label" and b.kind == "host_label":
+                host_total += ov
+            elif a.kind == "link_label" and b.kind == "link_label":
+                link_total += ov
+            else:
+                # mixed pair (host_label × link_label): charge to host
+                host_total += ov
+    # label × polyline — distributed by label kind
     for label in labels:
         if label.kind == "container_label":
             continue
         for poly in polys:
             for s, t in zip(poly, poly[1:], strict=False):
                 if _segment_intersects_rect(s, t, label.rect):
-                    total += _segment_in_rect_pixels(s, t, label.rect)
-    return total
+                    px = _segment_in_rect_pixels(s, t, label.rect)
+                    if label.kind == "host_label":
+                        host_total += px
+                    elif label.kind == "link_label":
+                        link_total += px
+    return host_total, link_total
 
 
 def _icon_label_overlap(
@@ -345,7 +366,7 @@ def _container_label_polyline_overlap(
     """F-19: pixel² overlap of routed segments crossing container titles.
 
     Mirrors the existing host_label/link_label × polyline test in
-    ``_label_overlap`` but specifically targets ``container_label`` boxes
+    ``_label_overlap_split`` but specifically targets ``container_label`` boxes
     (which the legacy code excludes). Lines crossing a container's title
     band visually obscure the title, hurting readability.
     """

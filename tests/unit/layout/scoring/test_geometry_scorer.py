@@ -51,7 +51,8 @@ def test_canvas_growth_under_budget_no_penalty() -> None:
     canvas = CanvasTarget(width=1000, height=1000, aspect_tolerance=0.3)
     weights = ScoreWeights(
         crossings=0.0,
-        label_overlap=0.0,
+        host_label_overlap=0.0,
+        link_label_overlap=0.0,
         aspect_penalty=0.0,
         canvas_growth=5000.0,
         canvas_growth_budget=0.30,
@@ -77,7 +78,8 @@ def test_canvas_growth_over_budget_penalised() -> None:
     canvas = CanvasTarget(width=1000, height=1000, aspect_tolerance=10.0)
     weights = ScoreWeights(
         crossings=0.0,
-        label_overlap=0.0,
+        host_label_overlap=0.0,
+        link_label_overlap=0.0,
         aspect_penalty=0.0,
         canvas_growth=5000.0,
         canvas_growth_budget=0.30,
