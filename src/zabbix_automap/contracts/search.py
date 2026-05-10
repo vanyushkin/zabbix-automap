@@ -55,3 +55,5 @@ class SearchResult:
     history: tuple[IterationCandidate, ...]
     stopped_reason: StoppedReason
     pareto_front: tuple[IterationCandidate, ...]
+    # Wall-clock seconds spent in this search invocation (start → result returned).
+    wall_clock_seconds: float = 0.0

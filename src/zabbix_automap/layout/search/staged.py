@@ -260,7 +260,11 @@ class StagedSearchStrategy:
             if ctx.stop.early_exited:
                 break
         stopped: StoppedReason = ctx.stop.stop_reason or "exhausted"
-        return _build_result(ctx.history, stopped=stopped)
+        return _build_result(
+            ctx.history,
+            stopped=stopped,
+            wall_clock_seconds=time.monotonic() - ctx.start_time,
+        )
 
     def _stage1(self, ctx: _SearchContext) -> list[IterationCandidate]:
         n_root = len([c for c in ctx.tree.root.children if c.node_type != NodeType.GATEWAY])
@@ -540,11 +544,17 @@ class _SearchContext:
         return False
 
 
-def _build_result(history: list[IterationCandidate], *, stopped: StoppedReason) -> SearchResult:
+def _build_result(
+    history: list[IterationCandidate],
+    *,
+    stopped: StoppedReason,
+    wall_clock_seconds: float = 0.0,
+) -> SearchResult:
     winner = min(history, key=lambda c: c.score)
     return SearchResult(
         winner=winner,
         history=tuple(history),
         stopped_reason=stopped,
         pareto_front=pareto_front(history),
+        wall_clock_seconds=wall_clock_seconds,
     )

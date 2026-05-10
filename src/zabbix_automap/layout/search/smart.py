@@ -141,9 +141,17 @@ class SmartSearchStrategy:
         history: list[IterationCandidate] = list(staged.history)
         best = staged.winner
         if best.score <= budget.early_exit_score:
-            return _build_result(history, stopped="early_exit")
+            return _build_result(
+                history,
+                stopped="early_exit",
+                wall_clock_seconds=time.monotonic() - smart_start_time,
+            )
         if len(history) >= budget.max_iterations:
-            return _build_result(history, stopped="wall_clock")
+            return _build_result(
+                history,
+                stopped="wall_clock",
+                wall_clock_seconds=time.monotonic() - smart_start_time,
+            )
 
         ctx = _SearchContext(
             tree=tree,
@@ -182,7 +190,11 @@ class SmartSearchStrategy:
                 no_accept_streak += 1
             temperature *= self.cooling
 
-        return _build_result(ctx.history, stopped=stop_reason or "exhausted")
+        return _build_result(
+            ctx.history,
+            stopped=stop_reason or "exhausted",
+            wall_clock_seconds=time.monotonic() - smart_start_time,
+        )
 
     def _perturb(
         self,
