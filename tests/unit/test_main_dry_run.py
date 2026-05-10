@@ -86,7 +86,7 @@ def test_dry_run_does_not_call_zabbix_renderer(tmp_path: Path) -> None:
         pipeline_inst = MagicMock()
         pipeline_inst.run.return_value = MagicMock(rendered=[], errors=[])
 
-        def capture_pipeline_ctor(cfg: object, **kwargs: object) -> MagicMock:
+        def capture_pipeline_ctor(_cfg: object, **kwargs: object) -> MagicMock:
             captured_renderer.append(kwargs.get("renderer"))
             return pipeline_inst
 
@@ -155,7 +155,7 @@ def test_dry_run_errors_set_nonzero_exit(tmp_path: Path) -> None:
     assert result.exit_code != 0
 
 
-def test_dry_run_uses_capturing_renderer_end_to_end(tmp_path: Path) -> None:
+def test_dry_run_uses_capturing_renderer_end_to_end() -> None:
     """Integration smoke: Pipeline constructed with CapturingMapRenderer and FakeSource."""
     from zabbix_automap.config.app import AppConfig
     from zabbix_automap.pipeline import Pipeline

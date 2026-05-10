@@ -66,12 +66,12 @@ from zabbix_automap.observability.sensitivity import (
     run_sensitivity_sweep,
 )
 from zabbix_automap.pipeline import Pipeline
+from zabbix_automap.renderers._testing import CapturingMapRenderer
 from zabbix_automap.renderers.zabbix_sysmap import ZabbixSysmapRenderer
 
 if TYPE_CHECKING:
     from zabbix_automap.observability.explain import FixtureExplain
     from zabbix_automap.pipeline import PipelineRunReport
-    from zabbix_automap.renderers._testing import CapturingMapRenderer
 
 # Module-level imports trigger CALIBRATORS registration via side effect;
 # touch the names so ruff F401 sees them as used (suppression-free).
@@ -288,8 +288,6 @@ def _run_dry_map(
     Hermetic mode (no source either) is out of scope for v1 — use
     ``generate --dry-run`` (not yet implemented) for that use case.
     """
-    from zabbix_automap.renderers._testing import CapturingMapRenderer
-
     if cfg.source.type == "zabbix" and (
         cfg.source.zabbix is None
         or (

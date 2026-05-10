@@ -21,7 +21,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image
-from skimage.metrics import structural_similarity as ssim
+from skimage import metrics as _skimage_metrics
 
 _LATEST = Path("tests/integration/screenshots/latest")
 _GOLDEN = Path("tests/integration/screenshots/golden")
@@ -32,7 +32,7 @@ def _load_grayscale(path: Path, target_size: tuple[int, int] | None = None) -> n
     """Load PNG as grayscale uint8 numpy array, optionally resized."""
     img = Image.open(path).convert("L")
     if target_size and img.size != target_size:
-        img = img.resize(target_size, Image.BILINEAR)
+        img = img.resize(target_size, Image.Resampling.BILINEAR)
     return np.asarray(img, dtype=np.uint8)
 
 
@@ -40,7 +40,7 @@ def _compare(latest: Path, golden: Path) -> tuple[float, np.ndarray]:
     """Return (ssim_score, diff_array uint8 0-255)."""
     img_a = _load_grayscale(latest)
     img_b = _load_grayscale(golden, target_size=(img_a.shape[1], img_a.shape[0]))
-    score, diff = ssim(img_a, img_b, full=True)
+    score, diff = _skimage_metrics.structural_similarity(img_a, img_b, full=True)
     # Invert so dark = same, bright = different
     diff_u8: np.ndarray = 255 - (diff * 255).astype(np.uint8)
     return float(score), diff_u8

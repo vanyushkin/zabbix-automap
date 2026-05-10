@@ -32,6 +32,11 @@ dev = [
     "pip-audit>=2.7",
     "scikit-optimize>=0.10",
     "scikit-image>=0.22",
+    # numpy + Pillow are transitive (skimage depends on numpy; types-Pillow
+    # implies Pillow); L2 visual_diff uses them directly so declare explicitly
+    # for deptry's DEP003 hygiene check.
+    "numpy>=1.26",
+    "Pillow>=10.2",
 ]
 
 [build-system]
@@ -85,6 +90,13 @@ follow_imports = "skip"
 # than the resolved field type.
 extension-pkg-allow-list = ["pydantic"]
 load-plugins = ["pylint_pydantic"]
+
+[tool.pylint.typecheck]
+# scikit-image and Pillow expose dynamically-generated submodule members
+# (e.g. ``skimage.metrics.structural_similarity``, ``PIL.Image.BILINEAR``).
+# Pylint's static analysis can't resolve them; without the hint it emits
+# false-positive E0611/E1101 for the L2 visual_diff module.
+generated-members = "skimage.metrics.*,PIL.Image.*"
 
 [tool.pylint.basic]
 # Project policy: docstrings are required for public symbols only. Private
