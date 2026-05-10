@@ -92,14 +92,19 @@ def test_staged_winner_has_lowest_score_in_history() -> None:
     assert result.winner.score == min(c.score for c in result.history)
 
 
-def test_staged_terminates_and_picks_best_for_trivial_topology() -> None:
-    """StagedSearchStrategy terminates and selects the best-scoring candidate
-    for a trivial 2-city topology (no links, no crossings).
+def test_staged_early_exits_on_zero_score() -> None:
+    """StagedSearchStrategy fires early-exit as soon as a candidate scores
+    <= early_exit_score, regardless of the exact numeric score.
 
-    The winner must equal the minimum score found in the history, regardless
-    of the exact numeric score (which depends on canvas geometry and cannot
-    be pinned to 0.0 without assuming specific layout-sizing details)."""
-    tree = _tree_with_n_cities(2)  # trivial topology, no crossings expected
+    Setting early_exit_score=math.inf means the threshold is satisfied by any
+    finite score — the very first Stage-2 candidate triggers the exit.  This
+    tests the early-exit code path in _stage2_escalate directly, without
+    depending on a topology that coincidentally produces score=0.0 (which
+    changed when container inner_h grew to include the label band).
+    """
+    import math
+
+    tree = _tree_with_n_cities(2)
     canvas = CanvasTarget(1920, 1080, 0.3)
     scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
     result = StagedSearchStrategy().search(
@@ -108,10 +113,13 @@ def test_staged_terminates_and_picks_best_for_trivial_topology() -> None:
         capabilities=_caps(),
         canvas=canvas,
         scorer=scorer,
-        budget=SearchBudget(max_iterations=32, early_exit_score=0.0),
+        # plateau_iterations=0 disables plateau so only early_exit fires;
+        # without this, the trivial topology's uniform scores cause plateau
+        # to trigger in should_stop() before the early_exit check in stage 2.
+        budget=SearchBudget(max_iterations=32, early_exit_score=math.inf, plateau_iterations=0),
     )
+    assert result.stopped_reason == "early_exit"
     assert result.winner.score == min(c.score for c in result.history)
-    assert result.stopped_reason in {"early_exit", "plateau", "exhausted"}
 
 
 def test_staged_respects_max_iterations() -> None:
