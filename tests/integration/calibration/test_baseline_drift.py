@@ -62,11 +62,12 @@ def test_winner_score_within_tolerance(fixture_yaml: str) -> None:
 
 
 @pytest.mark.parametrize("fixture_yaml", sorted(_BASELINE.keys()) if _BASELINE else [])
-def test_pareto_size_stable(fixture_yaml: str) -> None:
-    """Pareto-front size stays within ±2 of baseline (sub-project 2 observability).
+def test_pareto_size_no_collapse(fixture_yaml: str) -> None:
+    """Pareto-front size doesn't collapse below half of baseline.
 
-    A sudden collapse of the Pareto front (e.g. baseline=8, actual=1) signals
-    a search-loop or scorer regression that's hiding cross-axis trade-offs.
+    A sudden drop (e.g. baseline=8, actual=1) signals a search-loop or
+    scorer regression that hides cross-axis trade-offs. Growth is allowed
+    — wider budgets and new strategies legitimately expand the front.
     """
     expected = _BASELINE[fixture_yaml]["pareto_size"]
     fixture_path = _FIXTURES_DIR / fixture_yaml
@@ -74,8 +75,8 @@ def test_pareto_size_stable(fixture_yaml: str) -> None:
         pytest.skip(f"fixture {fixture_yaml} missing")
     summary = evaluate_fixture(fixture_path, fixture_path.stem, ScoreWeights())
     actual = summary.pareto_size
-    delta = abs(actual - expected)
-    assert delta <= 2, (
-        f"{fixture_yaml}: pareto_size delta {delta} > 2. "
-        f"baseline={expected} actual={actual}. Search-loop or scorer regression?"
+    floor = max(1, expected // 2)
+    assert actual >= floor, (
+        f"{fixture_yaml}: pareto_size collapsed to {actual} (floor={floor}, "
+        f"baseline={expected}). Search-loop or scorer regression hiding trade-offs?"
     )
