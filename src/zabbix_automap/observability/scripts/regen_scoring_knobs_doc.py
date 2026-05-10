@@ -16,9 +16,19 @@ import re
 import sys
 from datetime import date
 from pathlib import Path
+from typing import TypedDict
 
 from zabbix_automap.observability.knob_registry import KNOBS
 from zabbix_automap.observability.sensitivity import SensitivityReport, run_sensitivity_sweep
+
+
+class _SensitivityRecord(TypedDict):
+    """Structured per-knob sensitivity entry consumed by the doc renderer."""
+
+    fixture: str
+    max_abs: float
+    direction: str
+
 
 logger = logging.getLogger(__name__)
 
@@ -42,26 +52,26 @@ _CANONICAL_FIXTURES = (
 
 def _aggregate_per_knob_sensitivity(
     reports: dict[str, SensitivityReport],
-) -> dict[str, dict[str, object]]:
+) -> dict[str, _SensitivityRecord]:
     """For each knob, find max |Δ score| and which fixture surfaced it.
 
-    Returns a mapping of ``knob_name → {fixture, max_abs, direction}``.
+    Returns a mapping of ``knob_name → SensitivityRecord``.
     Only knobs that produced a non-zero delta on at least one fixture are
     included; knobs at their clamped bound on all fixtures are absent.
     """
-    per_knob: dict[str, dict[str, object]] = {}
+    per_knob: dict[str, _SensitivityRecord] = {}
     for fixture_name, report in reports.items():
         for p in report.perturbations:
             max_abs = max((abs(d) for d in p.map_deltas.values()), default=0.0)
             if max_abs == 0:
                 continue
             current = per_knob.get(p.knob_name)
-            if current is None or max_abs > float(current["max_abs"]):  # type: ignore[arg-type]
-                per_knob[p.knob_name] = {
-                    "fixture": fixture_name,
-                    "max_abs": max_abs,
-                    "direction": p.direction,
-                }
+            if current is None or max_abs > current["max_abs"]:
+                per_knob[p.knob_name] = _SensitivityRecord(
+                    fixture=fixture_name,
+                    max_abs=max_abs,
+                    direction=p.direction,
+                )
     return per_knob
 
 
@@ -72,22 +82,20 @@ def _aggregate_per_knob_sensitivity(
 
 def _render_block(
     knob_name: str,
-    sensitivity: dict[str, object] | None,
+    sensitivity: _SensitivityRecord | None,
 ) -> str:
     """Render the auto-generated block content for one knob."""
     today = date.today().isoformat()
     if sensitivity is None:
         return (
-            f"**Sensitivity (auto-generated {today})**: "
+            f"**Sensitivity for `{knob_name}` (auto-generated {today})**: "
             "not measurable on canonical fixtures (always at clamped bound)."
         )
-    fixture = sensitivity["fixture"]
-    max_abs = float(sensitivity["max_abs"])  # type: ignore[arg-type]
-    direction = sensitivity["direction"]
     return (
         f"**Sensitivity (auto-generated {today})**:\n"
-        f"- Most sensitive fixture: `{fixture}` "
-        f"(max |Δ score| = {max_abs:.0f}, direction {direction})"
+        f"- Most sensitive fixture: `{sensitivity['fixture']}` "
+        f"(max |Δ score| = {sensitivity['max_abs']:.0f}, "
+        f"direction {sensitivity['direction']})"
     )
 
 

@@ -162,7 +162,7 @@ def test_aggregate_picks_largest_abs_delta_across_fixtures() -> None:
     }
     result = _aggregate_per_knob_sensitivity(reports)
     assert result["aspect_penalty"]["fixture"] == "fixture_b"
-    assert float(result["aspect_penalty"]["max_abs"]) == 20000.0  # type: ignore[arg-type]
+    assert float(result["aspect_penalty"]["max_abs"]) == 20000.0
 
 
 def test_aggregate_ignores_zero_delta_perturbations() -> None:
@@ -189,7 +189,7 @@ def test_aggregate_handles_negative_deltas_via_abs() -> None:
         ),
     }
     result = _aggregate_per_knob_sensitivity(reports)
-    assert float(result["edge_overlap"]["max_abs"]) == 9000.0  # type: ignore[arg-type]
+    assert float(result["edge_overlap"]["max_abs"]) == 9000.0
 
 
 def test_aggregate_empty_reports() -> None:
@@ -216,4 +216,4 @@ def test_aggregate_multi_map_picks_largest_abs_across_maps() -> None:
         )
     }
     result = _aggregate_per_knob_sensitivity(reports)
-    assert float(result["aspect_penalty"]["max_abs"]) == 8000.0  # type: ignore[arg-type]
+    assert float(result["aspect_penalty"]["max_abs"]) == 8000.0
