@@ -18,6 +18,8 @@ Key design choices:
 
 from __future__ import annotations
 
+import itertools
+
 from zabbix_automap.config.topology_spec import CitySpec, TopologySpec
 from zabbix_automap.generator.factories import FACTORIES
 from zabbix_automap.generator.factories.base import (
@@ -48,16 +50,29 @@ class TopologyGenerator:
 
         Iterates clients first (with their cities) then shared cities. Returns
         the aggregated :class:`CreatedHost` list across all factories.
+
+        A fresh ``group_index`` counter is created per ``generate()`` call and
+        threaded through every per-city :class:`GeneratorContext`, so server
+        groups across cities never collide in the CGN pool yet two back-to-back
+        runs on the same spec produce byte-identical hosts.
         """
+        group_counter = itertools.count()
         results: list[CreatedHost] = []
         for client_spec in spec.clients:
             for city in client_spec.cities:
-                results.extend(self._generate_city(city, client=client_spec.name))
+                results.extend(
+                    self._generate_city(city, client=client_spec.name, counter=group_counter)
+                )
         for city in spec.shared:
-            results.extend(self._generate_city(city, client=None))
+            results.extend(self._generate_city(city, client=None, counter=group_counter))
         return results
 
-    def _generate_city(self, city: CitySpec, client: str | None) -> list[CreatedHost]:
+    def _generate_city(
+        self,
+        city: CitySpec,
+        client: str | None,
+        counter: itertools.count[int],
+    ) -> list[CreatedHost]:
         ctx = GeneratorContext(
             writer=self._writer,
             location=city.location,
@@ -65,6 +80,7 @@ class TopologyGenerator:
             client=client,
             tag_prefix=self._tag_prefix,
             template_ids=self._template_ids,
+            next_group_index=counter.__next__,
         )
         results: list[CreatedHost] = []
         for primitive in city.blocks:

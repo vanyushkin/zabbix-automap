@@ -9,8 +9,6 @@ side can render the VPN dashed link.
 
 from __future__ import annotations
 
-import itertools
-
 from zabbix_automap.contracts import ServerGroupPrimitive, TopologyPrimitive
 from zabbix_automap.generator.factories._ip_alloc import private_ip, public_ip
 from zabbix_automap.generator.factories._vpn_ip_alloc import vpn_ip
@@ -32,7 +30,6 @@ class ServerGroupFactory:
     """Generator-side factory for ``ServerGroupPrimitive``."""
 
     primitive_type: type[TopologyPrimitive] = ServerGroupPrimitive
-    _group_counter = itertools.count()
 
     def generate(self, ctx: GeneratorContext, primitive: TopologyPrimitive) -> list[CreatedHost]:
         """Create ``primitive.count`` server hosts with addressing and optional VPN segment tag."""
@@ -44,7 +41,7 @@ class ServerGroupFactory:
         city3 = _city_prefix(ctx.city)
         group_id = ctx.writer.ensure_group("Servers")
         group_id_tag = f"{primitive.role}-{ctx.city}"
-        group_index = next(ServerGroupFactory._group_counter)
+        group_index = ctx.next_group_index()
 
         results: list[CreatedHost] = []
         for i in range(primitive.count):

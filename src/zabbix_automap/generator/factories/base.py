@@ -9,6 +9,8 @@ parity per the spec — Tasks 5.3-5.5 implement the concrete factories).
 
 from __future__ import annotations
 
+import itertools
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
@@ -22,6 +24,17 @@ class CreatedHost:
 
     host_id: str
     technical_name: str
+
+
+def _fresh_group_counter() -> Callable[[], int]:
+    """Default ``next_group_index`` factory: a brand-new monotonic counter.
+
+    Each ``GeneratorContext`` constructed without an explicit counter gets its
+    own fresh sequence starting at 0. ``TopologyGenerator`` overrides this so
+    every per-city context built within one generator run shares a single
+    counter, keeping CGN-pool IP allocations collision-free across cities.
+    """
+    return itertools.count().__next__
 
 
 @dataclass
@@ -38,6 +51,12 @@ class GeneratorContext:
     # callers that don't care about triggers (round-trip tests, doc
     # examples) keep working unchanged.
     template_ids: dict[str, str] = field(default_factory=dict)
+    # Monotonic counter for ServerGroup CGN-pool subnet allocation. Shared
+    # across all contexts in one ``TopologyGenerator`` run so two server
+    # groups in different cities never land in the same /24. Defaults to a
+    # fresh per-context counter so direct ``GeneratorContext(...)``
+    # construction (used heavily in unit tests) is automatically isolated.
+    next_group_index: Callable[[], int] = field(default_factory=_fresh_group_counter)
     _next_host_id: int = 0
 
     def next_host_id(self) -> str:
