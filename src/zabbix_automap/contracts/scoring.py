@@ -104,6 +104,19 @@ class ScoreWeights:
     link_label_overlap: float = 20.0  # NEW: link labels are denser / more critical
     aspect_penalty: float = 220000.0
     canvas_growth: float = 1000.0
+    # ``canvas_growth_budget`` defines how far a candidate canvas may exceed
+    # the *target* before the ``canvas_growth`` penalty starts. The metric
+    # ``canvas_growth_ratio = candidate_area / target_area`` enters the score
+    # via ``canvas_growth * max(0, ratio - 1.0 - canvas_growth_budget)``.
+    #
+    # Worked example with defaults (canvas_growth=1000, budget=0.30, target=1920×1080):
+    #   ratio = 1.30 (candidate area ≈ 2.66 Mpx)  → contribution = 0   (free)
+    #   ratio = 1.50 (candidate area ≈ 3.11 Mpx)  → contribution = 200
+    #   ratio = 1.80 (candidate area ≈ 3.73 Mpx)  → contribution = 500
+    #
+    # ``canvas_hard_cap`` (below) is the *absolute* ceiling; once
+    # ``ratio - 1.0 > canvas_hard_cap`` the scorer returns +inf and the
+    # candidate is rejected outright by the search loop.
     canvas_growth_budget: float = 0.30
     canvas_hard_cap: float = 0.60
     # F-16: per-pixel cost of co-linear edge overlap (two segments lying
