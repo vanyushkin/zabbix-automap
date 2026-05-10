@@ -30,6 +30,7 @@ from zabbix_utils.exceptions import APIRequestError, ProcessingError
 
 from zabbix_automap.client_scope import ClientScope
 from zabbix_automap.config.app import AppConfig, TopologyRuleConfig
+from zabbix_automap.config.canvas_check import check_canvas_sizes
 from zabbix_automap.config.enrichment import (
     DefaultValueSourceConfig,
     EnrichmentConfig,
@@ -222,6 +223,12 @@ class Pipeline:
         self._explicit_source = source
         self._explicit_renderer = renderer
         self._use_routing_cache = use_routing_cache
+
+        # K2: proactive canvas-size warning at pipeline construction time.
+        # Avoids the user discovering "Map overflow: scale=0.xx" only after
+        # generation + rendering have run.
+        for msg in check_canvas_sizes(config):
+            logger.warning("canvas-size: %s", msg)
 
     # ── Construction helpers ─────────────────────────────────────────────
 
