@@ -44,7 +44,7 @@ from zabbix_automap.layout.search.staged import (
     _SearchContext,
 )
 
-_ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar")
+_ROUTING_NAMES: tuple[str, ...] = ("gap_fill", "lane_track", "astar", "hybrid")
 
 _CycleT = TypeVar("_CycleT")
 
@@ -221,12 +221,12 @@ class SmartSearchStrategy:
                 astar_bend_penalty=params.astar_bend_penalty,
             )
         elif choice == "routing":
-            idx = _ROUTING_NAMES.index(routing) if routing in _ROUTING_NAMES else 0
-            new_idx = max(
-                0,
-                min(len(_ROUTING_NAMES) - 1, idx + rng.choice((-1, 1))),
-            )
-            new_routing = _ROUTING_NAMES[new_idx]
+            # Cycle to the next routing strategy in ``_ROUTING_NAMES``. With
+            # four entries (gap_fill, lane_track, astar, hybrid), repeated
+            # routing perturbations walk the full menu — every strategy
+            # reachable from every starting point. Cycle (vs. +/-1 walk)
+            # avoids the ladder being absorbing at the endpoints.
+            new_routing = _next_in_cycle(_ROUTING_NAMES, routing)
             if not _pair_is_valid(params.lane_strategy, new_routing):
                 # skip the invalid routing mutation; keep current routing unchanged
                 pass
