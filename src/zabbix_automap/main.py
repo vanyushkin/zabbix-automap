@@ -573,6 +573,36 @@ def explain_cmd(
     typer.echo(output)
 
 
+@app.command("doctor")
+def doctor_cmd(
+    fixture: Annotated[Path, typer.Argument(help="Fixture YAML path")],
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Machine-readable JSON output")
+    ] = False,
+) -> None:
+    """Run heuristic health check on a fixture and output suggested knob adjustments."""
+    from zabbix_automap.observability.doctor import (
+        diagnose,
+        format_doctor_json,
+        format_doctor_text,
+    )
+    from zabbix_automap.observability.explain import explain_fixture
+
+    if not fixture.exists():
+        typer.echo(f"Fixture not found: {fixture}", err=True)
+        raise typer.Exit(code=1)
+
+    try:
+        result = explain_fixture(fixture)
+    except ValueError as exc:
+        typer.echo(f"doctor error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    diagnoses = diagnose(result)
+    output = format_doctor_json(diagnoses) if json_output else format_doctor_text(diagnoses)
+    typer.echo(output)
+
+
 @app.command("calibrate")
 def calibrate_cmd(
     strategy: Annotated[
