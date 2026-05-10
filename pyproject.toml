@@ -55,6 +55,13 @@ warn_unused_ignores = true
 warn_redundant_casts = true
 warn_unreachable = true
 
+[[tool.mypy.overrides]]
+# scikit-optimize ships no type stubs and no py.typed marker. Project-permitted
+# escape for stub-less external libs (mirrors the policy used for other
+# untyped third-party deps).
+module = ["skopt", "skopt.*"]
+ignore_missing_imports = true
+
 [tool.pylint.main]
 # pydantic is a C extension; without these hints pylint emits false-positive
 # E1101 (no-member) on attribute access against pydantic model instances —
