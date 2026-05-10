@@ -25,6 +25,39 @@ without touching the topology, layout, or visual policy code.
 - `pip-audit` — known-vulnerability scan (advisories don't block)
 - `pytest --cov-fail-under=90` — coverage gate
 
+## Quick Start
+
+For a fresh checkout:
+
+```bash
+# 1. Install
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/playwright install chromium
+
+# 2. Verify
+scripts/qa quick                    # ~10s — lint + types + unit tests
+
+# 3. Demo (Docker required)
+scripts/demo                        # spins up Zabbix on :8080, generates demo map
+# Open http://localhost:8080 → Maps → Inventory  (admin/zabbix)
+
+# 4. Render against your own Zabbix
+cp config.example.yaml my-config.yaml
+# Edit my-config.yaml: set source.zabbix.url, api_token, host_filter_tag
+.venv/bin/zabbix-automap map --config my-config.yaml
+```
+
+For debugging visual quality issues:
+
+```bash
+.venv/bin/zabbix-automap doctor my-config.yaml         # health-check + suggestions
+.venv/bin/zabbix-automap explain my-config.yaml        # detailed score breakdown
+.venv/bin/zabbix-automap sensitivity my-config.yaml    # per-knob sensitivity sweep
+```
+
+See [docs/observability.md](docs/observability.md) for the full debugging workflow and [docs/scoring-knobs.md](docs/scoring-knobs.md) for the knob cheatsheet.
+
 ## Architecture
 
 ```
