@@ -23,7 +23,11 @@ from zabbix_automap.contracts.scoring import ScoreWeights
 
 DEFAULT_PASS_THRESHOLD = 0.5
 
-# JavaScript snippet shared with tests/integration/test_visual.py.
+# JavaScript snippet for DOM-rect extraction. Conceptually parallel to the
+# `_JS_GEOMETRY` snippet in tests/integration/test_visual.py but tuned for
+# the calibration harness (different filtering thresholds; viewport-relative
+# rather than SVG-relative coordinates). The two are NOT identical strings;
+# refactoring them into one shared helper is deferred future work.
 # Returns post-layout DOM bounding rects for icons + first-tspan text rects.
 _JS_GEOMETRY = """
 (() => {

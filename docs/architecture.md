@@ -585,4 +585,6 @@ This sub-project replaced and deleted the following ad-hoc scripts:
 `test_cross_scorer_invariant.py` integration test (its concern is
 covered by the new Playwright validation harness). Their roles are now
 served by `zabbix-automap calibrate`. Historical experiments can be
-reproduced via custom `--space` YAMLs and `--strategy grid --grid-levels 2`.
+reproduced by writing a custom `--space` YAML that pins all axes except
+the dimension under study to a single bracketed range, and running
+`--strategy random --budget N`.

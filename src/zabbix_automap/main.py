@@ -556,8 +556,10 @@ def calibrate_cmd(
     )
     if validate_top_n > 0:
         typer.echo(
-            f"calibrate: --validate-top-n {validate_top_n} requested; "
-            "Playwright validation runs separately via "
-            "tests/integration/calibration/test_validation_harness.py"
+            f"calibrate: WARNING --validate-top-n={validate_top_n} is reserved for a "
+            "future iteration and currently has no effect. Run the standalone harness "
+            "via `.venv/bin/pytest tests/integration/calibration/test_validation_harness.py` "
+            "for now (requires a dumped SVG artefact under tests/integration/screenshots/latest/).",
+            err=True,
         )
     _emit_report(result, output)
