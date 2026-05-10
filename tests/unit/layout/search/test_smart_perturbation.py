@@ -11,6 +11,7 @@ from __future__ import annotations
 import random
 from collections.abc import Iterator
 from dataclasses import replace as dc_replace
+from unittest.mock import Mock
 
 from zabbix_automap.contracts import (
     HierarchyNode,
@@ -296,4 +297,61 @@ def test_pack_density_below_one_increases_padding() -> None:
     assert loose_root.width > tight_root.width or loose_root.height > tight_root.height, (
         f"pack_density=0.4 should produce a larger container than 1.0; "
         f"tight={tight_root}, loose={loose_root}"
+    )
+
+
+def test_perturb_non_density_branch_preserves_container_pack_density() -> None:
+    """Regression: non-density perturbation branches must preserve container_pack_density.
+
+    This test guards against the bug where a verbose _LayoutParams(...) constructor
+    in a non-density branch silently drops container_pack_density by forgetting to
+    pass container_pack_density=params.container_pack_density.
+
+    Strategy:
+    - Build a base IterationCandidate with container_pack_density=0.4 (non-default).
+    - Call _perturb() with a mock RNG that forces the "max_cols" branch (a
+      non-density branch that was one of the 6 fixed by C3).
+    - Assert the returned params still carry container_pack_density=0.4.
+    """
+    tree = _tree(3)
+    canvas = CanvasTarget(1920, 1080, 0.3)
+    scorer = GeometryScorer(weights=ScoreWeights(), canvas=canvas)
+    budget = SearchBudget(max_iterations=4, plateau_iterations=4)
+
+    # Get a real base candidate from staged so layout/metrics are valid.
+    staged = StagedSearchStrategy(use_cache=False).search(
+        tree,
+        scope="admin",
+        capabilities=_caps(),
+        canvas=canvas,
+        scorer=scorer,
+        budget=budget,
+    )
+    base = staged.winner
+
+    # Override layout_params to have container_pack_density=0.4 (non-default).
+    NON_DEFAULT_DENSITY = 0.4
+    modified_params: tuple[tuple[str, object], ...] = tuple(
+        (k, NON_DEFAULT_DENSITY if k == "container_pack_density" else v)
+        for k, v in base.layout_params
+    )
+    base_with_custom_density = dc_replace(base, layout_params=modified_params)
+
+    # Build a mock RNG that forces the "max_cols" perturbation branch.
+    # _perturb calls rng.choice(choices) to pick the branch, then
+    # rng.choice((-1, 1)) inside the max_cols branch to pick direction.
+    mock_rng = Mock(spec=random.Random)
+    mock_rng.choice.side_effect = ["max_cols", 1]
+
+    smart = SmartSearchStrategy()
+    result_params, _routing = smart._perturb(
+        base_with_custom_density,
+        mock_rng,
+        scope="admin",
+    )
+
+    # The "max_cols" branch must have forwarded container_pack_density.
+    assert result_params.container_pack_density == NON_DEFAULT_DENSITY, (
+        f"Non-density perturbation branch 'max_cols' dropped container_pack_density: "
+        f"expected {NON_DEFAULT_DENSITY}, got {result_params.container_pack_density}"
     )
