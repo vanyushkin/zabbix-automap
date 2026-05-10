@@ -61,6 +61,7 @@ class WeightsConfig(BaseModel):
     edge_overlap_dist_tol_px: float = 4.0
     container_label_overlap: float = 4.0
     container_border_cross: float = 600.0
+    cluster_aspect_penalty: float = 100.0  # NEW: T6
 
 
 class LayoutSearchConfig(BaseModel):

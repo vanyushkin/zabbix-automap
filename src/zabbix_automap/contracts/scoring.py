@@ -48,6 +48,9 @@ class ScoringGeometry:
     canvas_width: int
     canvas_height: int
     container_rects: tuple[Geometry, ...] = ()
+    aspect_qualifying_container_rects: tuple[
+        Geometry, ...
+    ] = ()  # NEW: T6 (subset of container_rects with >= 2 children)
 
     @property
     def area(self) -> int:
@@ -112,6 +115,7 @@ class ScoreWeights:
     # need to enter the child container. Counts unrelated containers'
     # borders only, which is the visual noise the user wants to reduce.
     container_border_cross: float = 600.0
+    cluster_aspect_penalty: float = 100.0  # NEW: per-container aspect deviation penalty (T6)
 
 
 @dataclass(frozen=True)
@@ -140,3 +144,4 @@ class Metrics:
     container_label_overlap_px: int = 0
     container_border_crossings: int = 0
     over_hard_cap: bool = False
+    cluster_aspect_deviation_sum: float = 0.0  # NEW: sum of per-container aspect deviations (T6)
