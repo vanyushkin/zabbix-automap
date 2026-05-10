@@ -150,8 +150,10 @@ python3 -m venv .venv
 
 ## Scripts
 
-Four subcommand-driven entry points live in `scripts/`. Executable, project-root-aware,
-callable from any directory.
+Eight scripts live in `scripts/`. Four are subcommand-driven (`qa`, `test`,
+`stack`, `demo`); four are single-purpose (`visual-diff`, `regen-calibration-baseline`,
+`regen-scoring-knobs-doc`, `scoring-correlation`). All are executable,
+project-root-aware, and callable from any directory.
 
 | Script | Purpose |
 |---|---|
@@ -168,6 +170,9 @@ callable from any directory.
 | `scripts/stack reset [--tests]` | down + up (drops volumes) |
 | `scripts/demo [args]` | end-to-end demo on 8080 (uses demo stack); see `scripts/demo --help` |
 | `scripts/visual-diff` | SSIM regression diff: compare `latest/` screenshots vs `golden/`; `--update` rebaselines |
+| `scripts/regen-calibration-baseline` | Regenerate `tests/integration/calibration/baseline.json` after intentional weight changes; run when `test_baseline_drift.py` fails by design |
+| `scripts/regen-scoring-knobs-doc` | Regenerate `docs/scoring-knobs.md` from the `knob_registry`; run after adding/removing a `ScoreWeight` |
+| `scripts/scoring-correlation` | Run a metric-vs-weight correlation sweep on a fixture (M2 observability); outputs ranked Markdown |
 
 ### Demo vs tests stacks
 
