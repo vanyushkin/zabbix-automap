@@ -238,6 +238,51 @@ def _diagnose_pareto_health(m: MapExplain) -> list[Diagnosis]:
     return []
 
 
+def _diagnose_overflow(m: MapExplain) -> list[Diagnosis]:
+    """G2: element-position overflow heuristics — these should be 0 in healthy layouts.
+
+    Fires at ERROR severity when either G2 metric is non-zero. Unlike the
+    label/link heuristics (which have tunable thresholds), overflow should
+    never occur in a correct layout: any non-zero value is a layout geometry
+    bug, not a calibration issue.
+    """
+    cr_axis = next((a for a in m.score_axes if a.axis_name == "container_respect"), None)
+    if not cr_axis:
+        return []
+    out: list[Diagnosis] = []
+    for term in cr_axis.terms:
+        if term.term_name == "child_overflow_penalty" and term.raw_metric > 0:
+            out.append(
+                Diagnosis(
+                    severity="error",
+                    map_name=m.map_name,
+                    summary=(
+                        f"child container overflow: {term.raw_metric:.0f} px² of children "
+                        "extending outside their parent's bounds"
+                    ),
+                    suggested_knob="child_overflow_penalty",
+                    suggested_action=(
+                        "this is a layout bug, not a knob issue — "
+                        "investigate geometry accounting in adaptive.py"
+                    ),
+                )
+            )
+        if term.term_name == "host_outside_container_penalty" and term.raw_metric > 0:
+            out.append(
+                Diagnosis(
+                    severity="error",
+                    map_name=m.map_name,
+                    summary=(f"{int(term.raw_metric)} hosts/clouds placed outside any container"),
+                    suggested_knob="host_outside_container_penalty",
+                    suggested_action=(
+                        "check geometry_hint right-edge placements; "
+                        "city.width may need to extend to include edge clouds"
+                    ),
+                )
+            )
+    return out
+
+
 # ── Helpers ───────────────────────────────────────────────────────────────────
 
 
@@ -271,6 +316,7 @@ def diagnose(explain: FixtureExplain) -> tuple[Diagnosis, ...]:
         diagnoses.extend(_diagnose_label_collisions(m))
         diagnoses.extend(_diagnose_canvas_growth(m))
         diagnoses.extend(_diagnose_pareto_health(m))
+        diagnoses.extend(_diagnose_overflow(m))
     return tuple(diagnoses)
 
 

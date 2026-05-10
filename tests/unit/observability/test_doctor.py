@@ -639,3 +639,185 @@ def test_diagnose_empty_maps() -> None:
     fe = _make_fixture(())
     diagnoses = diagnose(fe)
     assert diagnoses == ()
+
+
+# ── overflow heuristic (G2) ───────────────────────────────────────────────────
+
+
+def _map_with_overflow(
+    child_overflow_area: float = 0.0,
+    host_outside_count: float = 0.0,
+) -> MapExplain:
+    """Build a MapExplain with controlled G2 overflow raw metrics.
+
+    A crossings baseline (500 × 50 = 25 000) keeps link_clarity non-trivial
+    so no single axis accidentally exceeds 70% and triggers the dominant-axis
+    heuristic unexpectedly.
+    """
+    link_terms: tuple[TermContribution, ...] = (
+        _term("crossings", 500.0, 50.0),
+        _term("edge_overlap", 0.0, 156.0),
+    )
+    link_total = sum(t.contribution for t in link_terms)
+    label_terms: tuple[TermContribution, ...] = (
+        _term("host_label_overlap", 0.0, 0.5),
+        _term("link_label_overlap", 0.0, 20.0),
+        _term("icon_label_overlap", 0.0, 1.0),
+        _term("container_label_overlap", 0.0, 4.3),
+    )
+    container_terms: tuple[TermContribution, ...] = (
+        _term("container_border_cross", 0.0, 294.0),
+        _term("child_overflow_penalty", child_overflow_area, 100.0),
+        _term("host_outside_container_penalty", host_outside_count, 50000.0),
+    )
+    canvas_terms: tuple[TermContribution, ...] = (
+        _term("aspect_penalty", 0.0, 220000.0),
+        _term("canvas_growth", 0.0, 1000.0),
+        _term("cluster_aspect_penalty", 0.0, 990.0),
+        _term("parent_fill_penalty", 0.0, 10.0),
+    )
+    container_total = sum(t.contribution for t in container_terms)
+    rest_total = sum(t.contribution for t in label_terms + canvas_terms)
+    total_score = link_total + rest_total + container_total
+    if total_score == 0.0:
+        total_score = 1.0
+
+    def _pct(v: float) -> float:
+        return round(v / total_score * 100.0, 1)
+
+    axes = (
+        AxisBreakdown(
+            axis_name="link_clarity",
+            total=link_total,
+            pct_of_score=_pct(link_total),
+            terms=link_terms,
+        ),
+        AxisBreakdown(
+            axis_name="label_clarity",
+            total=0.0,
+            pct_of_score=0.0,
+            terms=label_terms,
+        ),
+        AxisBreakdown(
+            axis_name="container_respect",
+            total=container_total,
+            pct_of_score=_pct(container_total),
+            terms=container_terms,
+        ),
+        AxisBreakdown(
+            axis_name="canvas_fit",
+            total=0.0,
+            pct_of_score=0.0,
+            terms=canvas_terms,
+        ),
+    )
+    return MapExplain(
+        map_name="overflow-test",
+        canvas_width=1920,
+        canvas_height=1080,
+        canvas_aspect_target=1.78,
+        canvas_aspect_actual=1.78,
+        aspect_deviation=0.0,
+        winner_score=total_score,
+        score_axes=axes,
+        alt_candidates=(),
+        pareto_size=3,
+    )
+
+
+def test_overflow_child_overflow_fires_when_area_nonzero() -> None:
+    m = _map_with_overflow(child_overflow_area=5000.0)
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    # _diagnose_overflow always fires ERROR; _diagnose_dominant_axis may also fire WARNING.
+    # We care that the ERROR diagnosis is present.
+    error_diag = [
+        d
+        for d in diagnoses
+        if d.suggested_knob == "child_overflow_penalty" and d.severity == "error"
+    ]
+    assert len(error_diag) >= 1
+    assert "5000" in error_diag[0].summary
+
+
+def test_overflow_child_overflow_silent_when_zero() -> None:
+    m = _map_with_overflow(child_overflow_area=0.0)
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    # No error-severity diagnoses for child_overflow_penalty
+    error_diag = [
+        d
+        for d in diagnoses
+        if d.suggested_knob == "child_overflow_penalty" and d.severity == "error"
+    ]
+    assert not error_diag
+
+
+def test_overflow_host_outside_fires_when_count_nonzero() -> None:
+    m = _map_with_overflow(host_outside_count=6.0)
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    # _diagnose_overflow fires ERROR; _diagnose_dominant_axis may fire WARNING for the same knob.
+    # We specifically look for the ERROR severity entry.
+    error_diag = [
+        d
+        for d in diagnoses
+        if d.suggested_knob == "host_outside_container_penalty" and d.severity == "error"
+    ]
+    assert len(error_diag) >= 1
+    assert "6" in error_diag[0].summary
+
+
+def test_overflow_host_outside_silent_when_zero() -> None:
+    m = _map_with_overflow(host_outside_count=0.0)
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    error_diag = [
+        d
+        for d in diagnoses
+        if d.suggested_knob == "host_outside_container_penalty" and d.severity == "error"
+    ]
+    assert not error_diag
+
+
+def test_overflow_both_fire_independently() -> None:
+    """Both overflow heuristics fire when both metrics are non-zero."""
+    m = _map_with_overflow(child_overflow_area=1000.0, host_outside_count=3.0)
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    knobs_fired = {d.suggested_knob for d in diagnoses}
+    assert "child_overflow_penalty" in knobs_fired
+    assert "host_outside_container_penalty" in knobs_fired
+
+
+def test_overflow_no_container_respect_axis_returns_empty() -> None:
+    """When the container_respect axis is missing, overflow heuristic is silent."""
+    # Build a MapExplain with no container_respect axis at all
+    link_terms: tuple[TermContribution, ...] = (_term("crossings", 100.0, 50.0),)
+    total = 5000.0
+    axes = (
+        AxisBreakdown(
+            axis_name="link_clarity",
+            total=5000.0,
+            pct_of_score=100.0,
+            terms=link_terms,
+        ),
+    )
+    m = MapExplain(
+        map_name="no-container-axis",
+        canvas_width=1920,
+        canvas_height=1080,
+        canvas_aspect_target=1.78,
+        canvas_aspect_actual=1.78,
+        aspect_deviation=0.0,
+        winner_score=total,
+        score_axes=axes,
+        alt_candidates=(),
+        pareto_size=3,
+    )
+    fe = _make_fixture((m,))
+    diagnoses = diagnose(fe)
+    assert not any(
+        d.suggested_knob in ("child_overflow_penalty", "host_outside_container_penalty")
+        for d in diagnoses
+    )

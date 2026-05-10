@@ -553,6 +553,8 @@ class Pipeline:
             cluster_aspect_penalty=search_cfg.weights.cluster_aspect_penalty,  # T6
             icon_label_overlap=search_cfg.weights.icon_label_overlap,  # B2
             parent_fill_penalty=search_cfg.weights.parent_fill_penalty,  # C2
+            child_overflow_penalty=search_cfg.weights.child_overflow_penalty,  # G2
+            host_outside_container_penalty=search_cfg.weights.host_outside_container_penalty,  # G2
         )
         growth_ref: GrowthReference = "target" if scope == "client" else "iteration_baseline"
         scorer = GeometryScorer(

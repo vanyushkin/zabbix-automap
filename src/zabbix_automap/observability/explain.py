@@ -173,6 +173,20 @@ def _breakdown_axes(
             weight=weights.container_border_cross,
             contribution=weights.container_border_cross * metrics.container_border_crossings,
         ),
+        TermContribution(
+            term_name="child_overflow_penalty",
+            raw_metric=metrics.child_overflow_parent_area,
+            weight=weights.child_overflow_penalty,
+            contribution=weights.child_overflow_penalty * metrics.child_overflow_parent_area,
+        ),
+        TermContribution(
+            term_name="host_outside_container_penalty",
+            raw_metric=float(metrics.host_outside_container_count),
+            weight=weights.host_outside_container_penalty,
+            contribution=(
+                weights.host_outside_container_penalty * metrics.host_outside_container_count
+            ),
+        ),
     )
     container_total = sum(t.contribution for t in container_terms)
 

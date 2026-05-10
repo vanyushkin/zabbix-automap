@@ -140,6 +140,28 @@ KNOBS: dict[str, KnobInfo] = {
             "children compressed; paired with low aspect_penalty produces single-column layout"
         ),
     ),
+    "child_overflow_penalty": KnobInfo(
+        name="child_overflow_penalty",
+        layer="structure",
+        default=100.0,
+        range_lo=10.0,
+        range_hi=10000.0,
+        symptom_too_low=(
+            "child containers overflow parent bounds (visual: SPb sticks out of Russia)"
+        ),
+        symptom_too_high="search rejects layouts with even 1 px containment slack",
+    ),
+    "host_outside_container_penalty": KnobInfo(
+        name="host_outside_container_penalty",
+        layer="structure",
+        default=50000.0,
+        range_lo=1000.0,
+        range_hi=200000.0,
+        symptom_too_low=(
+            "hosts/clouds rendered outside any container (visual: 'router outside parent')"
+        ),
+        symptom_too_high="search rejects valid right-edge cloud placements",
+    ),
 }
 
 

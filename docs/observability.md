@@ -182,6 +182,22 @@ scripts/test unit tests/integration/calibration/test_visual_witnesses.py
 Witnesses are fast (no Docker, no live API) — they replay recorded scoring geometry
 from the fixture YAML and check hard numeric bounds.
 
+## Doctor overflow heuristics (G2)
+
+`doctor` flags element-position overflow as ERROR severity. These should never occur
+in healthy layouts — any non-zero value is a layout geometry bug, not a calibration
+issue.
+
+- **`child_overflow_penalty`**: fires when any child container rect extends beyond its
+  direct parent's bounds (in px²). Discovered in `visual_topology_default`:
+  `SPb` overflows `Russia` by 16 px on the right edge.
+- **`host_outside_container_penalty`**: fires when any host/leaf element center lies
+  outside every container in the tree. Discovered: 6 Internet clouds placed past the
+  city container right-edge in admin-overview.
+
+When these fire, the correct action is to investigate geometry accounting in
+`adaptive.py`, not to adjust the knob value.
+
 ## Adding a new ScoreWeight
 
 Follow all steps or the CI parity test `test_knob_registry_matches_axis_names` will

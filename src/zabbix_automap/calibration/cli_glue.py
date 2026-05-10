@@ -118,6 +118,8 @@ def _load_config_with_weights(yaml_path: Path, weights: ScoreWeights) -> AppConf
         "cluster_aspect_penalty": weights.cluster_aspect_penalty,
         "icon_label_overlap": weights.icon_label_overlap,
         "parent_fill_penalty": weights.parent_fill_penalty,
+        "child_overflow_penalty": weights.child_overflow_penalty,  # G2
+        "host_outside_container_penalty": weights.host_outside_container_penalty,  # G2
     }
     return AppConfig.model_validate(raw)
 
@@ -157,7 +159,11 @@ def _yardstick_score_and_objectives(
             + weights.container_label_overlap * metrics.container_label_overlap_px
             + weights.icon_label_overlap * metrics.icon_label_overlap_px
         )
-        container_respect = weights.container_border_cross * metrics.container_border_crossings
+        container_respect = (
+            weights.container_border_cross * metrics.container_border_crossings
+            + weights.child_overflow_penalty * metrics.child_overflow_parent_area
+            + weights.host_outside_container_penalty * metrics.host_outside_container_count
+        )
         return math.inf, ObjectiveVector(
             link_clarity=link_clarity,
             label_clarity=label_clarity,
@@ -174,7 +180,11 @@ def _yardstick_score_and_objectives(
         + weights.container_label_overlap * metrics.container_label_overlap_px
         + weights.icon_label_overlap * metrics.icon_label_overlap_px
     )
-    container_respect = weights.container_border_cross * metrics.container_border_crossings
+    container_respect = (
+        weights.container_border_cross * metrics.container_border_crossings
+        + weights.child_overflow_penalty * metrics.child_overflow_parent_area
+        + weights.host_outside_container_penalty * metrics.host_outside_container_count
+    )
     canvas_fit = (
         weights.aspect_penalty * metrics.aspect_deviation
         + weights.canvas_growth * growth_over_budget

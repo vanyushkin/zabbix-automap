@@ -482,7 +482,7 @@ class _SearchContext:
         # label is already clear.
         result = relocate_overlapping_labels(result, self.capabilities)
         sg = ScoringGeometryBuilder(self.capabilities).build(result)
-        score, metrics, objectives = self.scorer.score(sg, baseline=self.baseline)
+        score, metrics, objectives = self.scorer.score(sg, baseline=self.baseline, tree=result.tree)
         if self.baseline is None:
             self.baseline = sg
         cand = IterationCandidate(

@@ -65,6 +65,8 @@ class WeightsConfig(BaseModel):
     cluster_aspect_penalty: float = 990.0  # NEW: T6; raised Phase E
     icon_label_overlap: float = 1.0  # B2: per-pixel² cost of icon × label rect overlap
     parent_fill_penalty: float = 10.0  # C2: lowered Phase E (removes tall-stack reward)
+    child_overflow_penalty: float = 100.0  # G2: px² cost of child exceeding parent bounds
+    host_outside_container_penalty: float = 50_000.0  # G2: per-host cost of outside-container
 
 
 class LayoutSearchConfig(BaseModel):

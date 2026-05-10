@@ -138,6 +138,12 @@ class ScoreWeights:
     # Phase E: lowered from 100 → 10 — removes the parent_fill reward that
     # caused tall-stack pathology (tight vertical packing minimised fill deviation).
     parent_fill_penalty: float = 10.0
+    # G2: penalty per px² of child container area extending beyond its direct parent.
+    # Default 100 → 100 px² overflow ≈ score 10 000 (conservative; calibration tunes).
+    child_overflow_penalty: float = 100.0
+    # G2: penalty per host/leaf element placed outside every container in the tree.
+    # Default 50 000 ≈ "half a typical link_clarity term" — notable but not catastrophic.
+    host_outside_container_penalty: float = 50_000.0
 
 
 @dataclass(frozen=True)
@@ -172,3 +178,10 @@ class Metrics:
     # Sum of (1 - children_tight_bbox_area / parent_inner_area) over containers
     # with ≥2 children. Higher = more wasted space inside parent containers.
     parent_fill_deviation_sum: float = 0.0
+    # G2: pixel² area by which child container rects extend beyond their direct parent.
+    # Zero in healthy layouts; any value > 0 indicates a layout geometry bug.
+    child_overflow_parent_area: float = 0.0
+    # G2: count of host/leaf elements whose center lies outside every container.
+    # Top-level hosts in a container-free tree are exempt (no containment hierarchy
+    # to violate). Non-zero signals clouds or waypoints placed past city right-edge.
+    host_outside_container_count: int = 0

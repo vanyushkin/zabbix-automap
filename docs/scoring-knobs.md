@@ -1,6 +1,6 @@
 # Scoring Knobs Cheatsheet
 
-This file documents all 11 calibration weights used by `GeometryScorer`. Each weight
+This file documents all 13 calibration weights used by `GeometryScorer`. Each weight
 is a multiplier applied to a raw metric to produce a score contribution.
 
 > **Auto-regen note**: To refresh the "Most sensitive fixtures" data, run:
@@ -310,6 +310,65 @@ default 10 is intentionally low — structural fill is secondary to readability.
 
 ---
 
+### child_overflow_penalty
+
+| Field | Value |
+|---|---|
+| **Default** | 100.0 |
+| **Search range** | [10.0, 10000.0] |
+| **Layer** | structure |
+| **Scoring axis** | container_respect |
+
+**Visual symptom (too low)**: child containers extend beyond their direct parent's
+bounding box — e.g. the `SPb` city container sticks out 16 px past the `Russia`
+country container's right edge.
+
+**Visual symptom (too high)**: search rejects layouts that have even 1 px of
+containment slack, which can prevent valid tight-packing configurations.
+
+**Doctor behaviour**: fires ERROR when the raw metric is non-zero. This is a layout
+geometry bug, not a calibration issue — investigating geometry accounting in
+`adaptive.py` is the correct next step.
+
+**Most sensitive fixtures**: fires when city containers overflow country bounds;
+discovered in `visual_topology_default` admin-overview (Phase G2 investigation).
+
+**Calibration history**: added in Phase G2 to make containment overflow visible to
+the scoring system. Default 100 gives 100 px² overflow ≈ score 10 000 (conservative;
+calibration in G6 will tune this).
+
+---
+
+### host_outside_container_penalty
+
+| Field | Value |
+|---|---|
+| **Default** | 50000.0 |
+| **Search range** | [1000.0, 200000.0] |
+| **Layer** | structure |
+| **Scoring axis** | container_respect |
+
+**Visual symptom (too low)**: host or cloud elements are rendered outside any
+container bounding box — e.g. Internet cloud icons placed past the city right edge
+appear floating in empty canvas space.
+
+**Visual symptom (too high)**: search rejects valid right-edge cloud placements that
+sit at the boundary of their container; may force Internet clouds too far inward,
+causing them to overlap with hosts.
+
+**Doctor behaviour**: fires ERROR when the raw metric is non-zero. This indicates
+Internet/localnet clouds or waypoints were placed outside the city container geometry.
+Check `geometry_hint` right-edge placements.
+
+**Most sensitive fixtures**: fires on admin-overview maps with Internet edge clouds;
+discovered in `visual_topology_default` (6 clouds outside containers, Phase G2).
+
+**Calibration history**: added in Phase G2. Default 50 000 ≈ "one host outside costs
+half a typical link_clarity term" — notable but not catastrophic. Calibration in G6
+will determine the production optimum.
+
+---
+
 ## Quick reference table
 
 | Knob | Layer | Default | Range | Scoring axis |
@@ -325,3 +384,5 @@ default 10 is intentionally low — structural fill is secondary to readability.
 | canvas_growth | structure | 1000.0 | [1000.0, 10000.0] | canvas_fit |
 | cluster_aspect_penalty | structure | 990.0 | [10.0, 1000.0] | canvas_fit |
 | parent_fill_penalty | structure | 10.0 | [10.0, 1000.0] | canvas_fit |
+| child_overflow_penalty | structure | 100.0 | [10.0, 10000.0] | container_respect |
+| host_outside_container_penalty | structure | 50000.0 | [1000.0, 200000.0] | container_respect |

@@ -21,6 +21,17 @@ from zabbix_automap.contracts.scoring import (
     ScoreWeights,
     ScoringGeometry,
 )
+from zabbix_automap.contracts.topology import HierarchyNode, NodeType, TopologyTree
+
+_LEAF_TYPES: frozenset[NodeType] = frozenset(
+    {
+        NodeType.HOST,
+        NodeType.GATEWAY,
+        NodeType.INTERNET,
+        NodeType.LOCALNET,
+        NodeType.REFERENCE,
+    }
+)
 
 GrowthReference = Literal["target", "iteration_baseline"]
 
@@ -37,6 +48,7 @@ class GeometryScorer:
         self,
         sg: ScoringGeometry,
         baseline: ScoringGeometry | None = None,
+        tree: TopologyTree | None = None,
     ) -> tuple[float, Metrics, ObjectiveVector]:
         """Compute score + metrics + objectives for a candidate ScoringGeometry.
 
@@ -53,6 +65,13 @@ class GeometryScorer:
         is None (the very first iteration of a search), growth is
         computed against ``sg`` itself, yielding 1.0 — i.e. the first
         sample sets the reference and incurs no penalty.
+
+        ``tree`` is an optional ``TopologyTree`` with geometry already
+        assigned (post-layout). When provided, the G2 overflow metrics
+        (``child_overflow_parent_area``, ``host_outside_container_count``)
+        are computed from the tree geometry. When ``None`` both metrics
+        default to 0 (backward-compatible with call sites that don't pass
+        a tree).
 
         Returns a triple ``(score, metrics, objectives)`` where
         ``objectives.total() == score`` by construction. For over-cap
@@ -79,6 +98,9 @@ class GeometryScorer:
         icon_lbl_ov = _icon_label_overlap(sg.icon_rects, sg.label_rects)
         # C2: per-parent fill deviation — dead-zone area inside qualifying containers.
         parent_fill_dev = _parent_fill_deviation_sum(sg.parent_children_rects)
+        # G2: element-position overflow metrics (computed from tree geometry when available).
+        child_overflow_area = _child_overflow_parent_area(tree) if tree is not None else 0.0
+        host_outside_count = _host_outside_container_count(tree) if tree is not None else 0
         target = self.canvas.aspect_ratio
         ratio = sg.aspect
         deviation = max(0.0, abs(ratio - target) - self.canvas.aspect_tolerance)
@@ -101,7 +123,11 @@ class GeometryScorer:
             + self.weights.container_label_overlap * container_lbl_ov
             + self.weights.icon_label_overlap * icon_lbl_ov
         )
-        container_respect = self.weights.container_border_cross * container_borders
+        container_respect = (
+            self.weights.container_border_cross * container_borders
+            + self.weights.child_overflow_penalty * child_overflow_area
+            + self.weights.host_outside_container_penalty * host_outside_count
+        )
 
         over_cap = (growth - 1.0) > self.weights.canvas_hard_cap
         if over_cap:
@@ -119,6 +145,8 @@ class GeometryScorer:
                 cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
                 icon_label_overlap_px=icon_lbl_ov,
                 parent_fill_deviation_sum=parent_fill_dev,
+                child_overflow_parent_area=child_overflow_area,
+                host_outside_container_count=host_outside_count,
             )
             objectives = ObjectiveVector(
                 link_clarity=link_clarity,
@@ -150,6 +178,8 @@ class GeometryScorer:
             cluster_aspect_deviation_sum=cluster_aspect_dev_sum,
             icon_label_overlap_px=icon_lbl_ov,
             parent_fill_deviation_sum=parent_fill_dev,
+            child_overflow_parent_area=child_overflow_area,
+            host_outside_container_count=host_outside_count,
         )
         objectives = ObjectiveVector(
             link_clarity=link_clarity,
@@ -457,6 +487,97 @@ def _cluster_aspect_deviation_sum(
         deviation = max(0.0, abs(rect_aspect - target_ratio) - tolerance)
         total += deviation
     return total
+
+
+def _child_overflow_parent_area(tree: TopologyTree) -> float:
+    """G2: sum of px² area by which each child's rect extends beyond its direct parent's rect.
+
+    Zero when all children fit inside parents. Non-zero indicates a layout geometry
+    bug where a child container is placed past its parent's edge. Used as a hard
+    penalty: any value > 0 is a signal for investigation, not calibration.
+    """
+    total = 0.0
+
+    def _walk(node: HierarchyNode) -> None:
+        nonlocal total
+        if node.geometry is None:
+            return
+        for child in node.children:
+            if child.geometry is None:
+                continue
+            cx = child.geometry.x
+            cy = child.geometry.y
+            cr = cx + child.geometry.width
+            cb = cy + child.geometry.height
+            px = node.geometry.x
+            py = node.geometry.y
+            pr = px + node.geometry.width
+            pb = py + node.geometry.height
+            # Overflow in each dimension (right, left, bottom, top)
+            overflow_right = max(0, cr - pr)
+            overflow_left = max(0, px - cx)
+            overflow_bottom = max(0, cb - pb)
+            overflow_top = max(0, py - cy)
+            # Horizontal overflow area: overflow_width × child.height
+            h_overflow = overflow_right + overflow_left
+            v_overflow = overflow_bottom + overflow_top
+            if h_overflow > 0 or v_overflow > 0:
+                # Use the bounding rectangle of the overflow slice as the area proxy.
+                # Horizontal slice: h_overflow × child.height
+                # Vertical slice: child.width × v_overflow
+                # (corners counted once — conservative approximation)
+                total += float(h_overflow * child.geometry.height)
+                total += float(v_overflow * child.geometry.width)
+            _walk(child)
+
+    _walk(tree.root)
+    return total
+
+
+def _host_outside_container_count(tree: TopologyTree) -> int:
+    """G2: count of host/leaf elements whose center lies outside every container.
+
+    Hosts that live directly under the root with no container ancestor are exempt
+    (a container-free tree has no containment hierarchy to violate). Only counts
+    elements that should conceptually be inside a container — i.e. when containers
+    exist in the tree and the element's center is past every container's boundary.
+    """
+    containers: list[HierarchyNode] = []
+
+    def _collect_containers(node: HierarchyNode) -> None:
+        if node.geometry is None:
+            return
+        if node.node_type == NodeType.CONTAINER:
+            containers.append(node)
+        for child in node.children:
+            _collect_containers(child)
+
+    _collect_containers(tree.root)
+    if not containers:
+        return 0
+
+    count = 0
+
+    def _check(node: HierarchyNode) -> None:
+        nonlocal count
+        if node.geometry is None:
+            return
+        if node.node_type in _LEAF_TYPES:
+            cx = node.geometry.x + node.geometry.width // 2
+            cy = node.geometry.y + node.geometry.height // 2
+            inside_any = any(
+                ct.geometry is not None
+                and ct.geometry.x <= cx <= ct.geometry.x + ct.geometry.width
+                and ct.geometry.y <= cy <= ct.geometry.y + ct.geometry.height
+                for ct in containers
+            )
+            if not inside_any:
+                count += 1
+        for child in node.children:
+            _check(child)
+
+    _check(tree.root)
+    return count
 
 
 def _segment_in_rect_pixels(

@@ -115,7 +115,9 @@ def test_load_search_space_from_yaml(tmp_path: Path) -> None:
         "cluster_aspect_penalty: [10.0, 1000.0]\n"
         "icon_label_overlap: [1.0, 20.0]\n"
         "parent_fill_penalty: [10.0, 1000.0]\n"
-        "link_label_overlap: [1.0, 20.0]\n",
+        "link_label_overlap: [1.0, 20.0]\n"
+        "child_overflow_penalty: [10.0, 10000.0]\n"
+        "host_outside_container_penalty: [1000.0, 200000.0]\n",
         encoding="utf-8",
     )
     space = load_search_space_from_yaml(yaml)
@@ -142,7 +144,9 @@ def test_load_search_space_bad_bounds_shape_raises(tmp_path: Path) -> None:
         "cluster_aspect_penalty: [10.0, 1000.0]\n"
         "icon_label_overlap: [1.0, 20.0]\n"
         "parent_fill_penalty: [10.0, 1000.0]\n"
-        "link_label_overlap: [1.0, 20.0]\n",
+        "link_label_overlap: [1.0, 20.0]\n"
+        "child_overflow_penalty: [10.0, 10000.0]\n"
+        "host_outside_container_penalty: [1000.0, 200000.0]\n",
         encoding="utf-8",
     )
     with pytest.raises(ValueError, match="2-element list"):
