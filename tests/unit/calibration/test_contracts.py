@@ -24,7 +24,7 @@ def test_weight_search_space_defaults_have_eleven_axes() -> None:
     space = WeightSearchSpace()
     assert space.crossings == (50.0, 1000.0)
     assert space.host_label_overlap == (0.5, 4.0)
-    assert space.aspect_penalty == (1000.0, 10000.0)
+    assert space.aspect_penalty == (10000.0, 200000.0)
     assert space.canvas_growth == (1000.0, 10000.0)
     assert space.edge_overlap == (10.0, 200.0)
     assert space.container_label_overlap == (1.0, 16.0)
@@ -107,7 +107,7 @@ def test_load_search_space_from_yaml(tmp_path: Path) -> None:
     yaml.write_text(
         "crossings: [10.0, 20.0]\n"
         "host_label_overlap: [0.5, 4.0]\n"
-        "aspect_penalty: [1000.0, 10000.0]\n"
+        "aspect_penalty: [10000.0, 200000.0]\n"
         "canvas_growth: [1000.0, 10000.0]\n"
         "edge_overlap: [10.0, 200.0]\n"
         "container_label_overlap: [1.0, 16.0]\n"
@@ -134,7 +134,7 @@ def test_load_search_space_bad_bounds_shape_raises(tmp_path: Path) -> None:
     yaml.write_text(
         "crossings: 50.0\n"  # not a list
         "host_label_overlap: [0.5, 4.0]\n"
-        "aspect_penalty: [1000.0, 10000.0]\n"
+        "aspect_penalty: [10000.0, 200000.0]\n"
         "canvas_growth: [1000.0, 10000.0]\n"
         "edge_overlap: [10.0, 200.0]\n"
         "container_label_overlap: [1.0, 16.0]\n"

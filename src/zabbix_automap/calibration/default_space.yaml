@@ -3,7 +3,7 @@
 # These mirror the WeightSearchSpace defaults in contracts.py.
 crossings: [50.0, 1000.0]
 host_label_overlap: [0.5, 4.0]
-aspect_penalty: [1000.0, 10000.0]
+aspect_penalty: [10000.0, 200000.0]
 canvas_growth: [1000.0, 10000.0]
 edge_overlap: [10.0, 200.0]
 container_label_overlap: [1.0, 16.0]

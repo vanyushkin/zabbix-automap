@@ -107,8 +107,12 @@ min-public-methods = 1
 # weight container — one field per calibration axis (currently 11 axes
 # plus 4 measurement-constant fields). Both are deliberate config-bag
 # classes, not god objects.
+# max-positional-arguments 12: Typer CLI entry points (calibrate_cmd) expose
+# each CLI option as a typed parameter; grouping into a config dataclass would
+# require Typer callback tricks that obscure --help output. 12 = current max
+# (10 base options + 2 canvas-aspect penalty options added in Phase E).
 max-args = 15
-max-positional-arguments = 10
+max-positional-arguments = 12
 max-locals = 31
 max-branches = 15
 max-attributes = 16

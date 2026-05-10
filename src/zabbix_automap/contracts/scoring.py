@@ -84,22 +84,24 @@ class ScoreWeights:
     # of overlap costs more than letting the lines cross — the
     # iterative search naturally trades a few crossings for clean
     # corridor separation.
-    crossings: float = 200.0
-    host_label_overlap: float = 1.0  # WAS: label_overlap
-    link_label_overlap: float = 2.0  # NEW: link labels are denser / more critical
-    aspect_penalty: float = 4000.0
-    canvas_growth: float = 5000.0
+    # Phase E recalibration: aspect-aware objective pushed aspect_penalty to max
+    # and lowered parent_fill_penalty from 100 to 10 (removes tall-stack reward).
+    # Phase E.2: bumped aspect_penalty to 120000 after live-pipeline analysis showed
+    # the 1-column layout saved ~105k in label/crossing penalties vs 2-column; the
+    # aspect difference (1.22 vs 0.20) needs >103k penalty to override → 120k adds
+    # enough margin so wide-grid wins even on worst-case fixture label density.
+    crossings: float = 50.0
+    host_label_overlap: float = 0.5  # WAS: label_overlap
+    link_label_overlap: float = 20.0  # NEW: link labels are denser / more critical
+    aspect_penalty: float = 120000.0
+    canvas_growth: float = 1000.0
     canvas_growth_budget: float = 0.30
     canvas_hard_cap: float = 0.60
     # F-16: per-pixel cost of co-linear edge overlap (two segments lying
     # on top of each other for some length). Pure transversal crossings
     # are scored separately by ``crossings`` — this dimension catches the
     # "lines running inside one another" case the crossing test misses.
-    # Default 50.0 is calibrated so 20 px of overlap costs as much as a
-    # single crossing under default ``crossings=1000.0`` — i.e. anything
-    # longer than ~20 px of co-linear sharing is worse than just letting
-    # the lines cross transversally.
-    edge_overlap: float = 50.0
+    edge_overlap: float = 156.0
     # F-16: tolerances for the co-linear test. ``angle_tol_deg`` admits
     # near-parallel segments (production routers emit axis-aligned paths
     # but gap_fill emits diagonals — tolerate a few degrees of float
@@ -113,25 +115,24 @@ class ScoreWeights:
     # the top of every container; lines crossing the title obscure it.
     # Mirror of ``host_label_overlap`` with kind="container_label" enabled
     # (those labels were previously excluded from the link×label test).
-    container_label_overlap: float = 4.0
+    container_label_overlap: float = 4.3
     # F-19: penalty per link segment that crosses a container's border
     # rectangle (entry or exit side). Segments going from a parent
     # container to one of its own children are exempt — they legitimately
     # need to enter the child container. Counts unrelated containers'
     # borders only, which is the visual noise the user wants to reduce.
-    container_border_cross: float = 600.0
-    cluster_aspect_penalty: float = 100.0  # NEW: per-container aspect deviation penalty (T6)
+    container_border_cross: float = 294.0
+    # Phase E: raised from 100 → 990 to penalise badly-shaped clusters alongside
+    # the aspect_penalty push.
+    cluster_aspect_penalty: float = 990.0  # NEW: per-container aspect deviation penalty (T6)
     # Per-pixel² cost of an icon (host/cloud/gateway) overlapping a label rect
     # (host_label or link_label). Captures the failure mode where a cloud
     # icon sits on top of a neighbour's trigger-row label, which the
     # label×polyline test misses entirely.
-    icon_label_overlap: float = 5.0
-    # Per-parent compactness penalty: penalises containers with ≥2 children that
-    # leave large dead zones inside their inner area. Measures parent-level
-    # tetris-packing waste — orthogonal to cluster_aspect_penalty (which
-    # measures per-child aspect deviation). Calibration default refined by
-    # recalibration B.
-    parent_fill_penalty: float = 100.0
+    icon_label_overlap: float = 1.0
+    # Phase E: lowered from 100 → 10 — removes the parent_fill reward that
+    # caused tall-stack pathology (tight vertical packing minimised fill deviation).
+    parent_fill_penalty: float = 10.0
 
 
 @dataclass(frozen=True)

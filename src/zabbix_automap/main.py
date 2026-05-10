@@ -440,6 +440,8 @@ def _run_calibration(
     evaluator: PerFixtureEvaluator,
     pareto_collapse_penalty: float,
     axis_collapse_penalty: float,
+    canvas_aspect_penalty: float,
+    canvas_aspect_threshold: float,
 ) -> CalibrationResult:
     """Wire CalibrationObjective + CalibrationRunner; run the optimizer."""
     baseline = _compute_baselines(fixture_specs, evaluator)
@@ -447,6 +449,8 @@ def _run_calibration(
         baseline=baseline,
         pareto_collapse_penalty=pareto_collapse_penalty,
         axis_collapse_penalty=axis_collapse_penalty,
+        canvas_aspect_penalty=canvas_aspect_penalty,
+        canvas_aspect_threshold=canvas_aspect_threshold,
     )
     runner = CalibrationRunner(
         fixtures=fixture_specs,
@@ -536,6 +540,20 @@ def calibrate_cmd(
             help="Penalty when any axis has zero variance",
         ),
     ] = 50.0,
+    canvas_aspect_penalty: Annotated[
+        float,
+        typer.Option(
+            "--canvas-aspect-penalty",
+            help="Penalty per unit of winner aspect deviation beyond threshold",
+        ),
+    ] = 5.0,
+    canvas_aspect_threshold: Annotated[
+        float,
+        typer.Option(
+            "--canvas-aspect-threshold",
+            help="Aspect-deviation threshold below which no penalty is applied",
+        ),
+    ] = 0.3,
 ) -> None:
     """Run closed-loop calibration of ScoreWeights across the fixture set."""
     _resolve_strategy(strategy)
@@ -553,6 +571,8 @@ def calibrate_cmd(
         evaluator=evaluator,
         pareto_collapse_penalty=pareto_collapse_penalty,
         axis_collapse_penalty=axis_collapse_penalty,
+        canvas_aspect_penalty=canvas_aspect_penalty,
+        canvas_aspect_threshold=canvas_aspect_threshold,
     )
     if validate_top_n > 0:
         typer.echo(

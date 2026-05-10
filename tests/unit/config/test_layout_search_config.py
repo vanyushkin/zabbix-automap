@@ -23,9 +23,10 @@ def test_layout_search_config_defaults() -> None:
     assert cfg.strategy == "staged"
     assert cfg.canvas.width == 1920
     assert cfg.canvas.height == 1080
-    # F-16 rebalance: crossings weight lowered from 1000 → 200; X-crossings
-    # remain a useful tiebreaker but no longer dominate over edge_overlap.
-    assert cfg.weights.crossings == 200.0
+    # Phase E recalibration: crossings lowered to 50 (aspect-fitness now dominant).
+    assert cfg.weights.crossings == 50.0
+    assert cfg.weights.aspect_penalty == 120000.0
+    assert cfg.weights.parent_fill_penalty == 10.0
 
 
 def test_variant_config_inherits_search_defaults() -> None:

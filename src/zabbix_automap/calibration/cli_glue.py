@@ -207,12 +207,14 @@ def _aggregate_search_results(
             winner_objectives=ObjectiveVector(0.0, 0.0, 0.0, 0.0),
             pareto_size=0,
             pareto_axis_ranges=((0.0, 0.0),) * 4,
+            winner_aspect_deviation=0.0,
         )
     total_score = 0.0
     summed_objectives = [0.0, 0.0, 0.0, 0.0]
     pareto_size_sum = 0
     axis_lo = [float("inf")] * 4
     axis_hi = [float("-inf")] * 4
+    aspect_devs: list[float] = []
     for _map_name, search_result in search_history:
         cand: IterationCandidate = search_result.winner
         winner_score, winner_obj = _yardstick_score_and_objectives(cand.metrics)
@@ -220,6 +222,7 @@ def _aggregate_search_results(
         for i, axis_name in enumerate(_AXIS_NAME_BY_INDEX):
             summed_objectives[i] += getattr(winner_obj, axis_name)
         pareto_size_sum += len(search_result.pareto_front)
+        aspect_devs.append(cand.metrics.aspect_deviation)
         for member in search_result.pareto_front:
             _, member_obj = _yardstick_score_and_objectives(member.metrics)
             for i, axis_name in enumerate(_AXIS_NAME_BY_INDEX):
@@ -231,6 +234,7 @@ def _aggregate_search_results(
         for i in range(4):
             axis_lo[i] = summed_objectives[i]
             axis_hi[i] = summed_objectives[i]
+    mean_aspect_dev = sum(aspect_devs) / len(aspect_devs) if aspect_devs else 0.0
     return FixtureRunSummary(
         fixture=fixture_name,
         winner_score=total_score,
@@ -242,6 +246,7 @@ def _aggregate_search_results(
         ),
         pareto_size=pareto_size_sum,
         pareto_axis_ranges=tuple((axis_lo[i], axis_hi[i]) for i in range(4)),
+        winner_aspect_deviation=mean_aspect_dev,
     )
 
 

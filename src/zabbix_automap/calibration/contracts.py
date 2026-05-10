@@ -44,7 +44,7 @@ class WeightSearchSpace:
 
     crossings: tuple[float, float] = (50.0, 1000.0)
     host_label_overlap: tuple[float, float] = (0.5, 4.0)  # WAS: label_overlap
-    aspect_penalty: tuple[float, float] = (1000.0, 10000.0)
+    aspect_penalty: tuple[float, float] = (10000.0, 200000.0)
     canvas_growth: tuple[float, float] = (1000.0, 10000.0)
     edge_overlap: tuple[float, float] = (10.0, 200.0)
     container_label_overlap: tuple[float, float] = (1.0, 16.0)
@@ -79,6 +79,8 @@ class FixtureRunSummary:
     winner_objectives: ObjectiveVector
     pareto_size: int
     pareto_axis_ranges: tuple[tuple[float, float], ...]
+    # Mean aspect-deviation across the fixture's maps; 0 = perfect canvas-aspect fit
+    winner_aspect_deviation: float = 0.0
 
 
 @dataclass(frozen=True)

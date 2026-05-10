@@ -95,6 +95,7 @@ def _candidate_to_dict(candidate: CalibrationCandidate) -> dict[str, Any]:
                 "winner_objectives": dataclasses.asdict(s.winner_objectives),
                 "pareto_size": s.pareto_size,
                 "pareto_axis_ranges": [list(r) for r in s.pareto_axis_ranges],
+                "winner_aspect_deviation": s.winner_aspect_deviation,
             }
             for s in candidate.per_fixture
         ],

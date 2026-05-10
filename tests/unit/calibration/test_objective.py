@@ -17,6 +17,7 @@ def _summary(
     winner_score: float,
     pareto_size: int = 3,
     axis_ranges: tuple[tuple[float, float], ...] | None = None,
+    winner_aspect_deviation: float = 0.0,
 ) -> FixtureRunSummary:
     return FixtureRunSummary(
         fixture=fixture,
@@ -24,6 +25,7 @@ def _summary(
         winner_objectives=ObjectiveVector(0.0, 0.0, 0.0, 0.0),
         pareto_size=pareto_size,
         pareto_axis_ranges=axis_ranges or ((0.0, 1.0), (0.0, 1.0), (0.0, 1.0), (0.0, 1.0)),
+        winner_aspect_deviation=winner_aspect_deviation,
     )
 
 
@@ -109,3 +111,39 @@ def test_objective_missing_baseline_for_fixture_raises() -> None:
     per_fixture = (_summary(fixture="a", winner_score=100.0),)
     with pytest.raises(KeyError, match="a"):
         obj.evaluate(per_fixture)
+
+
+def test_calibration_objective_no_penalty_when_aspect_within_tolerance() -> None:
+    """winner_aspect_deviation below threshold adds zero penalty."""
+    obj = CalibrationObjective(
+        baseline={"a": 100.0},
+        canvas_aspect_penalty=5.0,
+        canvas_aspect_threshold=0.3,
+    )
+    per_fixture = (_summary(fixture="a", winner_score=100.0, winner_aspect_deviation=0.2),)
+    # 100/100 = 1.0; deviation 0.2 < threshold 0.3 → no penalty
+    assert obj.evaluate(per_fixture) == pytest.approx(1.0)
+
+
+def test_calibration_objective_adds_penalty_when_aspect_far_off() -> None:
+    """winner_aspect_deviation beyond threshold contributes canvas_aspect_penalty * excess."""
+    obj = CalibrationObjective(
+        baseline={"a": 100.0},
+        canvas_aspect_penalty=5.0,
+        canvas_aspect_threshold=0.3,
+    )
+    per_fixture = (_summary(fixture="a", winner_score=100.0, winner_aspect_deviation=0.8),)
+    # ratio=1.0; excess = 0.8 - 0.3 = 0.5; penalty = 5.0 * 0.5 = 2.5; total = 3.5
+    assert obj.evaluate(per_fixture) == pytest.approx(3.5)
+
+
+def test_calibration_objective_canvas_aspect_penalty_zero_disables() -> None:
+    """Setting canvas_aspect_penalty=0 produces no additional penalty regardless of deviation."""
+    obj = CalibrationObjective(
+        baseline={"a": 100.0},
+        canvas_aspect_penalty=0.0,
+        canvas_aspect_threshold=0.3,
+    )
+    per_fixture = (_summary(fixture="a", winner_score=100.0, winner_aspect_deviation=0.99),)
+    # ratio=1.0; penalty disabled → total = 1.0
+    assert obj.evaluate(per_fixture) == pytest.approx(1.0)

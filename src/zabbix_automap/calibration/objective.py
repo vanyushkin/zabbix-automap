@@ -25,6 +25,10 @@ class CalibrationObjective:
     baseline: dict[str, float]
     pareto_collapse_penalty: float = 100.0
     axis_collapse_penalty: float = 50.0
+    # Per-unit penalty applied to excess winner_aspect_deviation
+    canvas_aspect_penalty: float = 5.0
+    # Below this, no penalty (mirrors default canvas.aspect_tolerance)
+    canvas_aspect_threshold: float = 0.3
 
     def evaluate(self, per_fixture: Sequence[FixtureRunSummary]) -> float:
         """Compute the calibration scalar for a per-fixture trace."""
@@ -36,6 +40,10 @@ class CalibrationObjective:
                 )
             base = max(self.baseline[summary.fixture], 1.0)
             total += summary.winner_score / base
+
+        for summary in per_fixture:
+            excess = max(0.0, summary.winner_aspect_deviation - self.canvas_aspect_threshold)
+            total += self.canvas_aspect_penalty * excess
 
         if self._all_pareto_singletons(per_fixture):
             total += self.pareto_collapse_penalty
