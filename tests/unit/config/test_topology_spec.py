@@ -134,3 +134,155 @@ def test_full_topology_spec_with_clients_and_shared() -> None:
     assert hyp_block.claimed_by is not None
     assert len(hyp_block.claimed_by) == 2
     assert hyp_block.claimed_by[0].client == "acme"
+
+
+def test_peer_city_without_index_zero_router_rejected() -> None:
+    """A RouterPrimitive that peers with a city which has no router(index=0)
+    is a config error: the {$AUTOMAP_PEER} macro would point at a host that
+    never gets created."""
+    with pytest.raises(ValidationError, match="peer city must contain a RouterPrimitive"):
+        TopologySpec.model_validate(
+            {
+                "clients": [
+                    {
+                        "name": "acme",
+                        "cities": [
+                            {
+                                "location": "Russia",
+                                "city": "Moscow",
+                                "blocks": [
+                                    {"type": "router", "index": 0, "peer_cities": ["SPb"]},
+                                ],
+                            },
+                        ],
+                    },
+                ],
+            }
+        )
+
+
+def test_peer_city_with_index_zero_router_in_shared_accepted() -> None:
+    """The peer-city's router can live under either ``clients`` or ``shared``."""
+    spec = TopologySpec.model_validate(
+        {
+            "clients": [
+                {
+                    "name": "acme",
+                    "cities": [
+                        {
+                            "location": "Russia",
+                            "city": "Moscow",
+                            "blocks": [
+                                {"type": "router", "index": 0, "peer_cities": ["Frankfurt"]},
+                            ],
+                        },
+                    ],
+                },
+            ],
+            "shared": [
+                {
+                    "location": "Germany",
+                    "city": "Frankfurt",
+                    "blocks": [{"type": "router", "index": 0}],
+                },
+            ],
+        }
+    )
+    block = spec.clients[0].cities[0].blocks[0]
+    from zabbix_automap.contracts import RouterPrimitive
+
+    assert isinstance(block, RouterPrimitive)
+    assert block.peer_cities == ["Frankfurt"]
+
+
+def test_peer_city_with_only_non_zero_index_router_rejected() -> None:
+    """A peer city with a router(index=1) but no router(index=0) is still
+    invalid — the convention is that primary == index 0."""
+    with pytest.raises(ValidationError, match="peer city must contain a RouterPrimitive"):
+        TopologySpec.model_validate(
+            {
+                "shared": [
+                    {
+                        "location": "Russia",
+                        "city": "Moscow",
+                        "blocks": [
+                            {"type": "router", "index": 0, "peer_cities": ["SPb"]},
+                        ],
+                    },
+                    {
+                        "location": "Russia",
+                        "city": "SPb",
+                        "blocks": [{"type": "router", "index": 1}],
+                    },
+                ],
+            }
+        )
+
+
+def test_self_peering_resolves_to_own_router_zero() -> None:
+    """A router that peers with its own city is fine as long as that city's
+    router(index=0) exists — typically itself."""
+    spec = TopologySpec.model_validate(
+        {
+            "shared": [
+                {
+                    "location": "Russia",
+                    "city": "Moscow",
+                    "blocks": [
+                        {"type": "router", "index": 0, "peer_cities": ["Moscow"]},
+                    ],
+                },
+            ],
+        }
+    )
+    block = spec.shared[0].blocks[0]
+    from zabbix_automap.contracts import RouterPrimitive
+
+    assert isinstance(block, RouterPrimitive)
+    assert block.peer_cities == ["Moscow"]
+
+
+def test_hypervisor_cluster_subnet_count_exceeds_cap_rejected() -> None:
+    """``subnet_count`` is bounded at the /16 third-octet capacity (256)."""
+    with pytest.raises(ValidationError, match="less than or equal to 256"):
+        CitySpec.model_validate(
+            {
+                "location": "L",
+                "city": "C",
+                "blocks": [
+                    {"type": "hypervisor_cluster", "subnet_count": 257},
+                ],
+            }
+        )
+
+
+def test_hypervisor_cluster_subnet_count_at_cap_accepted() -> None:
+    """``subnet_count == 256`` is the inclusive upper bound."""
+    spec = CitySpec.model_validate(
+        {
+            "location": "L",
+            "city": "C",
+            "blocks": [
+                {"type": "hypervisor_cluster", "subnet_count": 256},
+            ],
+        }
+    )
+    block = spec.blocks[0]
+    from zabbix_automap.contracts import HypervisorClusterPrimitive
+
+    assert isinstance(block, HypervisorClusterPrimitive)
+    assert block.subnet_count == 256
+
+
+def test_hypervisor_cluster_vms_per_subnet_exceeds_host_capacity_rejected() -> None:
+    """A /24 has 254 usable host octets; ``vms_per_subnet`` is bounded by it."""
+    with pytest.raises(ValidationError, match="less than or equal to 254"):
+        CitySpec.model_validate(
+            {
+                "location": "L",
+                "city": "C",
+                "blocks": [
+                    {"type": "hypervisor_cluster", "vms_per_subnet": 255},
+                ],
+            }
+        )

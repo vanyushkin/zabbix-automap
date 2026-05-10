@@ -15,12 +15,8 @@ from zabbix_automap.generator.factories._vpn_ip_alloc import vpn_ip
 from zabbix_automap.generator.factories.base import (
     CreatedHost,
     GeneratorContext,
+    city_prefix,
 )
-
-
-def _city_prefix(city: str) -> str:
-    return city.lower()[:3]
-
 
 _PUBLIC_SUBNET = "100.64.0.0/10"
 _PRIVATE_SUBNET = "10.99.99.0/24"
@@ -38,7 +34,7 @@ class ServerGroupFactory:
                 f"ServerGroupFactory expected ServerGroupPrimitive, got {type(primitive).__name__}"
             )
 
-        city3 = _city_prefix(ctx.city)
+        city3 = city_prefix(ctx.city)
         group_id = ctx.writer.ensure_group("Servers")
         group_id_tag = f"{primitive.role}-{ctx.city}"
         group_index = ctx.next_group_index()

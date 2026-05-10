@@ -43,14 +43,21 @@ class RouterPrimitive(TopologyPrimitive):
 
 
 class HypervisorClusterPrimitive(TopologyPrimitive):
-    """Hypervisor(s) plus a fan-out of VMs across one or more subnets."""
+    """Hypervisor(s) plus a fan-out of VMs across one or more subnets.
+
+    ``subnet_count`` is capped at 256 because the generator allocates one
+    third-octet per subnet inside the hard-coded ``10.0.<idx>.0/24`` layout
+    (HypervisorClusterFactory._subnet_for); past 256 the third octet
+    overflows and IPs collide. ``vms_per_subnet`` is bounded at the IPv4
+    /24 host capacity.
+    """
 
     type: Literal["hypervisor_cluster"] = "hypervisor_cluster"
     mode: Literal["small", "large", "shared"] = "small"
-    vms_per_subnet: int = 5
-    hypervisor_count: int = 1
-    subnet_count: int = 1
-    internet_facing_vms: int = 1
+    vms_per_subnet: int = Field(default=5, ge=0, le=254)
+    hypervisor_count: int = Field(default=1, ge=1)
+    subnet_count: int = Field(default=1, ge=1, le=256)
+    internet_facing_vms: int = Field(default=1, ge=0)
 
 
 class ServerGroupPrimitive(TopologyPrimitive):

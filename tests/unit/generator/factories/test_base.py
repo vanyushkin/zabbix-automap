@@ -79,6 +79,82 @@ class TestGeneratorContext:
         assert ctx.next_host_id() == "3"
 
 
+class TestTemplateIdsFor:
+    def test_returns_template_id_when_os_type_present(self) -> None:
+        ctx = GeneratorContext(
+            writer=_StubWriter(),
+            location="L",
+            city="C",
+            client=None,
+            tag_prefix="",
+            template_ids={"linux": "10001", "snmp": "10002"},
+        )
+        assert ctx.template_ids_for("linux") == ["10001"]
+        assert ctx.template_ids_for("snmp") == ["10002"]
+
+    def test_returns_empty_list_for_unknown_os_type(self) -> None:
+        ctx = GeneratorContext(
+            writer=_StubWriter(),
+            location="L",
+            city="C",
+            client=None,
+            tag_prefix="",
+            template_ids={"linux": "10001"},
+        )
+        assert ctx.template_ids_for("windows") == []
+
+    def test_warns_once_when_template_ids_configured_but_os_type_missing(
+        self, caplog: object
+    ) -> None:
+        """Operator configured templates but forgot one OS — warn so they
+        notice the silent gap; once per (ctx, os_type) pair to avoid spam."""
+        # caplog typing: pytest's LogCaptureFixture; mypy in strict mode dislikes
+        # the recursive type, so we annotate as `object` and downcast inline.
+        from _pytest.logging import LogCaptureFixture
+
+        log = caplog
+        assert isinstance(log, LogCaptureFixture)
+
+        ctx = GeneratorContext(
+            writer=_StubWriter(),
+            location="L",
+            city="C",
+            client=None,
+            tag_prefix="",
+            template_ids={"linux": "10001"},
+        )
+        with log.at_level("WARNING", logger="zabbix_automap.generator.factories.base"):
+            ctx.template_ids_for("windows")
+            ctx.template_ids_for("windows")  # second call — must not re-warn
+            ctx.template_ids_for("snmp")  # different os_type — must warn separately
+        warnings = [r for r in log.records if r.levelname == "WARNING"]
+        assert len(warnings) == 2, [r.message for r in warnings]
+        assert "windows" in warnings[0].getMessage()
+        assert "snmp" in warnings[1].getMessage()
+
+    def test_no_warning_when_template_ids_empty(self, caplog: object) -> None:
+        """Round-trip / unit-test contexts intentionally pass an empty dict —
+        that's an explicit opt-out, no warning expected."""
+        from _pytest.logging import LogCaptureFixture
+
+        log = caplog
+        assert isinstance(log, LogCaptureFixture)
+
+        ctx = GeneratorContext(
+            writer=_StubWriter(),
+            location="L",
+            city="C",
+            client=None,
+            tag_prefix="",
+        )
+        with log.at_level("WARNING", logger="zabbix_automap.generator.factories.base"):
+            ctx.template_ids_for("linux")
+            ctx.template_ids_for("snmp")
+            ctx.template_ids_for("windows")
+        warnings = [r for r in log.records if r.levelname == "WARNING"]
+        assert warnings == []
+
+
 def test_protocol_runtime_checkable() -> None:
     """A duck-typed factory class with the required attribute and method
     satisfies the Protocol."""

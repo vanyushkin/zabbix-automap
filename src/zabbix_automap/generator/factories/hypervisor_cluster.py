@@ -27,12 +27,8 @@ from zabbix_automap.contracts import (
 from zabbix_automap.generator.factories.base import (
     CreatedHost,
     GeneratorContext,
+    city_prefix,
 )
-
-
-def _city_prefix(city: str) -> str:
-    """First three lowercase letters of the city name (hostname-safe slug)."""
-    return city.lower()[:3]
 
 
 def _subnet_for(idx: int) -> str:
@@ -75,7 +71,7 @@ class HypervisorClusterFactory:
     def _gen_small(
         self, ctx: GeneratorContext, primitive: HypervisorClusterPrimitive
     ) -> list[CreatedHost]:
-        city3 = _city_prefix(ctx.city)
+        city3 = city_prefix(ctx.city)
         subnet = _subnet_for(0)
         hyp_hostname = f"hyp-{city3}-00"
 
@@ -98,7 +94,7 @@ class HypervisorClusterFactory:
     def _gen_large(
         self, ctx: GeneratorContext, primitive: HypervisorClusterPrimitive
     ) -> list[CreatedHost]:
-        city3 = _city_prefix(ctx.city)
+        city3 = city_prefix(ctx.city)
         subnets = [_subnet_for(0), _subnet_for(1)]
         hyp_hostnames = [f"hyp-{city3}-{i:02d}" for i in range(2)]
 
@@ -137,7 +133,7 @@ class HypervisorClusterFactory:
     def _gen_shared(
         self, ctx: GeneratorContext, primitive: HypervisorClusterPrimitive
     ) -> list[CreatedHost]:
-        city3 = _city_prefix(ctx.city)
+        city3 = city_prefix(ctx.city)
         subnets = [_subnet_for(i) for i in range(primitive.subnet_count)]
         hyp_hostname = f"hyp-{city3}-00"
 
@@ -168,7 +164,7 @@ class HypervisorClusterFactory:
         idx: int,
         subnets: list[str],
     ) -> CreatedHost:
-        city3 = _city_prefix(ctx.city)
+        city3 = city_prefix(ctx.city)
         hostname = f"hyp-{city3}-{idx:02d}"
         inventory = {
             "type": "hypervisor",

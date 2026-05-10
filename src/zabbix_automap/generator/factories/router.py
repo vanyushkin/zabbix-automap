@@ -11,12 +11,8 @@ from zabbix_automap.contracts import RouterPrimitive, TopologyPrimitive
 from zabbix_automap.generator.factories.base import (
     CreatedHost,
     GeneratorContext,
+    city_prefix,
 )
-
-
-def _city_prefix(city: str) -> str:
-    """First three lowercase letters of the city name (hostname-safe slug)."""
-    return city.lower()[:3]
 
 
 class RouterFactory:
@@ -36,7 +32,7 @@ class RouterFactory:
                 f"RouterFactory expected RouterPrimitive, got {type(primitive).__name__}"
             )
 
-        city3 = _city_prefix(ctx.city)
+        city3 = city_prefix(ctx.city)
         hostname = f"router-{city3}-{primitive.index:02d}"
 
         # Interface macros depend on the OS personality. The {$AUTOMAP_*_IF}
@@ -60,7 +56,7 @@ class RouterFactory:
         # Convention: a city's primary router is index 0, so the peer router
         # name is router-<city3>-00.
         for i, peer_city in enumerate(primitive.peer_cities):
-            peer_router = f"router-{_city_prefix(peer_city)}-00"
+            peer_router = f"router-{city_prefix(peer_city)}-00"
             key = "{$AUTOMAP_PEER}" if i == 0 else f"{{$AUTOMAP_PEER_{i + 1}}}"
             macros[key] = peer_router
 
