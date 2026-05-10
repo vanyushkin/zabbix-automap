@@ -159,8 +159,9 @@ If a tool complains, you fix the underlying issue or update the rule
 globally in `pyproject.toml`. There is no "this one case is fine" — that's
 how suppressions metastasize.
 
-Tests get a single relaxation (looser typing on fixtures) declared in
-`[[tool.mypy.overrides]]` in `pyproject.toml`. Don't add new ones.
+The only `[[tool.mypy.overrides]]` blocks are for stub-less third-party
+libraries (`skopt`, `skimage`, `tifffile`); test code is held to the same
+strict typing rules as `src/`.
 
 When you hit a tool that seems wrong:
 
