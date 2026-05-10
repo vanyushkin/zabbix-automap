@@ -82,7 +82,7 @@ def test_hybrid_routes_both_link_classes() -> None:
     strategy runs end-to-end without errors and returns a LayoutResult with
     connectivity preserved for both original links (h1->h2 and h1->h3).
     """
-    strategy = HybridRoutingStrategy(use_cache=False)
+    strategy = HybridRoutingStrategy()
     layout = _layout_with_mixed_links()
     result = strategy.route(layout)
     assert isinstance(result, LayoutResult)
@@ -106,7 +106,7 @@ def test_hybrid_routes_both_link_classes() -> None:
 
 
 def test_hybrid_route_subset_empty_returns_unchanged() -> None:
-    strategy = HybridRoutingStrategy(use_cache=False)
+    strategy = HybridRoutingStrategy()
     layout = _layout_with_mixed_links()
     result = strategy.route_subset(layout, [])
     assert result is layout or result == layout

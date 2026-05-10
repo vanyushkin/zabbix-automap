@@ -4,6 +4,11 @@ Classifies each link via :func:`classify_link` and runs each sub-router on
 the matching subset via the new ``route_subset`` Protocol method. Lane_track
 is intentionally NOT in hybrid because lanes require a global allocation
 pass; lane_track stays as a whole-layout strategy in the search.
+
+The internal A* sub-router runs with ``use_cache=False`` to avoid the
+cache-collision issue documented in :meth:`AStarRoutingStrategy.route_subset`
+(the cache key spans the whole layout; a subset call could pick up stale
+polylines for non-subset links).
 """
 
 from __future__ import annotations
@@ -24,7 +29,6 @@ class HybridRoutingStrategy:
     name: str = "hybrid"
     astar_cell_size_ratio: int = 8
     astar_bend_penalty: int = 2
-    use_cache: bool = True
 
     def route(self, layout: LayoutResult) -> LayoutResult:
         """Route every labeled link via per-class dispatch."""
@@ -53,7 +57,7 @@ class HybridRoutingStrategy:
             astar = AStarRoutingStrategy(
                 cell_size_ratio=self.astar_cell_size_ratio,
                 bend_penalty=self.astar_bend_penalty,
-                use_cache=self.use_cache,
+                use_cache=False,
             )
             layout = astar.route_subset(layout, cross)
         return layout
