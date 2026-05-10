@@ -17,7 +17,10 @@ import json
 import logging
 import random as random_module
 from pathlib import Path
-from typing import Annotated
+from typing import TYPE_CHECKING, Annotated
+
+if TYPE_CHECKING:
+    from zabbix_automap.observability.explain import FixtureExplain
 
 import typer
 import yaml
@@ -475,6 +478,99 @@ def _emit_report(result: CalibrationResult, output: Path) -> None:
     if result.top_candidates:
         best = result.top_candidates[0]
         typer.echo(f"calibrate: best objective_value={best.objective_value:.3f}")
+
+
+def _parse_what_if(overrides: list[str]) -> ScoreWeights:
+    """Parse ``["aspect_penalty=8000", "host_label_overlap=2.0"]`` into ScoreWeights.
+
+    All fields keep their defaults except those listed in ``overrides``.
+    Raises ``typer.Exit`` with code 1 on parse errors.
+    """
+    import dataclasses
+
+    sw = ScoreWeights()
+    sw_fields = {f.name for f in dataclasses.fields(sw)}
+    updates: dict[str, float] = {}
+    for item in overrides:
+        if "=" not in item:
+            typer.echo(f"--what-if: expected key=value, got {item!r}", err=True)
+            raise typer.Exit(code=1)
+        key, _, val_str = item.partition("=")
+        key = key.strip()
+        if key not in sw_fields:
+            typer.echo(f"--what-if: unknown weight field {key!r}", err=True)
+            raise typer.Exit(code=1)
+        try:
+            updates[key] = float(val_str)
+        except ValueError:
+            typer.echo(f"--what-if: cannot parse {val_str!r} as float for {key!r}", err=True)
+            raise typer.Exit(code=1) from None
+    return dataclasses.replace(sw, **updates)
+
+
+def _filter_explain_by_map(
+    result: FixtureExplain,
+    substring: str,
+) -> FixtureExplain:
+    """Return a FixtureExplain with only the maps matching ``substring``."""
+    from zabbix_automap.observability.explain import FixtureExplain as _FE
+
+    matched = tuple(m for m in result.maps if substring in m.map_name)
+    return _FE(
+        fixture_name=result.fixture_name,
+        weights=result.weights,
+        maps=matched,
+        enrichment_summary=result.enrichment_summary,
+        rule_trace_summary=result.rule_trace_summary,
+    )
+
+
+@app.command("explain")
+def explain_cmd(
+    fixture: Annotated[Path, typer.Argument(help="Fixture YAML path")],
+    map_name: Annotated[
+        str | None,
+        typer.Option("--map", help="Filter to one map (substring match)"),
+    ] = None,
+    json_output: Annotated[
+        bool, typer.Option("--json", help="Machine-readable JSON output")
+    ] = False,
+    what_if: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--what-if",
+            help="Override weights, e.g. aspect_penalty=8000 (repeatable)",
+        ),
+    ] = None,
+    top_k: Annotated[
+        int,
+        typer.Option(help="Number of alt candidates to show"),
+    ] = 3,
+) -> None:
+    """Per-fixture deep-dive: scoring breakdown + provenance trace."""
+    from zabbix_automap.observability.explain import (
+        explain_fixture,
+        format_explain_json,
+        format_explain_text,
+    )
+
+    weights = _parse_what_if(list(what_if)) if what_if else None  # what_if is None or list
+
+    if not fixture.exists():
+        typer.echo(f"Fixture not found: {fixture}", err=True)
+        raise typer.Exit(code=1)
+
+    try:
+        result = explain_fixture(fixture, weights=weights, top_k_alts=top_k)
+    except ValueError as exc:
+        typer.echo(f"explain error: {exc}", err=True)
+        raise typer.Exit(code=1) from exc
+
+    if map_name is not None:
+        result = _filter_explain_by_map(result, map_name)
+
+    output = format_explain_json(result) if json_output else format_explain_text(result)
+    typer.echo(output)
 
 
 @app.command("calibrate")
