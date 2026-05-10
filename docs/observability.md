@@ -274,6 +274,15 @@ canonical fixtures. **After H1**: `label_clarity` contributes 2-38% depending on
 fixture, with `link_clarity` (40-60%) and `canvas_fit` (7-31%) now able to exert
 real pressure.
 
+### H2 (Phase H): Multivariant scopes honour per-variant canvas
+
+When a scope has multiple variants configured (`per_scope_layout_search.<scope>.variants: [...]`),
+the layout algorithm now uses `canvas_strategy='fit_to_screen'` so each variant's configured
+canvas dimensions are honoured. Prior to H2, all variants produced identical content-bbox-derived
+canvases.
+
+Affects scopes: `admin`, `unscoped`. (`client` was already `fit_to_screen`.)
+
 ## Adding a new ScoreWeight
 
 Follow all steps or the CI parity test `test_knob_registry_matches_axis_names` will

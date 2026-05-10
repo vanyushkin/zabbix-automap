@@ -379,3 +379,5 @@ If `doctor` flags any of these as ERROR, treat as a regression first; only adjus
 **Adding a new ScoreWeight is a multi-step process** — see `docs/observability.md` ("Adding a new ScoreWeight"). The CI `test_knob_registry_matches_axis_names` parity test fails if you forget the registry update.
 
 Never spelunk through `git log -S "weight"` looking for the right knob. Use these tools.
+
+**Phase H notes**: `_segment_in_rect_pixels` uses segment-length-inside-rect (not bbox of clipped segment). All overlap raw metrics dropped 100-1000x in this phase. Calibration weights remain at pre-H1 defaults — proportions stay healthy because all overlap metrics scaled together. H2: multivariant scopes now use `fit_to_screen` so each variant's configured canvas is honoured (office/ultrawide/wall produce distinct layouts).

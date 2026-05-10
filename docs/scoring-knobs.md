@@ -21,9 +21,11 @@ their visual symptoms is `src/zabbix_automap/observability/knob_registry.py`.
 
 ## Readability layer (4 knobs)
 
-These weights drive the `label_clarity` scoring axis. Readability penalties dominate
-the score on most fixtures (typically 80-90% of total). They control how harshly the
-search penalises overlapping text elements.
+These weights drive the `label_clarity` scoring axis. Pre-H1, readability penalties
+dominated the score on most fixtures (typically 80-90% of total) due to the bbox-area
+overlap approximation. Post-H1 (segment-length-inside-rect semantics), `label_clarity`
+contributes 2-38% depending on fixture — `link_clarity` and `canvas_fit` now carry
+meaningful weight. They control how harshly the search penalises overlapping text elements.
 
 ---
 
