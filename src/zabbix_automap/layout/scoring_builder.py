@@ -57,7 +57,8 @@ class ScoringGeometryBuilder:
         icons: list[Geometry] = []
         labels: list[LabelBox] = []
         containers: list[Geometry] = []
-        self._walk(layout.tree.root, icons, labels, containers)
+        qualifying: list[Geometry] = []
+        self._walk(layout.tree.root, icons, labels, containers, qualifying)
         polylines = self._extract_polylines(layout)
         return ScoringGeometry(
             icon_rects=tuple(icons),
@@ -66,6 +67,7 @@ class ScoringGeometryBuilder:
             canvas_width=layout.canvas.width,
             canvas_height=layout.canvas.height,
             container_rects=tuple(containers),
+            aspect_qualifying_container_rects=tuple(qualifying),
         )
 
     def _walk(
@@ -74,6 +76,7 @@ class ScoringGeometryBuilder:
         icons: list[Geometry],
         labels: list[LabelBox],
         containers: list[Geometry],
+        qualifying: list[Geometry],
     ) -> None:
         if node.geometry is None:
             return
@@ -83,12 +86,14 @@ class ScoringGeometryBuilder:
         elif node.node_type == NodeType.CONTAINER and node.id != "root":
             labels.append(self._container_label(node))
             containers.append(node.geometry)
+            if len(node.children) >= 2:
+                qualifying.append(node.geometry)
         elif node.node_type == NodeType.WAYPOINT:
             wp_label = self._waypoint_label(node)
             if wp_label is not None:
                 labels.append(wp_label)
         for child in node.children:
-            self._walk(child, icons, labels, containers)
+            self._walk(child, icons, labels, containers, qualifying)
 
     def _host_label(self, node: HierarchyNode) -> LabelBox:
         assert node.geometry is not None
